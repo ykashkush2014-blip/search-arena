@@ -151,6 +151,68 @@ export class NetClient {
     }
   }
 
+  // Point the game at a specific server, or go back to the built-in list.
+  //
+  // This is the escape hatch for "the host is asleep and I want to play now":
+  // the player runs the server on their own machine, shares the wss:// address,
+  // and nobody waits for a deployment. Returns null on success or a reason.
+  static setServer(url) {
+    const v = String(url || "").trim();
+    if (!v || v === "auto") {
+      try {
+        localStorage.removeItem("conquest.server");
+      } catch {
+        /* private mode */
+      }
+      return null;
+    }
+    if (!/^wss?:\/\/[^\s]+$/i.test(v)) return "العنوان يجب أن يبدأ بـ wss:// أو ws://";
+    try {
+      localStorage.setItem("conquest.server", v);
+    } catch {
+      return "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك";
+    }
+    return null;
+  }
+
+  // What the player typed, if anything (shown in the field on load).
+  // Does this address actually answer? Used by the UI before it switches over,
+  // so a typo does not silently replace a working list with a dead endpoint.
+  static async probe(url, timeout = 9000) {
+    return new Promise((resolve) => {
+      let done = false;
+      let ws;
+      const finish = (ok, why = "") => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try {
+          ws && ws.close();
+        } catch {
+          /* ignore */
+        }
+        resolve({ ok, why });
+      };
+      const timer = setTimeout(() => finish(false, "لم يستجب خلال 9 ثوانٍ"), timeout);
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        return finish(false, "عنوان غير صالح");
+      }
+      ws.onopen = () => finish(true);
+      ws.onerror = () => finish(false, "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل");
+      ws.onclose = () => finish(false, "أُغلق الاتصال فورًا");
+    });
+  }
+
+  static savedServer() {
+    try {
+      return localStorage.getItem("conquest.server") || "";
+    } catch {
+      return "";
+    }
+  }
+
   // True when this page cannot host the game itself and must use ONLINE_SERVER.
   static needsRemote() {
     return NetClient.isStaticHost(location.host) && !NetClient.override();
@@ -392,6 +454,21 @@ export class NetClient {
 
   chat(text) {
     this.send({ t: "chat", text });
+  }
+
+  // Drop the socket without scheduling a reconnect. Needed when the player
+  // switches servers: the old socket must not linger on the old address.
+  disconnect() {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTries = -1; // suppress scheduleReconnect
+    try {
+      this.ws && this.ws.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
+    this.status = "offline";
+    this.emit("status", this.status);
   }
 
   leave() {

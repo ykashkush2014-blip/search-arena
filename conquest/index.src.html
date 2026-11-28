@@ -170,6 +170,22 @@
           <label class="field"><span>كود الغرفة</span><input id="online-code" class="search code-input" maxlength="4" placeholder="A1B2" /></label>
           <button class="btn" id="btn-join-room">انضم</button>
           <div class="online-status" id="online-status">غير متصل</div>
+          <!-- The server a static page dials is a separate machine, and a free
+               host can be asleep or gone. This field lets the player point the
+               game at any running server (their own PC on the same room, a
+               tunnel, or a paid host) without a new build. It is remembered,
+               and "auto" returns to the built-in list. -->
+          <details class="server-box" id="server-box">
+            <summary>خادم آخر</summary>
+            <label class="field"><span>عنوان الخادم (wss://…/ws)</span>
+              <input id="online-server" class="search" placeholder="wss://host/ws" autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="quick-row">
+              <button class="btn" id="btn-server-save" type="button">استخدم هذا الخادم</button>
+              <button class="btn" id="btn-server-auto" type="button">تلقائي</button>
+            </div>
+            <p class="server-hint" id="server-hint"></p>
+          </details>
           <ul class="online-tips">
             <li>حتى 8 لاعبين في الغرفة.</li>
             <li>الخادم هو الحكم — لا مجال للغش من المتصفح.</li>

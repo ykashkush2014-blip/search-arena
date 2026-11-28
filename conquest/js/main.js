@@ -11,7 +11,7 @@ import {
 import { CAMPAIGNS, dailyChallenge } from "./campaigns.js";
 import { Rng } from "./rng.js";
 import { sfx } from "./audio.js";
-import { net, NetMirror } from "./net.js";
+import { net, NetMirror, NetClient } from "./net.js";
 import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
@@ -3227,6 +3227,52 @@ async function boot() {
     net.listRooms();
     return true;
   };
+
+  // ---- "another server": the escape hatch when the built-in host is asleep ----
+  const serverBox = $("#server-box");
+  const serverInput = $("#online-server");
+  const serverHint = $("#server-hint");
+  if (serverInput) serverInput.value = NetClient.savedServer();
+  const hint = (text, cls) => {
+    if (serverHint) {
+      serverHint.textContent = text;
+      serverHint.className = "server-hint " + (cls || "");
+    }
+  };
+  if (serverBox && NetClient.savedServer()) {
+    serverBox.open = true;
+    hint(t("مستخدم الآن: ") + NetClient.savedServer(), "ok");
+  }
+  if ($("#btn-server-save"))
+    $("#btn-server-save").onclick = async () => {
+      const url = (serverInput?.value || "").trim();
+      const bad = NetClient.setServer(url);
+      if (bad) return hint(t(bad), "bad");
+      const btn = $("#btn-server-save");
+      if (btn) btn.disabled = true;
+      hint(t("جارٍ التحقّق…"), "warn");
+      const res = await NetClient.probe(url);
+      if (btn) btn.disabled = false;
+      if (!res.ok) {
+        NetClient.setServer("auto"); // a dead address must not be saved
+        return hint(t(res.why || "تعذر الاتصال"), "bad");
+      }
+      hint(t("الخادم يعمل — اضغط تحديث القائمة"), "ok");
+      net.disconnect();
+      net.serverIndex = 0;
+      net.goodServer = null;
+      refreshRooms();
+    };
+  if ($("#btn-server-auto"))
+    $("#btn-server-auto").onclick = () => {
+      NetClient.setServer("auto");
+      if (serverInput) serverInput.value = "";
+      hint(t("عاد إلى القائمة المدمجة"), "ok");
+      net.disconnect();
+      net.serverIndex = 0;
+      net.goodServer = null;
+      refreshRooms();
+    };
 
   if ($("#btn-refresh-rooms")) $("#btn-refresh-rooms").onclick = () => refreshRooms();
   if ($("#btn-quick-play"))

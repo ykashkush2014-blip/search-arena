@@ -166,6 +166,22 @@
           <label class="field"><span>كود الغرفة</span><input id="online-code" class="search code-input" maxlength="4" placeholder="A1B2" /></label>
           <button class="btn" id="btn-join-room">انضم</button>
           <div class="online-status" id="online-status">غير متصل</div>
+          <!-- The server a static page dials is a separate machine, and a free
+               host can be asleep or gone. This field lets the player point the
+               game at any running server (their own PC on the same room, a
+               tunnel, or a paid host) without a new build. It is remembered,
+               and "auto" returns to the built-in list. -->
+          <details class="server-box" id="server-box">
+            <summary>خادم آخر</summary>
+            <label class="field"><span>عنوان الخادم (wss://…/ws)</span>
+              <input id="online-server" class="search" placeholder="wss://host/ws" autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="quick-row">
+              <button class="btn" id="btn-server-save" type="button">استخدم هذا الخادم</button>
+              <button class="btn" id="btn-server-auto" type="button">تلقائي</button>
+            </div>
+            <p class="server-hint" id="server-hint"></p>
+          </details>
           <ul class="online-tips">
             <li>حتى 8 لاعبين في الغرفة.</li>
             <li>الخادم هو الحكم — لا مجال للغش من المتصفح.</li>
@@ -1566,6 +1582,36 @@ input, select { font-family: inherit; }
   border-radius: 10px;
 }
 
+/* ---- online: "another server" escape hatch ---- */
+/* A collapsed line by default: it must not compete with Play, but it has to be
+   findable the moment the built-in host is asleep. */
+.server-box {
+  margin: 10px 0 4px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255,255,255,0.03);
+}
+.server-box > summary {
+  cursor: pointer;
+  font-size: 13px;
+  opacity: 0.85;
+  list-style: none;
+}
+.server-box > summary::-webkit-details-marker { display: none; }
+.server-box > summary::before { content: "⚙ "; opacity: 0.7; }
+.server-box[open] > summary { margin-bottom: 8px; }
+.server-box .search { width: 100%; }
+.server-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  min-height: 1em;
+  opacity: 0.85;
+}
+.server-hint.ok { color: #b5eeb2; }
+.server-hint.bad { color: #ffb4ae; }
+.server-hint.warn { color: #ffdf9e; }
+
 </style>
 
 <script>
@@ -2473,6 +2519,34 @@ const EN = {
     "The server is waking up — the first time can take about half a minute",
   "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
     "Could not reach the server — start it with: node server.js",
+  "خادم آخر":
+    "Another server",
+  "عنوان الخادم (wss://…/ws)":
+    "Server address (wss://…/ws)",
+  "استخدم هذا الخادم":
+    "Use this server",
+  "تلقائي":
+    "Automatic",
+  "مستخدم الآن: ":
+    "Currently using: ",
+  "جارٍ التحقّق…":
+    "Checking…",
+  "الخادم يعمل — اضغط تحديث القائمة":
+    "The server works — press Refresh list",
+  "عاد إلى القائمة المدمجة":
+    "Back to the built-in list",
+  "العنوان يجب أن يبدأ بـ wss:// أو ws://":
+    "The address must start with wss:// or ws://",
+  "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك":
+    "The browser blocks saving — add ?server= to the page URL instead",
+  "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل":
+    "Could not connect — check the address and that the server is running",
+  "لم يستجب خلال 9 ثوانٍ":
+    "No answer within 9 seconds",
+  "أُغلق الاتصال فورًا":
+    "The connection closed immediately",
+  "عنوان غير صالح":
+    "Invalid address",
 };
 
 
@@ -8228,6 +8302,68 @@ class NetClient {
     }
   }
 
+  // Point the game at a specific server, or go back to the built-in list.
+  //
+  // This is the escape hatch for "the host is asleep and I want to play now":
+  // the player runs the server on their own machine, shares the wss:// address,
+  // and nobody waits for a deployment. Returns null on success or a reason.
+  static setServer(url) {
+    const v = String(url || "").trim();
+    if (!v || v === "auto") {
+      try {
+        localStorage.removeItem("conquest.server");
+      } catch {
+        /* private mode */
+      }
+      return null;
+    }
+    if (!/^wss?:\/\/[^\s]+$/i.test(v)) return "العنوان يجب أن يبدأ بـ wss:// أو ws://";
+    try {
+      localStorage.setItem("conquest.server", v);
+    } catch {
+      return "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك";
+    }
+    return null;
+  }
+
+  // What the player typed, if anything (shown in the field on load).
+  // Does this address actually answer? Used by the UI before it switches over,
+  // so a typo does not silently replace a working list with a dead endpoint.
+  static async probe(url, timeout = 9000) {
+    return new Promise((resolve) => {
+      let done = false;
+      let ws;
+      const finish = (ok, why = "") => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try {
+          ws && ws.close();
+        } catch {
+          /* ignore */
+        }
+        resolve({ ok, why });
+      };
+      const timer = setTimeout(() => finish(false, "لم يستجب خلال 9 ثوانٍ"), timeout);
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        return finish(false, "عنوان غير صالح");
+      }
+      ws.onopen = () => finish(true);
+      ws.onerror = () => finish(false, "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل");
+      ws.onclose = () => finish(false, "أُغلق الاتصال فورًا");
+    });
+  }
+
+  static savedServer() {
+    try {
+      return localStorage.getItem("conquest.server") || "";
+    } catch {
+      return "";
+    }
+  }
+
   // True when this page cannot host the game itself and must use ONLINE_SERVER.
   static needsRemote() {
     return NetClient.isStaticHost(location.host) && !NetClient.override();
@@ -8469,6 +8605,21 @@ class NetClient {
 
   chat(text) {
     this.send({ t: "chat", text });
+  }
+
+  // Drop the socket without scheduling a reconnect. Needed when the player
+  // switches servers: the old socket must not linger on the old address.
+  disconnect() {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTries = -1; // suppress scheduleReconnect
+    try {
+      this.ws && this.ws.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
+    this.status = "offline";
+    this.emit("status", this.status);
   }
 
   leave() {
@@ -9446,7 +9597,7 @@ const { AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES, OPE
 const { CAMPAIGNS, dailyChallenge } = __req("js/campaigns.js");
 const { Rng } = __req("js/rng.js");
 const { sfx } = __req("js/audio.js");
-const { net, NetMirror } = __req("js/net.js");
+const { net, NetMirror, NetClient } = __req("js/net.js");
 const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
 const { initCrazyGames, getSettings, onSettingsChange, isPortal, isInstantMultiplayer, getInviteParams, preferredLanguage, gameplayStart, gameplayStop, loadingStart, loadingStop, happytime, reportProgress, roomJoined, roomJoinable, roomLeft, onJoinRoom, getUser, requestMidgameAd } = __req("js/crazygames.js");
 
@@ -12642,6 +12793,52 @@ async function boot() {
     net.listRooms();
     return true;
   };
+
+  // ---- "another server": the escape hatch when the built-in host is asleep ----
+  const serverBox = $("#server-box");
+  const serverInput = $("#online-server");
+  const serverHint = $("#server-hint");
+  if (serverInput) serverInput.value = NetClient.savedServer();
+  const hint = (text, cls) => {
+    if (serverHint) {
+      serverHint.textContent = text;
+      serverHint.className = "server-hint " + (cls || "");
+    }
+  };
+  if (serverBox && NetClient.savedServer()) {
+    serverBox.open = true;
+    hint(t("مستخدم الآن: ") + NetClient.savedServer(), "ok");
+  }
+  if ($("#btn-server-save"))
+    $("#btn-server-save").onclick = async () => {
+      const url = (serverInput?.value || "").trim();
+      const bad = NetClient.setServer(url);
+      if (bad) return hint(t(bad), "bad");
+      const btn = $("#btn-server-save");
+      if (btn) btn.disabled = true;
+      hint(t("جارٍ التحقّق…"), "warn");
+      const res = await NetClient.probe(url);
+      if (btn) btn.disabled = false;
+      if (!res.ok) {
+        NetClient.setServer("auto"); // a dead address must not be saved
+        return hint(t(res.why || "تعذر الاتصال"), "bad");
+      }
+      hint(t("الخادم يعمل — اضغط تحديث القائمة"), "ok");
+      net.disconnect();
+      net.serverIndex = 0;
+      net.goodServer = null;
+      refreshRooms();
+    };
+  if ($("#btn-server-auto"))
+    $("#btn-server-auto").onclick = () => {
+      NetClient.setServer("auto");
+      if (serverInput) serverInput.value = "";
+      hint(t("عاد إلى القائمة المدمجة"), "ok");
+      net.disconnect();
+      net.serverIndex = 0;
+      net.goodServer = null;
+      refreshRooms();
+    };
 
   if ($("#btn-refresh-rooms")) $("#btn-refresh-rooms").onclick = () => refreshRooms();
   if ($("#btn-quick-play"))

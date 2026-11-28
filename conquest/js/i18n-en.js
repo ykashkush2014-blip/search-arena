@@ -784,4 +784,32 @@ export const EN = {
     "The server is waking up — the first time can take about half a minute",
   "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
     "Could not reach the server — start it with: node server.js",
+  "خادم آخر":
+    "Another server",
+  "عنوان الخادم (wss://…/ws)":
+    "Server address (wss://…/ws)",
+  "استخدم هذا الخادم":
+    "Use this server",
+  "تلقائي":
+    "Automatic",
+  "مستخدم الآن: ":
+    "Currently using: ",
+  "جارٍ التحقّق…":
+    "Checking…",
+  "الخادم يعمل — اضغط تحديث القائمة":
+    "The server works — press Refresh list",
+  "عاد إلى القائمة المدمجة":
+    "Back to the built-in list",
+  "العنوان يجب أن يبدأ بـ wss:// أو ws://":
+    "The address must start with wss:// or ws://",
+  "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك":
+    "The browser blocks saving — add ?server= to the page URL instead",
+  "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل":
+    "Could not connect — check the address and that the server is running",
+  "لم يستجب خلال 9 ثوانٍ":
+    "No answer within 9 seconds",
+  "أُغلق الاتصال فورًا":
+    "The connection closed immediately",
+  "عنوان غير صالح":
+    "Invalid address",
 };

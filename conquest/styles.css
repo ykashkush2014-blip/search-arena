@@ -1098,3 +1098,33 @@ input, select { font-family: inherit; }
   box-shadow: 0 0 0 2px rgba(244,210,122,0.85), 0 0 22px rgba(244,210,122,0.35);
   border-radius: 10px;
 }
+
+/* ---- online: "another server" escape hatch ---- */
+/* A collapsed line by default: it must not compete with Play, but it has to be
+   findable the moment the built-in host is asleep. */
+.server-box {
+  margin: 10px 0 4px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255,255,255,0.03);
+}
+.server-box > summary {
+  cursor: pointer;
+  font-size: 13px;
+  opacity: 0.85;
+  list-style: none;
+}
+.server-box > summary::-webkit-details-marker { display: none; }
+.server-box > summary::before { content: "⚙ "; opacity: 0.7; }
+.server-box[open] > summary { margin-bottom: 8px; }
+.server-box .search { width: 100%; }
+.server-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  min-height: 1em;
+  opacity: 0.85;
+}
+.server-hint.ok { color: #b5eeb2; }
+.server-hint.bad { color: #ffb4ae; }
+.server-hint.warn { color: #ffdf9e; }
