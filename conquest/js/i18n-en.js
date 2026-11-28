@@ -782,4 +782,6 @@ export const EN = {
     "The online server is not answering right now — single player always works, try again in a moment",
   "الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة":
     "The server is waking up — the first time can take about half a minute",
+  "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
+    "Could not reach the server — start it with: node server.js",
 };

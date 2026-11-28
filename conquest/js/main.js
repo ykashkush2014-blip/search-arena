@@ -371,6 +371,17 @@ function inviteRoomCode() {
   return code ? String(code).trim().toUpperCase() : "";
 }
 
+// The one place that turns "connect failed" into a sentence. Every button used
+// to write its own text, which is how the portal showed a bare "could not reach
+// the server" while the real message — single player works, we are waking the
+// server — lived somewhere else. Now the wording is decided by where the page
+// is served from, not by which button was pressed.
+function onlineFailureText() {
+  return net.remote
+    ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
+    : t("تعذر الاتصال بالخادم — شغّله بـ: node server.js");
+}
+
 function setOnlineStatus(text, cls) {
   const el = $("#online-status");
   if (!el) return;
@@ -3165,7 +3176,7 @@ async function boot() {
   $("#btn-create-room").onclick = async () => {
     const name = onlineName();
     const ok = await net.connect(name);
-    if (!ok) return setOnlineStatus(t("تعذر الاتصال بالخادم"), "bad");
+    if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.createRoom({
       map: $("#online-map").value,
       mode: $("#online-mode").value,
@@ -3195,7 +3206,7 @@ async function boot() {
     box.querySelectorAll("[data-join]").forEach((b) => {
       b.onclick = async () => {
         const ok = await net.connect(onlineName());
-        if (!ok) return setOnlineStatus(t("تعذر الاتصال بالخادم"), "bad");
+        if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
         net.joinRoom(b.dataset.join);
       };
     });
@@ -3223,7 +3234,7 @@ async function boot() {
       const ok = await net.connect(onlineName());
       if (!ok) {
         return setOnlineStatus(
-          net.remote ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل") : t("تعذر الاتصال بالخادم"),
+          onlineFailureText(),
           "bad"
         );
       }
@@ -3272,7 +3283,7 @@ async function boot() {
     const code = ($("#online-code").value || "").trim().toUpperCase();
     if (code.length < 3) return setOnlineStatus(t("اكتب كود الغرفة"), "bad");
     const ok = await net.connect(name);
-    if (!ok) return setOnlineStatus(t("تعذر الاتصال بالخادم"), "bad");
+    if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.joinRoom(code);
   };
   $("#online-code").addEventListener("keydown", (e) => {
