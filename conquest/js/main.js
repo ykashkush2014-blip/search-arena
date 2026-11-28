@@ -328,7 +328,7 @@ async function openOnlineHome() {
     // the wrong advice — say what is actually happening.
     setOnlineStatus(
       net.remote
-        ? t("خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل. اللعب الفردي يعمل دائمًا")
+        ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
         : t("تعذر الاتصال — شغّل الخادم: node server.js"),
       "bad"
     );
@@ -3207,7 +3207,7 @@ async function boot() {
       renderRoomList([]);
       setOnlineStatus(
         net.remote
-          ? t("خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل")
+          ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
           : t("الخادم غير متاح — الأونلاين يحتاج تشغيل node server.js"),
         "bad"
       );
@@ -3223,7 +3223,7 @@ async function boot() {
       const ok = await net.connect(onlineName());
       if (!ok) {
         return setOnlineStatus(
-          net.remote ? t("خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل") : t("تعذر الاتصال بالخادم"),
+          net.remote ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل") : t("تعذر الاتصال بالخادم"),
           "bad"
         );
       }

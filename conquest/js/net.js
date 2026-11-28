@@ -95,6 +95,16 @@ export class NetClient {
     );
   }
 
+  // One message for "the online server is not answering", used everywhere.
+  //
+  // It must not claim the server is down: a page served from an old bundle can
+  // be the broken half. It also has to leave the player a way forward, so it
+  // names the thing that always works (single player) — the portal rejects any
+  // screen that just says "error".
+  static remoteUnreachable() {
+    return "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل";
+  }
+
   // ?server=wss://host/ws  (remembered for the session) redirects the client to
   // a different server without a redeploy — useful for a custom domain.
   static override() {
@@ -196,12 +206,26 @@ export class NetClient {
         if (!settled) {
           settled = true;
           clearTimeout(timer);
-          this.emit(
-            "error",
-            this.remote
-              ? "خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل (اللعب الفردي يعمل دائمًا)"
-              : "تعذر الاتصال بالخادم. محليًا شغّله بـ: node server.js"
-          );
+          // A first connect that drops is usually a cold machine or one lost
+          // packet, not a dead server: try once more before showing an error.
+          // Before this, a single hiccup left "the online server is not
+          // responding" on screen with the server perfectly healthy — which is
+          // exactly how a healthy deploy looked broken on the portal.
+          if (this.remote && !this.firstRetryDone) {
+            this.firstRetryDone = true;
+            this.ws = null;
+            this.status = "offline";
+            this.retryTimer = setTimeout(() => {
+              this.connect(this.name).then((ok) => {
+                if (!ok) {
+                  this.emit("error", NetClient.remoteUnreachable());
+                }
+                resolve(ok);
+              });
+            }, 700);
+            return;
+          }
+          this.emit("error", this.remote ? NetClient.remoteUnreachable() : "تعذر الاتصال بالخادم. محليًا شغّله بـ: node server.js");
           resolve(false);
         } else if (wasOnline) {
           this.emit("disconnected");

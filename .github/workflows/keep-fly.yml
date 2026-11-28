@@ -1,0 +1,33 @@
+name: Keep CONQUEST online server awake
+
+# الخادم يبقى مشتعلًا لسببين:
+#  1) الغرف (rooms = new Map()) تعيش في ذاكرة العملية، وإطفاء الماشينة يمسح
+#     كل مباراة جارية.
+#  2) صفحات الاستضافة المشفّرة (CrazyGames) تتصل به مباشرة؛ ماشينة نائمة تعني
+#     "الخادم لا يستجيب" على شاشة الأونلاين.
+# fly.toml يضبط auto_stop_machines=false، وهذا الفحص كل 5 دقائق مصدرُ حركة
+# يمنع أي إعداد أُعيد ضبطه من إطفائه، ويُنبّه (كمخرَج فاشل) إن سقط.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: conquest-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: /health
+        run: |
+          APP=conquest-online-8129
+          body="$(curl -fsS -m 15 --retry 2 --retry-delay 3 "https://$APP.fly.dev/health" || true)"
+          echo "$body"
+          case "$body" in
+            *'"ok":true'*) echo "✓ الخادم مستيقظ — غرف: $(printf '%s' "$body" | sed -n 's/.*"rooms":\([0-9]*\).*/\1/p')" ;;
+            *) echo "::error::الخادم لا يستجيب. تحقّق: flyctl status -a $APP / flyctl logs -a $APP"; exit 1 ;;
+          esac

@@ -778,4 +778,6 @@ export const EN = {
   "لا يوجد طريق بحري مفتوح إلى هذا الساحل": "No open sea route to that coast",
   "ابنِ ميناء للغزو البحري": "build a port to invade by sea",
   "واحد فقط": "one only",
+  "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل":
+    "The online server is not answering right now — single player always works, try again in a moment",
 };

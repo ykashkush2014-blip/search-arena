@@ -1,0 +1,96 @@
+name: Deploy CONQUEST online server to Fly
+
+# لماذا هذا الملف؟
+#
+# الخادم conquest-online-8129.fly.dev هو ما تتصل به اللعبة المنشورة على
+# CrazyGames (js/net.js → ONLINE_SERVER). وحين ينطفئ، تُظهر شاشة الأونلاين
+# "الخادم لا يستجيب" ويبقى اللعب الفردي يعمل — وهو بالضبط ما ظهر في لقطة
+# الشاشة. الاعتماد على تشغيل update-fly.sh من جهاز شخص يعني أن الخادم يبقى
+# نائمًا كلما نسي أحد. هذا المسار ينشر تلقائيًا عند كل دفع لا يمسّ إلا مجلد
+# conquest، فيبقى الخادم مطابقًا للفرع بلا خطوة يدوية.
+#
+# السرّ المطلوب (مرة واحدة):  FLY_API_TOKEN
+#   gh secret set FLY_API_TOKEN --repo ykashkush2014-blip/search-arena
+#   (المفتاح من: https://fly.io/user/personal_access_tokens)
+# بلا هذا السرّ يخرج المسار بنجاح مع تحذير، ولا يفشل بقية المستودع.
+
+on:
+  push:
+    branches: ["arena/07357b19-search-arena"]
+    paths:
+      - "conquest/server.js"
+      - "conquest/js/**"
+      - "conquest/index.src.html"
+      - "conquest/index.html"
+      - "conquest/dist/**"
+      - "conquest/styles.css"
+      - "conquest/data/**"
+      - "conquest/Dockerfile"
+      - "conquest/fly.toml"
+      - "conquest/start.sh"
+      - ".github/workflows/deploy-fly.yml"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "سبب النشر اليدوي (اختياري)"
+        required: false
+
+concurrency:
+  group: fly-conquest
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: هل مفتاح Fly موجود؟
+        id: gate
+        env:
+          TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "has=no" >> "$GITHUB_OUTPUT"
+            echo "::warning::FLY_API_TOKEN غير مضبوط — لم يُنشر شيء. أضفه: gh secret set FLY_API_TOKEN"
+          else
+            echo "has=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.gate.outputs.has == 'yes'
+
+      - name: انشر على نفس التطبيق (ماشينة واحدة)
+        if: steps.gate.outputs.has == 'yes'
+        working-directory: conquest
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          # --ha=false: الغرف في ذاكرة العملية، فماشينتان = عالمان منفصلان.
+          flyctl deploy --remote-only --ha=false --yes \
+            --build-arg GIT_SHA="${{ github.sha }}"
+          # fly.toml يضبط هذا، لكن نشرًا لاحقًا قد يعيد ضبطه على مستوى الخدمة.
+          flyctl services update --http-service-auto-stop-machines=false || true
+          flyctl services update --http-service-min-machines-running=1 || true
+          flyctl scale count 1 --yes
+
+      - name: تحقّق أن الخادم يستجيب فعلًا
+        if: steps.gate.outputs.has == 'yes'
+        run: |
+          APP=conquest-online-8129
+          for i in $(seq 1 20); do
+            body="$(curl -fsS -m 10 "https://$APP.fly.dev/health" 2>/dev/null || true)"
+            case "$body" in
+              *'"ok":true'*)
+                echo "✓ /health: $body"
+                got="$(printf '%s' "$body" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')"
+                want="$(printf '%s' "${{ github.sha }}" | cut -c1-12)"
+                [ "$got" = "$want" ] && echo "✓ الإصدار المباشر = $got (مطابق للفرع)" \
+                  || echo "::warning::الإصدار المباشر $got ≠ المتوقع $want"
+                exit 0 ;;
+            esac
+            echo "… انتظار ($i/20)"; sleep 6
+          done
+          echo "::error::الخادم لم يستجب بعد النشر — راجع: flyctl logs -a $APP"
+          exit 1
