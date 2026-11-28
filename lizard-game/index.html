@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Chroma Chameleon — paint yourself invisible</title>
+<link rel="stylesheet" href="styles.css" />
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<!-- vignette / film grain -->
+<div id="vignette"></div>
+<div id="hurt"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div class="hud-topleft">
+    <div class="timer-box">
+      <div class="timer-label">HIDE UNTIL</div>
+      <div id="timer">2:00</div>
+      <div class="streak" id="streak">ROUND 1</div>
+    </div>
+    <div class="round-box">
+      <div class="round-label">RADAR</div>
+      <div class="radar" id="radar">
+        <div class="radar-sweep"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-topright">
+    <div class="stat">
+      <label>CAMOUFLAGE</label>
+      <div class="bar"><div class="bar-fill" id="camoBar" style="width:0%"></div></div>
+      <span id="camoPct">0%</span>
+    </div>
+    <div class="stat small">
+      <label>SEEKERS</label>
+      <span id="seekerState">patrolling</span>
+    </div>
+  </div>
+
+  <div class="hud-left">
+    <div class="controls-mini">
+      <div><kbd>W A S D</kbd> move · <kbd>Shift</kbd> run</div>
+      <div><kbd>LMB</kbd> spray · <kbd>RMB</kbd> steal colour</div>
+      <div><kbd>1-8</kbd> / <kbd>Wheel</kbd> pick swatch</div>
+      <div><kbd>C</kbd> lie flat · <kbd>X</kbd> pose · <kbd>Space</kbd> jump</div>
+      <div><kbd>Tab</kbd> Paint Studio</div>
+      <div><kbd>Q</kbd> paint bomb · <kbd>E</kbd> taunt</div>
+    </div>
+  </div>
+
+  <div class="hud-right">
+    <div id="loadout">
+      <button class="stun-btn" id="stunBtn" title="Paint bomb — Q">
+        <span class="stun-icon">🖌️</span>
+        <span class="stun-label">BOMB</span>
+        <span class="stun-count" id="stunCount">3</span>
+      </button>
+    </div>
+    <div id="swatches"></div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="alert-msg"></div>
+  <div class="crosshair" id="crosshair"></div>
+  <div id="hint">Right-click any surface to steal its colour · Left-click to spray</div>
+  <div id="exposure">
+    <div class="eye">👁</div>
+    <div class="exposure-bar"><div id="exposureFill"></div></div>
+  </div>
+</div>
+
+<!-- ============ Title screen ============ -->
+<div id="title" class="screen">
+  <div class="title-card">
+    <div class="logo-wrap">
+      <h1 class="logo">CHROMA<span>CHAMELEON</span></h1>
+      <p class="tagline">Paint yourself invisible. Out-perch the Seekers.</p>
+    </div>
+    <div class="menu">
+      <button class="big-btn" id="playBtn">PLAY</button>
+      <div class="opts">
+        <label class="opt">Difficulty
+          <select id="difficulty">
+            <option value="easy">Relaxed</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Nightmare</option>
+          </select>
+        </label>
+        <label class="opt">Round length
+          <select id="roundLen">
+            <option value="1">1 minute</option>
+            <option value="2" selected>2 minutes</option>
+            <option value="3">3 minutes</option>
+          </select>
+        </label>
+        <label class="opt">Seekers
+          <select id="seekerCount">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="howto">
+      <div class="howto-col">
+        <h3>1 · BLEND</h3>
+        <p>Right-click a wall, rug or poster to sample its colour into a swatch, then spray yourself with it.</p>
+      </div>
+      <div class="howto-col">
+        <h3>2 · HIDE</h3>
+        <p>Press <kbd>C</kbd> to lie flat, <kbd>X</kbd> to change pose. Painted + still + flat = practically invisible.</p>
+      </div>
+      <div class="howto-col">
+        <h3>3 · SURVIVE</h3>
+        <p>Seekers sweep the town with vision cones. Fill their eye meter and they chase. Last until the timer ends.</p>
+      </div>
+    </div>
+    <div class="fine">Click the canvas to capture the mouse · Esc pauses · Works best in a desktop browser</div>
+  </div>
+</div>
+
+<!-- ============ Paint studio overlay ============ -->
+<div id="studio" class="screen hidden">
+  <div class="studio-panel">
+    <header>
+      <h2>PAINT STUDIO</h2>
+      <p>Pick a swatch, then paint straight onto your body. The game pauses while you work.</p>
+      <button id="closeStudio">TAB / ESC to close</button>
+    </header>
+    <div class="studio-body">
+      <div class="brush-col">
+        <label>Brush size
+          <input type="range" id="brushSize" min="4" max="34" value="14" />
+          <output id="brushOut">14</output>
+        </label>
+        <label>Pick colour
+          <input type="color" id="colorPick" value="#d9a06a" />
+        </label>
+        <button id="addSwatch">+ Add to swatches</button>
+        <button id="fillBody">▣ Flood-fill body <kbd>F</kbd></button>
+        <button id="resetBody">↺ Strip all paint <kbd>R</kbd></button>
+      </div>
+      <div class="swatch-col">
+        <h4>YOUR SWATCHES</h4>
+        <div id="studioSwatches"></div>
+        <p class="tiny">Tip: close the studio and right-click surfaces in the town to steal their exact colour for your palette.</p>
+        <div class="studio-legend">
+          <span><b>Fill</b> = flat coat</span>
+          <span><b>Spot</b> = add texture</span>
+        </div>
+      </div>
+      <div class="preview-col">
+        <h4>YOUR BODY — click &amp; drag to paint</h4>
+        <div id="bodyMap"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Pause ============ -->
+<div id="pause" class="screen hidden">
+  <div class="pause-card">
+    <h2>PAUSED</h2>
+    <p>Esc or click Resume to keep playing.</p>
+    <button class="big-btn" id="resumeBtn">RESUME</button>
+  </div>
+</div>
+
+<!-- ============ End screen ============ -->
+<div id="end" class="screen hidden">
+  <div class="end-card">
+    <div id="endIcon"></div>
+    <h2 id="endTitle">YOU SURVIVED</h2>
+    <p id="endMsg"></p>
+    <div class="end-stats">
+      <div><span id="statCamo">0%</span><label>final camouflage</label></div>
+      <div><span id="statNear">0</span><label>times spotted</label></div>
+      <div><span id="statPaints">0</span><label>colour samples</label></div>
+    </div>
+    <div class="end-btns">
+      <button class="big-btn" id="againBtn">PLAY AGAIN</button>
+      <button class="ghost-btn" id="menuBtn">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<div id="glfail" class="screen hidden">
+  <div class="pause-card">
+    <h2>3D NOT AVAILABLE</h2>
+    <p>This game needs WebGL. Try Chrome/Firefox/Edge on a desktop, and make sure hardware acceleration is on.</p>
+    <button class="ghost-btn" onclick="location.reload()">RETRY</button>
+  </div>
+</div>
+
+<div id="loading">
+  <div class="load-inner">
+    <div class="spinner"></div>
+    <p>Mixing the paint…</p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
