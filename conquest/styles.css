@@ -743,6 +743,7 @@ input, select { font-family: inherit; }
 }
 .online-status.ok { color: #b5eeb2; border-color: rgba(142,217,138,0.4); }
 .online-status.bad { color: #ffb4ae; border-color: rgba(255,125,116,0.4); }
+.online-status.warn { color: #ffdf9e; border-color: rgba(255,208,110,0.45); }
 .online-tips { margin: 0; padding-inline-start: 18px; font-size: 11px; color: var(--muted); line-height: 1.8; }
 
 /* privacy notice under the online panel (CrazyGames: own-server data needs one) */

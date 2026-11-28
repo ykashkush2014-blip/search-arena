@@ -66,8 +66,32 @@ export class NetClient {
   //
   // Everywhere else (localhost, Fly/Docker, any real game server) the page and
   // the server share an origin and the derived URL is used, exactly as before.
+  //
+  // More than one address is listed on purpose. A free host that sleeps (or a
+  // host that suspends an account over billing) must not take online play down
+  // with it: a static page can dial several servers, so the client walks the
+  // list and keeps whichever answers. The first entry is the one the repo
+  // deploys automatically; the rest are spares.
+  //
+  // Add a server with ?server=wss://host/ws (remembered), or permanently here.
+  static get ONLINE_SERVERS() {
+    return [
+      "wss://conquest-online.onrender.com/ws", // Render free — no card, 750 h/mo
+      "wss://conquest-online-8129.fly.dev/ws", // Fly — kept as a spare
+    ];
+  }
+
+  // The server the page tries first. Kept as a getter because the rest of the
+  // code (status text, tests) treats it as "the" server.
   static get ONLINE_SERVER() {
-    return "wss://conquest-online-8129.fly.dev/ws";
+    return NetClient.ONLINE_SERVERS[0];
+  }
+
+  // A free-tier host answers only after a cold start (~30-60 s) and the socket
+  // handshake sits in that window, so the old 12 s timeout failed exactly when
+  // the server was waking up. The page now waits through a cold start once.
+  static get SOCKET_TIMEOUT() {
+    return 45000;
   }
 
   // Hosts that serve the page and nothing else — no WebSocket of their own.
@@ -101,6 +125,13 @@ export class NetClient {
   // be the broken half. It also has to leave the player a way forward, so it
   // names the thing that always works (single player) — the portal rejects any
   // screen that just says "error".
+  // Shown while a cold-starting server is being dialled. A free host wakes in
+  // 30-60 s; a blank "searching…" for that long reads as a broken game, so the
+  // page says what is happening and how long it should take.
+  static waking() {
+    return "الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة";
+  }
+
   static remoteUnreachable() {
     return "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل";
   }
@@ -125,16 +156,24 @@ export class NetClient {
     return NetClient.isStaticHost(location.host) && !NetClient.override();
   }
 
+  // The next address to try. `serverIndex` advances on each failed attempt so a
+  // dead first entry does not cost the player the working second one.
   url() {
     const forced = NetClient.override();
     if (forced) return forced;
+    if (NetClient.needsRemote()) {
+      const list = NetClient.ONLINE_SERVERS;
+      return list[Math.min(this.serverIndex || 0, list.length - 1)];
+    }
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    if (NetClient.needsRemote()) return NetClient.ONLINE_SERVER;
     return `${proto}//${location.host}/ws`;
   }
 
+  // True when this page is served from a static host and therefore has to dial
+  // a game server somewhere else. It must *not* compare against one address:
+  // with a list of servers the address changes as the client fails over.
   get remote() {
-    return this.url() === NetClient.ONLINE_SERVER;
+    return !NetClient.override() && NetClient.isStaticHost(location.host);
   }
 
   // ------------------------------------------------------------- lifecycle ---
@@ -178,6 +217,7 @@ export class NetClient {
       ws.onopen = () => {
         this.status = "online";
         this.reconnectTries = 0;
+        this.goodServer = this.url(); // remembered for reconnects
         this.emit("status", this.status);
         this.send({ t: "hello", name: this.name, proto: NetClient.PROTOCOL });
         for (const msg of this.pending.splice(0)) this.send(msg);
@@ -211,18 +251,23 @@ export class NetClient {
           // Before this, a single hiccup left "the online server is not
           // responding" on screen with the server perfectly healthy — which is
           // exactly how a healthy deploy looked broken on the portal.
-          if (this.remote && !this.firstRetryDone) {
-            this.firstRetryDone = true;
+          // Fail over, do not give up: a static page lists several servers and
+          // a sleeping or suspended one must not be the end of online play.
+          // Each failure advances to the next address; only when the list is
+          // exhausted does the player see the message.
+          const list = NetClient.ONLINE_SERVERS;
+          if (this.remote && (this.serverIndex || 0) < list.length - 1) {
+            this.serverIndex = (this.serverIndex || 0) + 1;
             this.ws = null;
             this.status = "offline";
+            this.emit("status", this.status);
+            this.emit("trying", { server: list[this.serverIndex], index: this.serverIndex });
             this.retryTimer = setTimeout(() => {
               this.connect(this.name).then((ok) => {
-                if (!ok) {
-                  this.emit("error", NetClient.remoteUnreachable());
-                }
+                if (!ok) this.emit("error", NetClient.remoteUnreachable());
                 resolve(ok);
               });
-            }, 700);
+            }, 400);
             return;
           }
           this.emit("error", this.remote ? NetClient.remoteUnreachable() : "تعذر الاتصال بالخادم. محليًا شغّله بـ: node server.js");
@@ -240,6 +285,10 @@ export class NetClient {
   // the player stared at a dead map with no way back into their own match.
   scheduleReconnect() {
     if (this.reconnectTries < 0) return;
+    if (this.goodServer) {
+      const i = NetClient.ONLINE_SERVERS.indexOf(this.goodServer);
+      if (i >= 0) this.serverIndex = i;
+    }
     if (!this.room && !this.lastState) return; // nothing to come back to
     clearTimeout(this.reconnectTimer);
     this.reconnectTries = (this.reconnectTries || 0) + 1;

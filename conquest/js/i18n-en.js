@@ -780,4 +780,6 @@ export const EN = {
   "واحد فقط": "one only",
   "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل":
     "The online server is not answering right now — single player always works, try again in a moment",
+  "الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة":
+    "The server is waking up — the first time can take about half a minute",
 };

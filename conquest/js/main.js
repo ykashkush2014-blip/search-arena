@@ -3239,6 +3239,9 @@ async function boot() {
         aiLevel: $("#online-ai") ? $("#online-ai").value : "normal",
       });
     };
+    // A cold-starting server: tell the player it is waking up rather than
+  // leaving "searching for worlds" on screen for a minute.
+  net.on("trying", () => setOnlineStatus(t("الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة"), "warn"));
   net.on("searching", (on) => {
     const btn = $("#btn-quick-play");
     if (!btn) return;
