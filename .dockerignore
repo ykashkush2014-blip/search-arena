@@ -1,0 +1,7 @@
+.git
+**/.smoketest
+**/node_modules
+**/*.zip
+my_code_ai
+data
+scripts
