@@ -71,6 +71,8 @@ if ! CF="$(find_cloudflared)"; then
     arm64|aarch64) ARCH=arm64 ;;
     *) ARCH=amd64 ;;
   esac
+  # macOS 11+ على شريحة Apple: cloudflared يوزّع darwin-arm64، وهو الصحيح.
+  echo "  النظام: $OS/$ARCH"
   mkdir -p "$HOME/.local/bin"
   URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-${OS}-${ARCH}"
   if curl -fsSL --retry 2 -m 180 "$URL" -o "$HOME/.local/bin/cloudflared" 2>/dev/null \
@@ -79,7 +81,11 @@ if ! CF="$(find_cloudflared)"; then
   elif command -v brew >/dev/null 2>&1; then
     say "المحاولة عبر Homebrew…"; brew install cloudflared && CF="$(command -v cloudflared)"
   fi
-  [ -n "${CF:-}" ] || die "تعذّر تنزيل cloudflared. بديل: npm i -g localtunnel ثم: lt --port $PORT"
+  [ -n "${CF:-}" ] || die "تعذّر تنزيل cloudflared.
+  بدائل بلا حساب:
+    • على نفس الشبكة:  NO_TUNNEL=1 bash <(curl -fsSL https://raw.githubusercontent.com/ykashkush2014-blip/search-arena/arena/07357b19-search-arena/conquest/run-online.sh)
+    • نفق بديل:        npm i -g localtunnel && lt --port $PORT
+    • أو نزّل cloudflared يدويًا من: https://github.com/cloudflare/cloudflared/releases"
 fi
 ok "cloudflared: $CF"
 
