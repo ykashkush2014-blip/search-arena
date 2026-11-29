@@ -13,6 +13,11 @@
 # ═══════════════════════════════════════════════════════════════════════════
 set -uo pipefail
 
+# سطر النسخة: الملف يُجلب من الشبكة في كل مرة، والنسخة المخزّنة تحمل نسختها
+# في .conquest-version. اختلافهما يعني «نزّل من جديد» تلقائيًا، بلا FRESH=1.
+VERSION="2026-11-22.3"
+STAMP=".conquest-version"
+
 REPO="${REPO:-ykashkush2014-blip/search-arena}"
 BRANCH="${BRANCH:-arena/07357b19-search-arena}"
 DEST="${DEST:-$HOME/conquest-online}"
@@ -30,8 +35,13 @@ plausible_server() {
 if [ "${FRESH:-0}" != "1" ]; then
   for cand in "$BIN" "$DEST" "$DEST/conquest" "$HOME/conquest-online/conquest"; do
     if plausible_server "$cand"; then
-      ok "النسخة موجودة: $cand"
-      exec bash "$cand/share-online.sh"
+      HAVE="$(cat "$DEST/$STAMP" 2>/dev/null || echo "")"
+      if [ "$HAVE" = "$VERSION" ]; then
+        ok "النسخة موجودة ومحدّثة: $cand"
+        exec bash "$cand/share-online.sh"
+      fi
+      say "النسخة القديمة ($HAVE) — أنزّل الجديدة ($VERSION)…"
+      break
     fi
   done
 fi
@@ -70,6 +80,7 @@ fi
 plausible_server "$BIN" || die "النسخ ناقص (server.js غير سليم)."
 [ -d "$BIN/js" ] && [ -d "$BIN/data" ] || die "النسخ ناقص (js أو data مفقود)."
 [ -f "$BIN/dist/conquest.html" ] || die "النسخ ناقص (الصفحة المبنية مفقودة)."
+printf '%s\n' "$VERSION" > "$DEST/$STAMP"
 ok "اللعبة في: $BIN"
 
 # عنوان ثابت للتشغيل لاحقًا (الملفات خارج المجلد الحالي).
