@@ -74,11 +74,13 @@ export class NetClient {
   // deploys automatically; the rest are spares.
   //
   // Add a server with ?server=wss://host/ws (remembered), or permanently here.
+  // Built-in game servers, tried in order. Both older hosts are gone (one
+  // suspended, one deleted), and a dead address is worse than none: it makes
+  // every server button wait for a timeout. The game therefore ships with no
+  // default server, tries the page's own origin first, and the "another
+  // server" field is the supported way to point it somewhere real.
   static get ONLINE_SERVERS() {
-    return [
-      "wss://conquest-online.onrender.com/ws", // Render free — no card, 750 h/mo
-      "wss://conquest-online-8129.fly.dev/ws", // Fly — kept as a spare
-    ];
+    return [];
   }
 
   // The server the page tries first. Kept as a getter because the rest of the
@@ -223,10 +225,11 @@ export class NetClient {
   url() {
     const forced = NetClient.override();
     if (forced) return forced;
-    if (NetClient.needsRemote()) {
-      const list = NetClient.ONLINE_SERVERS;
+    const list = NetClient.ONLINE_SERVERS;
+    if (NetClient.needsRemote() && list.length) {
       return list[Math.min(this.serverIndex || 0, list.length - 1)];
     }
+    // Same origin, which is what a self-hosted copy (Railway/Docker) uses.
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     return `${proto}//${location.host}/ws`;
   }
@@ -240,11 +243,15 @@ export class NetClient {
 
   // ------------------------------------------------------------- lifecycle ---
 
-  connect(name) {
+  connect(name, retry = false) {
     if (this.ws && (this.status === "online" || this.status === "connecting")) {
       if (name && name !== this.name) this.send({ t: "hello", name, proto: NetClient.PROTOCOL });
       return Promise.resolve(this.status === "online");
     }
+    // A button press is a fresh intent: drop a dead socket and try again, so a
+    // failure that happened on its own (sleeping host, cold start) does not
+    // turn the button into a no-op for the rest of the session.
+    if (retry) this.dropSocket();
     this.name = String(name || "").trim() || defaultName();
     this.status = "connecting";
     this.emit("status", this.status);
@@ -469,6 +476,19 @@ export class NetClient {
     this.ws = null;
     this.status = "offline";
     this.emit("status", this.status);
+  }
+
+  // Close the current socket without emitting or scheduling anything. Used by
+  // connect(retry) so one extra attempt cannot race the reconnect machinery.
+  dropSocket() {
+    clearTimeout(this.reconnectTimer);
+    try {
+      this.ws && this.ws.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
+    this.status = "offline";
   }
 
   leave() {

@@ -366,6 +366,7 @@ async function openOnlineHome() {
   setOnlineStatus(t("اللعب المباشر جاهز — بلا خادم"), "ok");
   setDirectStatus("", "");
   const ok = await net.connect(profile.settings.name || "");
+  markServerAvailability(ok);
   if (!ok) {
     // The server is optional now. Say so once, quietly, and leave direct play
     // untouched — it is the flow that always works.
@@ -414,10 +415,26 @@ function inviteRoomCode() {
 // the server" while the real message — single player works, we are waking the
 // server — lived somewhere else. Now the wording is decided by where the page
 // is served from, not by which button was pressed.
+// Says, once, whether the server options can work right now. The cards below
+// the divider stay visible (a player must be able to see what exists) but carry
+// a plain "offline" tag instead of silently failing when pressed.
+function markServerAvailability(ok) {
+  const note = $("#server-note");
+  if (note) {
+    note.textContent = ok
+      ? t("الخادم متصل — هذه الخيارات تعمل الآن.")
+      : t("لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.");
+    note.className = ok ? "ok-note" : "off-note";
+  }
+  document.querySelectorAll(".server-only").forEach((card) => {
+    card.classList.toggle("server-off", !ok);
+  });
+}
+
 function onlineFailureText() {
-  return net.remote
-    ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
-    : t("تعذر الاتصال بالخادم — شغّله بـ: node server.js");
+  // Same sentence for both transports: a player cannot act on "run node
+  // server.js", and the card above the button is the thing that always works.
+  return t("الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا");
 }
 
 function setOnlineStatus(text, cls) {
@@ -3160,6 +3177,15 @@ async function boot() {
   const playNow = $("#btn-play-now");
   if (playNow) {
     playNow.onclick = () => {
+      // A portal multiplayer entry flags the session before the first frame:
+      // picking a country there would start a solo match on a page the friend
+      // is supposed to be able to join. Send that player to the online card.
+      if (isInstantMultiplayer() || inviteRoomCode()) {
+        app.mode = "online";
+        beginMatch();
+        openOnlineHome();
+        return;
+      }
       beginMatch();
       const id = app.selectedId;
       if (id != null) startGame(id);
@@ -3240,9 +3266,28 @@ async function boot() {
     show("menu");
     buildMenu();
   };
+  // Every server button must answer on press. A silent failure reads as "the
+  // button is broken", which is exactly what it looked like on the portal, so
+  // each one states what it is doing before it waits, and on failure points at
+  // the direct card that needs no server at all.
+  //
+  // `retry` matters: the background connect on entering this screen may have
+  // failed a second earlier, and a press must still make its own attempt rather
+  // than read a stale failure.
+  const connectForPress = async (btn) => {
+    btn.disabled = true;
+    setOnlineStatus(t("جارٍ الاتصال بالخادم…"), "");
+    try {
+      if (net.status === "online") return true;
+      return await net.connect(onlineName(), true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
   $("#btn-create-room").onclick = async () => {
-    const name = onlineName();
-    const ok = await net.connect(name);
+    const btn = $("#btn-create-room");
+    if (btn.disabled) return;
+    const ok = await connectForPress(btn);
     if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.createRoom({
       map: $("#online-map").value,
@@ -3494,10 +3539,13 @@ async function boot() {
     $("#btn-direct-copy-answer").onclick = () => copyBox("#direct-answer", $("#btn-direct-copy-answer"));
 
   $("#btn-join-room").onclick = async () => {
+    const btn = $("#btn-join-room");
+    if (btn.disabled) return;
     const name = onlineName();
     const code = ($("#online-code").value || "").trim().toUpperCase();
     if (code.length < 3) return setOnlineStatus(t("اكتب كود الغرفة"), "bad");
-    const ok = await net.connect(name);
+    void name;
+    const ok = await connectForPress(btn);
     if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.joinRoom(code);
   };

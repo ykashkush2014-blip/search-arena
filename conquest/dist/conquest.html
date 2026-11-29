@@ -106,13 +106,13 @@
         </div>
       </header>
 
-      <div class="online-cards">
+      <div class="online-cards" id="online-cards">
         <!-- Direct play: the one online path that needs no server, no host and
              no account. One player creates, the other pastes a code, and the
              two browsers talk to each other. It sits first because it is the
              only flow that works even when every server is asleep. -->
-        <div class="online-card wide-card direct-card">
-          <h3>اللعب المباشر — بدون خادم</h3>
+        <div class="online-card wide-card direct-card" id="direct-card">
+          <h3>العب أونلاين — بدون خادم</h3>
           <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-direct-host">① أنشئ غرفة</button>
@@ -148,9 +148,13 @@
           </div>
         </div>
 
-        <div class="online-card wide-card">
+        <div class="online-section-head" id="server-head">
+          <h3>خيارات تحتاج خادمًا</h3>
+          <p id="server-note">تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.</p>
+        </div>
+        <div class="online-card wide-card server-only">
           <h3>عوالم مفتوحة — عبر الخادم</h3>
-          <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.</p>
+          <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
             <button class="btn" id="btn-refresh-rooms">↻ تحديث القائمة</button>
@@ -160,8 +164,8 @@
           </div>
         </div>
 
-        <div class="online-card">
-          <h3>إنشاء غرفة خاصة</h3>
+        <div class="online-card server-only">
+          <h3>إنشاء غرفة خاصة — عبر الخادم</h3>
           <p>ستحصل على كود من 4 أحرف تشاركه مع أصدقائك.</p>
           <label class="field"><span>اسمك</span><input id="online-name" class="search" maxlength="18" placeholder="قائد" autocomplete="off" /></label>
           <div class="field-row">
@@ -201,8 +205,8 @@
           <button class="btn gold" id="btn-create-room">إنشاء الغرفة</button>
         </div>
 
-        <div class="online-card">
-          <h3>الانضمام بكود</h3>
+        <div class="online-card server-only">
+          <h3>الانضمام بكود — عبر الخادم</h3>
           <p>لو وصلك كود من صاحب الغرفة، اكتبه هنا.</p>
           <label class="field"><span>كود الغرفة</span><input id="online-code" class="search code-input" maxlength="4" placeholder="A1B2" /></label>
           <button class="btn" id="btn-join-room">انضم</button>
@@ -1233,11 +1237,48 @@ input, select { font-family: inherit; }
     repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 1px, transparent 1px 4px);
   pointer-events: none;
 }
+/* The online home is a page, not a screenful: on a 700-px-tall laptop the
+   direct card alone used to fill the viewport, so "create room" and "join"
+   were below the fold with nothing to scroll. It now scrolls like a page,
+   wheel and trackpad included, and the lobby stays a fixed-height screen. */
 .online-wrap {
   position: relative; z-index: 2;
-  width: min(1080px, 96vw); margin: 0 auto; padding: 14px 12px 18px;
-  display: flex; flex-direction: column; gap: 14px; height: 100%;
+  width: min(1080px, 96vw); margin: 0 auto; padding: 14px 12px 24px;
+  display: flex; flex-direction: column; gap: 14px;
+  min-height: 100%; height: auto;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
+.online-wrap.lobby { height: 100%; overflow: hidden; }
+/* Room to breathe under the last card so the scroll end is obvious. */
+.online-cards { padding-bottom: 8px; }
+/* The server-only cards stay fully usable, but they say up front that they
+   need a running server, so a player is never sent to a dead end silently. */
+/* A labelled divider: everything below it needs a server, everything above it
+   does not. Without it the page read as one long list of equal options, half of
+   which could not work on a portal build. */
+.online-section-head {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; gap: 2px;
+  margin-top: 6px; padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.online-section-head h3 { margin: 0; font-size: 14px; color: #cfe0f2; }
+.online-section-head p { margin: 0; font-size: 11.5px; color: var(--muted); }
+.off-note { color: #f0b27a !important; }
+.ok-note { color: #8fd18f !important; }
+.online-card.server-off { opacity: 0.55; }
+.online-card.server-off:hover { opacity: 0.8; }
+.online-card.server-only h3::after {
+  content: " خادم";
+  font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+  color: var(--muted); background: rgba(255,255,255,0.06);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 1px 5px; margin-inline-start: 6px; vertical-align: middle;
+}
+html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .online-head { display: flex; align-items: center; gap: 12px; }
 .online-head h2 { margin: 0; font-size: 20px; }
 .online-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
@@ -2576,6 +2617,23 @@ const EN = {
     "The server is waking up — the first time can take about half a minute",
   "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
     "Could not reach the server — start it with: node server.js",
+  "الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا":
+    "The server is not answering — use “Play online — no server” at the top, it always works",
+  "جارٍ الاتصال بالخادم…": "Connecting to the server…",
+  "العب أونلاين — بدون خادم": "Play online — no server",
+  "عوالم مفتوحة — عبر الخادم": "Open worlds — over the server",
+  "إنشاء غرفة خاصة — عبر الخادم": "Create a private room — over the server",
+  "الانضمام بكود — عبر الخادم": "Join with a code — over the server",
+  "هذه البطاقة تحتاج خادمًا مشغّلًا.": "This card needs a running server.",
+  "خيارات تحتاج خادمًا": "Options that need a server",
+  "الخادم متصل — هذه الخيارات تعمل الآن.": "Server connected — these options work right now.",
+  "اللعب المباشر جاهز — بلا خادم": "Direct play is ready — no server needed",
+  "اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة":
+    "Direct play works right now — the public servers are unavailable",
+  "لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.":
+    "No server connected right now — the direct play card above always works.",
+  "تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.":
+    "These appear when a server is connected. The direct play card above needs no server at all.",
   "خادم آخر":
     "Another server",
   "عنوان الخادم (wss://…/ws)":
@@ -8282,11 +8340,13 @@ class NetClient {
   // deploys automatically; the rest are spares.
   //
   // Add a server with ?server=wss://host/ws (remembered), or permanently here.
+  // Built-in game servers, tried in order. Both older hosts are gone (one
+  // suspended, one deleted), and a dead address is worse than none: it makes
+  // every server button wait for a timeout. The game therefore ships with no
+  // default server, tries the page's own origin first, and the "another
+  // server" field is the supported way to point it somewhere real.
   static get ONLINE_SERVERS() {
-    return [
-      "wss://conquest-online.onrender.com/ws", // Render free — no card, 750 h/mo
-      "wss://conquest-online-8129.fly.dev/ws", // Fly — kept as a spare
-    ];
+    return [];
   }
 
   // The server the page tries first. Kept as a getter because the rest of the
@@ -8431,10 +8491,11 @@ class NetClient {
   url() {
     const forced = NetClient.override();
     if (forced) return forced;
-    if (NetClient.needsRemote()) {
-      const list = NetClient.ONLINE_SERVERS;
+    const list = NetClient.ONLINE_SERVERS;
+    if (NetClient.needsRemote() && list.length) {
       return list[Math.min(this.serverIndex || 0, list.length - 1)];
     }
+    // Same origin, which is what a self-hosted copy (Railway/Docker) uses.
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     return `${proto}//${location.host}/ws`;
   }
@@ -8448,11 +8509,15 @@ class NetClient {
 
   // ------------------------------------------------------------- lifecycle ---
 
-  connect(name) {
+  connect(name, retry = false) {
     if (this.ws && (this.status === "online" || this.status === "connecting")) {
       if (name && name !== this.name) this.send({ t: "hello", name, proto: NetClient.PROTOCOL });
       return Promise.resolve(this.status === "online");
     }
+    // A button press is a fresh intent: drop a dead socket and try again, so a
+    // failure that happened on its own (sleeping host, cold start) does not
+    // turn the button into a no-op for the rest of the session.
+    if (retry) this.dropSocket();
     this.name = String(name || "").trim() || defaultName();
     this.status = "connecting";
     this.emit("status", this.status);
@@ -8677,6 +8742,19 @@ class NetClient {
     this.ws = null;
     this.status = "offline";
     this.emit("status", this.status);
+  }
+
+  // Close the current socket without emitting or scheduling anything. Used by
+  // connect(retry) so one extra attempt cannot race the reconnect machinery.
+  dropSocket() {
+    clearTimeout(this.reconnectTimer);
+    try {
+      this.ws && this.ws.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
+    this.status = "offline";
   }
 
   leave() {
@@ -11181,6 +11259,7 @@ async function openOnlineHome() {
   setOnlineStatus(t("اللعب المباشر جاهز — بلا خادم"), "ok");
   setDirectStatus("", "");
   const ok = await net.connect(profile.settings.name || "");
+  markServerAvailability(ok);
   if (!ok) {
     // The server is optional now. Say so once, quietly, and leave direct play
     // untouched — it is the flow that always works.
@@ -11229,10 +11308,26 @@ function inviteRoomCode() {
 // the server" while the real message — single player works, we are waking the
 // server — lived somewhere else. Now the wording is decided by where the page
 // is served from, not by which button was pressed.
+// Says, once, whether the server options can work right now. The cards below
+// the divider stay visible (a player must be able to see what exists) but carry
+// a plain "offline" tag instead of silently failing when pressed.
+function markServerAvailability(ok) {
+  const note = $("#server-note");
+  if (note) {
+    note.textContent = ok
+      ? t("الخادم متصل — هذه الخيارات تعمل الآن.")
+      : t("لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.");
+    note.className = ok ? "ok-note" : "off-note";
+  }
+  document.querySelectorAll(".server-only").forEach((card) => {
+    card.classList.toggle("server-off", !ok);
+  });
+}
+
 function onlineFailureText() {
-  return net.remote
-    ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
-    : t("تعذر الاتصال بالخادم — شغّله بـ: node server.js");
+  // Same sentence for both transports: a player cannot act on "run node
+  // server.js", and the card above the button is the thing that always works.
+  return t("الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا");
 }
 
 function setOnlineStatus(text, cls) {
@@ -13975,6 +14070,15 @@ async function boot() {
   const playNow = $("#btn-play-now");
   if (playNow) {
     playNow.onclick = () => {
+      // A portal multiplayer entry flags the session before the first frame:
+      // picking a country there would start a solo match on a page the friend
+      // is supposed to be able to join. Send that player to the online card.
+      if (isInstantMultiplayer() || inviteRoomCode()) {
+        app.mode = "online";
+        beginMatch();
+        openOnlineHome();
+        return;
+      }
       beginMatch();
       const id = app.selectedId;
       if (id != null) startGame(id);
@@ -14055,9 +14159,28 @@ async function boot() {
     show("menu");
     buildMenu();
   };
+  // Every server button must answer on press. A silent failure reads as "the
+  // button is broken", which is exactly what it looked like on the portal, so
+  // each one states what it is doing before it waits, and on failure points at
+  // the direct card that needs no server at all.
+  //
+  // `retry` matters: the background connect on entering this screen may have
+  // failed a second earlier, and a press must still make its own attempt rather
+  // than read a stale failure.
+  const connectForPress = async (btn) => {
+    btn.disabled = true;
+    setOnlineStatus(t("جارٍ الاتصال بالخادم…"), "");
+    try {
+      if (net.status === "online") return true;
+      return await net.connect(onlineName(), true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
   $("#btn-create-room").onclick = async () => {
-    const name = onlineName();
-    const ok = await net.connect(name);
+    const btn = $("#btn-create-room");
+    if (btn.disabled) return;
+    const ok = await connectForPress(btn);
     if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.createRoom({
       map: $("#online-map").value,
@@ -14309,10 +14432,13 @@ async function boot() {
     $("#btn-direct-copy-answer").onclick = () => copyBox("#direct-answer", $("#btn-direct-copy-answer"));
 
   $("#btn-join-room").onclick = async () => {
+    const btn = $("#btn-join-room");
+    if (btn.disabled) return;
     const name = onlineName();
     const code = ($("#online-code").value || "").trim().toUpperCase();
     if (code.length < 3) return setOnlineStatus(t("اكتب كود الغرفة"), "bad");
-    const ok = await net.connect(name);
+    void name;
+    const ok = await connectForPress(btn);
     if (!ok) return setOnlineStatus(onlineFailureText(), "bad");
     net.joinRoom(code);
   };

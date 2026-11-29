@@ -110,13 +110,13 @@
         </div>
       </header>
 
-      <div class="online-cards">
+      <div class="online-cards" id="online-cards">
         <!-- Direct play: the one online path that needs no server, no host and
              no account. One player creates, the other pastes a code, and the
              two browsers talk to each other. It sits first because it is the
              only flow that works even when every server is asleep. -->
-        <div class="online-card wide-card direct-card">
-          <h3>اللعب المباشر — بدون خادم</h3>
+        <div class="online-card wide-card direct-card" id="direct-card">
+          <h3>العب أونلاين — بدون خادم</h3>
           <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-direct-host">① أنشئ غرفة</button>
@@ -152,9 +152,13 @@
           </div>
         </div>
 
-        <div class="online-card wide-card">
+        <div class="online-section-head" id="server-head">
+          <h3>خيارات تحتاج خادمًا</h3>
+          <p id="server-note">تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.</p>
+        </div>
+        <div class="online-card wide-card server-only">
           <h3>عوالم مفتوحة — عبر الخادم</h3>
-          <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.</p>
+          <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
             <button class="btn" id="btn-refresh-rooms">↻ تحديث القائمة</button>
@@ -164,8 +168,8 @@
           </div>
         </div>
 
-        <div class="online-card">
-          <h3>إنشاء غرفة خاصة</h3>
+        <div class="online-card server-only">
+          <h3>إنشاء غرفة خاصة — عبر الخادم</h3>
           <p>ستحصل على كود من 4 أحرف تشاركه مع أصدقائك.</p>
           <label class="field"><span>اسمك</span><input id="online-name" class="search" maxlength="18" placeholder="قائد" autocomplete="off" /></label>
           <div class="field-row">
@@ -205,8 +209,8 @@
           <button class="btn gold" id="btn-create-room">إنشاء الغرفة</button>
         </div>
 
-        <div class="online-card">
-          <h3>الانضمام بكود</h3>
+        <div class="online-card server-only">
+          <h3>الانضمام بكود — عبر الخادم</h3>
           <p>لو وصلك كود من صاحب الغرفة، اكتبه هنا.</p>
           <label class="field"><span>كود الغرفة</span><input id="online-code" class="search code-input" maxlength="4" placeholder="A1B2" /></label>
           <button class="btn" id="btn-join-room">انضم</button>

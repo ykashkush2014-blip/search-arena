@@ -784,6 +784,23 @@ export const EN = {
     "The server is waking up — the first time can take about half a minute",
   "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
     "Could not reach the server — start it with: node server.js",
+  "الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا":
+    "The server is not answering — use “Play online — no server” at the top, it always works",
+  "جارٍ الاتصال بالخادم…": "Connecting to the server…",
+  "العب أونلاين — بدون خادم": "Play online — no server",
+  "عوالم مفتوحة — عبر الخادم": "Open worlds — over the server",
+  "إنشاء غرفة خاصة — عبر الخادم": "Create a private room — over the server",
+  "الانضمام بكود — عبر الخادم": "Join with a code — over the server",
+  "هذه البطاقة تحتاج خادمًا مشغّلًا.": "This card needs a running server.",
+  "خيارات تحتاج خادمًا": "Options that need a server",
+  "الخادم متصل — هذه الخيارات تعمل الآن.": "Server connected — these options work right now.",
+  "اللعب المباشر جاهز — بلا خادم": "Direct play is ready — no server needed",
+  "اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة":
+    "Direct play works right now — the public servers are unavailable",
+  "لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.":
+    "No server connected right now — the direct play card above always works.",
+  "تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.":
+    "These appear when a server is connected. The direct play card above needs no server at all.",
   "خادم آخر":
     "Another server",
   "عنوان الخادم (wss://…/ws)":
