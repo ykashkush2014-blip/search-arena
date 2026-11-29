@@ -1128,3 +1128,19 @@ input, select { font-family: inherit; }
 .server-hint.ok { color: #b5eeb2; }
 .server-hint.bad { color: #ffb4ae; }
 .server-hint.warn { color: #ffdf9e; }
+
+/* --- direct play (no server) ------------------------------------------- */
+/* The pickup codes are long, so they get a monospace box that wraps instead of
+   a one-line input that hides 95% of the string the player has to copy. */
+.direct-panel { margin-top: 10px; }
+.direct-panel[hidden] { display: none; }
+.direct-hint { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+.direct-code {
+  width: 100%; box-sizing: border-box; min-height: 58px; max-height: 120px;
+  resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px; line-height: 1.45; word-break: break-all;
+  background: #0b1420; color: #cfe0f2; border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px;
+}
+.direct-code:focus { border-color: var(--line-2); outline: none; }
+.direct-card .quick-row { margin: 8px 0; }

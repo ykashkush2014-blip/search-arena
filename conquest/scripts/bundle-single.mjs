@@ -32,6 +32,9 @@ const MODULES = [
   "js/campaigns.js",
   "js/audio.js",
   "js/net.js",
+  "js/p2p.js",
+  "js/hostroom.js",
+  "js/p2pnet.js",
   "js/crazygames.js",
   "js/main.js",
 ];

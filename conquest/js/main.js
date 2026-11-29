@@ -12,6 +12,10 @@ import { CAMPAIGNS, dailyChallenge } from "./campaigns.js";
 import { Rng } from "./rng.js";
 import { sfx } from "./audio.js";
 import { net, NetMirror, NetClient } from "./net.js";
+// Direct (serverless) online play. Imported eagerly because the Online screen is
+// the one place that must work when nothing else is up.
+import { P2PClient } from "./p2pnet.js";
+import { pack as p2pPack, unpack as p2pUnpack } from "./p2p.js";
 import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
@@ -254,7 +258,42 @@ const online = {
   picked: null,
   lobbyRenderer: null,
   chatOpen: true,
+  // Which transport the current room uses. "p2p" = browser-to-browser (no
+  // server); "server" = the Node server over WebSocket.
+  transport: "server",
 };
+
+// The direct client is created on first use and reused: a second attempt reuses
+// the same object so its listeners are already bound.
+let p2p = null;
+function directNet() {
+  if (!p2p) {
+    p2p = new P2PClient();
+    p2p.on("lobby", (view) => renderLobby(view));
+    p2p.on("state", (state) => applyNetState(state).catch((err) => console.error(err)));
+    p2p.on("error", (text) => toast(t(text), "bad"));
+    p2p.on("notice", (msg) => toast(t(msg.text), msg.bad ? "bad" : "good"));
+    p2p.on("left", () => {
+      $("#online-home").hidden = false;
+      $("#online-lobby").hidden = true;
+    });
+    p2p.on("end", (payload) => showOnlineEnd(payload));
+    p2p.on("status", (st) => {
+      if (st === "online") setDirectStatus(t("متصل — يمكنكما البدء"), "ok");
+      else setDirectStatus(t("بانتظار الاتصال…"), "");
+      // The lobby screen is driven by lobby messages, which the room sends the
+      // moment a player is added — do not render it a second time from here.
+    });
+  }
+  return p2p;
+}
+
+// Which client carries the room we are in. A direct room is hosted inside one
+// of the two browsers, so its "server" is the P2PClient; a public room talks to
+// the Node server. The rest of the UI is identical, which is the point.
+function roomNet() {
+  return online.transport === "p2p" ? directNet() : net;
+}
 
 // A generated name has to match the UI language, and it is stored, so it
 // outlives the moment it was made: an Arabic "لاعب-952" showed up in the
@@ -321,17 +360,16 @@ async function openOnlineHome() {
     const box = $("#online-code");
     if (box) box.value = invitedCode;
   }
-  setOnlineStatus(net.status === "online" ? t("متصل بالخادم") : t("جاري الاتصال…"), net.status === "online" ? "ok" : "");
+  // The screen must be usable before any server is involved: direct play needs
+  // no server at all, and waiting for one to fail was exactly what left players
+  // staring at "the server is not answering" with no way to play.
+  setOnlineStatus(t("اللعب المباشر جاهز — بلا خادم"), "ok");
+  setDirectStatus("", "");
   const ok = await net.connect(profile.settings.name || "");
   if (!ok) {
-    // On the published page the server is remote, so "run node server.js" is
-    // the wrong advice — say what is actually happening.
-    setOnlineStatus(
-      net.remote
-        ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
-        : t("تعذر الاتصال — شغّل الخادم: node server.js"),
-      "bad"
-    );
+    // The server is optional now. Say so once, quietly, and leave direct play
+    // untouched — it is the flow that always works.
+    setOnlineStatus(t("اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة"), "warn");
     return;
   }
   setOnlineStatus(`${t("متصل بالخادم")} • ${net.name}${net.remote ? " (" + t("أونلاين") + ")" : ""}`, "ok");
@@ -387,6 +425,31 @@ function setOnlineStatus(text, cls) {
   if (!el) return;
   el.textContent = text;
   el.className = "online-status " + (cls || "");
+}
+
+// Status line for the direct (no-server) card. Both panels have their own, and a
+// message meant for the joiner must never land under the host's buttons.
+function setDirectStatus(text, cls, which) {
+  const id =
+    which === "host" ? "#direct-host-status"
+    : which === "join" ? "#direct-join-status"
+    : $("#direct-join-panel") && !$("#direct-join-panel").hidden ? "#direct-join-status"
+    : "#direct-host-status";
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "online-status " + (cls || "");
+}
+
+// A direct link opening means the room exists: leave the code-pasting screen and
+// show the lobby both players already expect.
+function showDirectLobby() {
+  if (online.transport === "p2p" && p2p && p2p.hostRoom) {
+    const view = p2p.hostRoom.lobbyView(0);
+    p2p.lobby = view;
+    p2p.hostRoom.broadcastLobby();
+    renderLobby(view);
+  }
 }
 
 function lobbyCanvas() {
@@ -681,7 +744,11 @@ async function applyNetState(state) {
 // Intents ---------------------------------------------------------------
 function netAct(a, payload) {
   if (app.game && app.game.remote) {
-    net.act(a, payload);
+    // Every order in an online match goes through here, so this is the one line
+    // that decides which wire it takes. It used to always be the server, which
+    // meant a direct (peer-hosted) match silently dropped everything the player
+    // did: the map moved, the clicks didn't.
+    roomNet().act(a, payload);
     return true;
   }
   return false;
@@ -3324,6 +3391,108 @@ async function boot() {
     openOnlineHome().then(() => net.joinRoom(String(code).toUpperCase()));
   });
 
+  // ------------------------------------------------- direct play (no server)
+  // Two browsers, one pasted code. This is the flow that does not depend on a
+  // machine being awake anywhere, so it also gets the clearest messages.
+  const directStatus = (el, text, cls) => {
+    const node = $(el);
+    if (!node) return;
+    node.textContent = text || "";
+    node.className = "online-status " + (cls || "");
+  };
+  const showDirect = (which) => {
+    const host = $("#direct-host-panel");
+    const join = $("#direct-join-panel");
+    if (host) host.hidden = which !== "host";
+    if (join) join.hidden = which !== "join";
+  };
+  const copyBox = async (id, btn) => {
+    const box = $(id);
+    if (!box) return;
+    box.removeAttribute("readonly");
+    box.select();
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(box.value);
+      done = true;
+    } catch {
+      // Clipboard needs a secure context and a gesture; selecting the text is
+      // the fallback so Ctrl/Cmd+C still works in an iframe.
+      try {
+        done = document.execCommand("copy");
+      } catch {
+        done = false;
+      }
+    }
+    box.setAttribute("readonly", "");
+    if (btn) {
+      const label = btn.textContent;
+      btn.textContent = done ? t("تم النسخ ✓") : t("اضغط Ctrl+C");
+      setTimeout(() => (btn.textContent = label), 1600);
+    }
+  };
+
+  if ($("#btn-direct-host"))
+    $("#btn-direct-host").onclick = async () => {
+      const client = directNet();
+      showDirect("host");
+      directStatus("#direct-host-status", t("جارٍ تجهيز الغرفة…"), "");
+      try {
+        const { code, offer } = await client.host(onlineName());
+        online.transport = "p2p";
+        $("#direct-offer").value = offer;
+        directStatus("#direct-host-status", `${t("غرفة")} ${code} — ${t("أرسل الكود لصديقك")}`, "ok");
+      } catch (err) {
+        directStatus("#direct-host-status", t("تعذّر تجهيز الغرفة — المتصفح لا يدعم الاتصال المباشر"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-copy-offer"))
+    $("#btn-direct-copy-offer").onclick = () => copyBox("#direct-offer", $("#btn-direct-copy-offer"));
+
+  if ($("#btn-direct-accept"))
+    $("#btn-direct-accept").onclick = async () => {
+      const box = $("#direct-answer-in");
+      const blob = (box && box.value || "").trim();
+      if (!blob) return directStatus("#direct-host-status", t("الصق كود صديقك أولًا"), "bad");
+      directStatus("#direct-host-status", t("جارٍ الاتصال…"), "");
+      try {
+        await p2p.accept(blob);
+        // The link opens asynchronously; the status listener moves the player on
+        // to the lobby when the channel is actually open.
+        directStatus("#direct-host-status", t("بانتظار صديقك…"), "warn");
+      } catch (err) {
+        directStatus("#direct-host-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-join"))
+    $("#btn-direct-join").onclick = () => showDirect("join");
+
+  if ($("#btn-direct-make-answer"))
+    $("#btn-direct-make-answer").onclick = async () => {
+      const box = $("#direct-offer-in");
+      const blob = (box && box.value || "").trim();
+      if (!blob) return directStatus("#direct-join-status", t("الصق كود صاحب الغرفة أولًا"), "bad");
+      const client = directNet();
+      directStatus("#direct-join-status", t("جارٍ تجهيز الرد…"), "");
+      try {
+        const { answer } = await client.join(onlineName(), blob);
+        online.transport = "p2p";
+        $("#direct-answer").value = answer;
+        $("#direct-answer-panel").hidden = false;
+        directStatus("#direct-join-status", t("أرسل كود الرد لصاحب الغرفة"), "ok");
+      } catch (err) {
+        directStatus("#direct-join-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-copy-answer"))
+    $("#btn-direct-copy-answer").onclick = () => copyBox("#direct-answer", $("#btn-direct-copy-answer"));
+
   $("#btn-join-room").onclick = async () => {
     const name = onlineName();
     const code = ($("#online-code").value || "").trim().toUpperCase();
@@ -3336,18 +3505,22 @@ async function boot() {
     if (e.key === "Enter") $("#btn-join-room").click();
   });
   $("#btn-leave-room").onclick = () => {
-    net.leave();
+    roomNet().leave();
+    online.transport = "server";
     mirrorPromise = null;
     online.lobby = null;
     $("#online-home").hidden = false;
     $("#online-lobby").hidden = true;
     setOnlineStatus(`${t("متصل بالخادم")} • ${net.name}`, "ok");
   };
+  // Whichever transport the room is on. A direct room is hosted in one of the
+  // two browsers, so its "server" is the P2PClient; a public room talks to the
+  // Node server. The UI is identical, which is the point.
   $("#btn-ready").onclick = () => {
     online.ready = !online.ready;
-    net.ready(online.ready);
+    roomNet().ready(online.ready);
   };
-  $("#btn-start-online").onclick = () => net.start();
+  $("#btn-start-online").onclick = () => roomNet().start();
   const sendChat = (input, viaLobby) => {
     // The portal can switch chat off for an account (younger players, parental
     // settings). When it does, the inputs stay hidden and this is a no-op.
@@ -3362,7 +3535,7 @@ async function boot() {
       input.value = "";
       return;
     }
-    net.chat(clean);
+    roomNet().chat(clean);
     input.value = "";
     void viaLobby;
   };

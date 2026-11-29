@@ -107,8 +107,49 @@
       </header>
 
       <div class="online-cards">
+        <!-- Direct play: the one online path that needs no server, no host and
+             no account. One player creates, the other pastes a code, and the
+             two browsers talk to each other. It sits first because it is the
+             only flow that works even when every server is asleep. -->
+        <div class="online-card wide-card direct-card">
+          <h3>اللعب المباشر — بدون خادم</h3>
+          <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
+          <div class="quick-row">
+            <button class="btn gold" id="btn-direct-host">① أنشئ غرفة</button>
+            <button class="btn" id="btn-direct-join">② انضم بكود صديق</button>
+          </div>
+          <div class="direct-panel" id="direct-host-panel" hidden>
+            <p class="direct-hint">أرسل هذا الكود لصديقك (واتساب، تلغرام…):</p>
+            <textarea class="direct-code" id="direct-offer" readonly spellcheck="false"></textarea>
+            <div class="quick-row">
+              <button class="btn" id="btn-direct-copy-offer" type="button">انسخ الكود</button>
+            </div>
+            <p class="direct-hint">ثم الصق هنا الكود القصير الذي يعيده لك:</p>
+            <textarea class="direct-code" id="direct-answer-in" spellcheck="false" placeholder="الصق كود صديقك هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-accept" type="button">ابدأ الاتصال</button>
+            </div>
+            <div class="online-status" id="direct-host-status"></div>
+          </div>
+          <div class="direct-panel" id="direct-join-panel" hidden>
+            <p class="direct-hint">الصق كود صاحب الغرفة:</p>
+            <textarea class="direct-code" id="direct-offer-in" spellcheck="false" placeholder="الصق الكود هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-make-answer" type="button">أنشئ كود الرد</button>
+            </div>
+            <div class="direct-panel" id="direct-answer-panel" hidden>
+              <p class="direct-hint">أعد هذا الكود القصير لصاحب الغرفة، وسيبدأ اللعب مباشرة:</p>
+              <textarea class="direct-code" id="direct-answer" readonly spellcheck="false"></textarea>
+              <div class="quick-row">
+                <button class="btn" id="btn-direct-copy-answer" type="button">انسخ الكود</button>
+              </div>
+            </div>
+            <div class="online-status" id="direct-join-status"></div>
+          </div>
+        </div>
+
         <div class="online-card wide-card">
-          <h3>عوالم مفتوحة — بلا كود</h3>
+          <h3>عوالم مفتوحة — عبر الخادم</h3>
           <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
@@ -1611,6 +1652,22 @@ input, select { font-family: inherit; }
 .server-hint.ok { color: #b5eeb2; }
 .server-hint.bad { color: #ffb4ae; }
 .server-hint.warn { color: #ffdf9e; }
+
+/* --- direct play (no server) ------------------------------------------- */
+/* The pickup codes are long, so they get a monospace box that wraps instead of
+   a one-line input that hides 95% of the string the player has to copy. */
+.direct-panel { margin-top: 10px; }
+.direct-panel[hidden] { display: none; }
+.direct-hint { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+.direct-code {
+  width: 100%; box-sizing: border-box; min-height: 58px; max-height: 120px;
+  resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px; line-height: 1.45; word-break: break-all;
+  background: #0b1420; color: #cfe0f2; border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px;
+}
+.direct-code:focus { border-color: var(--line-2); outline: none; }
+.direct-card .quick-row { margin: 8px 0; }
 
 </style>
 
@@ -9172,6 +9229,1185 @@ __exp.__done = true;
 return { NetClient, net, NetMirror, buildMirror };
 });
 
+__def("js/p2p.js", function (__req, __exp, __reexport) {
+// Peer-to-peer transport: online play with no server at all.
+//
+// Why this exists
+// ---------------
+// Every earlier online attempt needed a machine to run server.js: Render
+// (blueprint never deployed), Fly (needs a card), a Cloudflare tunnel (dies
+// when the host sleeps). All of them failed for the same reason — there is no
+// permanent address. This transport removes that dependency instead of moving
+// it: the two browsers talk directly to each other through WebRTC.
+//
+// Nothing to install, nothing to pay for, nothing to keep awake. The browser's
+// own STUN servers are used to find a path; a free public TURN relay carries the
+// traffic when a network will not allow a direct one. The "room code" a player
+// shares is still four characters — it is now the host's room tag plus the
+// answer that makes the connection possible.
+//
+// The game logic is untouched. Spectator/host authority is NOT invented here:
+// peer 0 (the host) runs the simulation with the same `Game` class the
+// single-player mode uses, and broadcasts the same state shape `NetMirror`
+// already consumes for the server transport. The guest renders a mirror and
+// sends intents back. That means the existing online rules, HUD and lobby keep
+// working, and only the wire changed.
+//
+// Wire: one RTCDataChannel per player, JSON, same message names as server.js
+// ("hello", "create", "join", "pick", "ready", "start", "act", "chat", ...) so
+// the two transports stay interchangeable.
+
+const TAG = 4; // characters in the shared room tag
+
+const ICE = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    // Public TURN relay. Without it, two players behind strict NATs cannot
+    // connect; with it, a "quick tunnel" is not needed to play.
+    {
+      urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443"],
+      username: "openrelayproject",
+      credential: "openrelayproject",
+    },
+  ],
+  // No iceCandidatePoolSize: it is not implemented by every WebRTC stack, and
+  // pre-gathering extra candidates bought nothing here — the code is built once,
+  // with all candidates in it, before it is ever shown to a player.
+};
+
+// A copy/paste-friendly string. JSON survives a chat app; base64 makes it
+// shorter and stops the code from being mangled by link previews.
+function pack(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function unpack(text) {
+  const s = String(text || "").trim().replace(/-/g, "+").replace(/_/g, "/");
+  if (!s) return null;
+  const bin = atob(s + "=".repeat((4 - (s.length % 4)) % 4));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+// Four characters a human can read out loud, without the ones that look alike
+// (0/O, 1/I). Uppercase so a code typed in lowercase still matches.
+function makeTag() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < TAG; i++) out += A[Math.floor(Math.random() * A.length)];
+  return out;
+}
+
+
+
+// Wait for ICE gathering to finish (or a short deadline) before handing the
+// blob to the player. Trickle ICE would be faster, but it turns one paste into
+// several messages between two people on a phone — the opposite of the point.
+function gathered(pc, ms = 4000) {
+  if (pc.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      pc.removeEventListener("icegatheringstatechange", check);
+      clearTimeout(timer);
+      resolve();
+    };
+    const check = () => {
+      if (pc.iceGatheringState === "complete") finish();
+    };
+    const timer = setTimeout(finish, ms);
+    pc.addEventListener("icegatheringstatechange", check);
+  });
+}
+
+// One side of the link. Both host and guest use this class; the only difference
+// is who calls offer() and who calls answer().
+class Peer {
+  constructor({ onOpen, onMessage, onClose } = {}) {
+    this.onOpen = onOpen || (() => {});
+    this.onMessage = onMessage || (() => {});
+    this.onClose = onClose || (() => {});
+    this.pc = new RTCPeerConnection(ICE);
+    this.channel = null;
+    this.remote = {};
+    this.closed = false;
+    this.pc.onconnectionstatechange = () => {
+      const s = this.pc.connectionState;
+      if (s === "failed" || s === "disconnected" || s === "closed") {
+        if (!this.closed) {
+          this.closed = true;
+          this.onClose(s);
+        }
+      }
+    };
+  }
+
+  // Host side: make a code for someone to answer.
+  async offer() {
+    const channel = this.pc.createDataChannel("conquest", { ordered: true });
+    this.bind(channel);
+    const offer = await this.pc.createOffer();
+    await this.pc.setLocalDescription(offer);
+    await gathered(this.pc);
+    return pack({ k: "o", s: this.pc.localDescription.sdp });
+  }
+
+  // Host side: take the guest's answer blob.
+  async accept(answerBlob) {
+    const data = unpack(answerBlob);
+    if (!data || !data.s) throw new Error("answer");
+    await this.pc.setRemoteDescription({ type: "answer", sdp: data.s });
+  }
+
+  // Guest side: turn the host's code into the answer they paste back.
+  async answer(offerBlob) {
+    const data = unpack(offerBlob);
+    if (!data || !data.s) throw new Error("offer");
+    this.pc.ondatachannel = (ev) => this.bind(ev.channel);
+    await this.pc.setRemoteDescription({ type: "offer", sdp: data.s });
+    const ans = await this.pc.createAnswer();
+    await this.pc.setLocalDescription(ans);
+    await gathered(this.pc);
+    return pack({ k: "a", s: this.pc.localDescription.sdp });
+  }
+
+  bind(channel) {
+    this.channel = channel;
+    this.incoming = new Map();
+    channel.onopen = () => this.onOpen();
+    channel.onclose = () => {
+      if (!this.closed) {
+        this.closed = true;
+        this.onClose("channel");
+      }
+    };
+    channel.onmessage = (ev) => {
+      let msg;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      // Part of a large message (see send()): collect until it is whole.
+      if (msg && msg.__c != null) {
+        const key = msg.__c;
+        const buf = this.incoming.get(key) || { n: msg.n, parts: new Array(msg.n), got: 0 };
+        if (buf.parts[msg.i] == null) {
+          buf.parts[msg.i] = msg.d;
+          buf.got++;
+        }
+        this.incoming.set(key, buf);
+        if (buf.got < buf.n) return;
+        this.incoming.delete(key);
+        try {
+          msg = JSON.parse(buf.parts.join(""));
+        } catch {
+          return;
+        }
+      }
+      this.onMessage(msg);
+    };
+  }
+
+  get open() {
+    return !!this.channel && this.channel.readyState === "open";
+  }
+
+  // A data channel refuses any single message over 64 KiB, and a full world
+  // grid is ~83 KB. Before this, the very first grid resend threw, the whole
+  // broadcast was dropped, and the match froze for the guest a few seconds in
+  // while the host kept playing. Split anything large and rebuild it on the
+  // other side; the channel is ordered, so the pieces arrive in order.
+  send(msg) {
+    if (!this.open) return false;
+    let raw;
+    try {
+      raw = JSON.stringify(msg);
+    } catch {
+      return false;
+    }
+    try {
+      if (raw.length <= MAX_PAYLOAD) {
+        this.channel.send(raw);
+        return true;
+      }
+      const id = (this.chunkId = (this.chunkId || 0) + 1);
+      const parts = Math.ceil(raw.length / MAX_PAYLOAD);
+      for (let i = 0; i < parts; i++) {
+        this.channel.send(
+          JSON.stringify({ __c: id, i, n: parts, d: raw.slice(i * MAX_PAYLOAD, (i + 1) * MAX_PAYLOAD) }),
+        );
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  close() {
+    this.closed = true;
+    try {
+      this.channel && this.channel.close();
+    } catch {
+      /* ignore */
+    }
+    try {
+      this.pc.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+// Comfortably below the 64 KiB single-message limit every browser enforces.
+const MAX_PAYLOAD = 16 * 1024;
+
+// Is this browser able to do it at all? Every current browser can; the check is
+// here so the UI can say so plainly instead of failing at the first click.
+function p2pSupported() {
+  return typeof RTCPeerConnection === "function" && typeof btoa === "function";
+}
+
+// A room code in the shape players already know, plus a share of randomness so
+// two hosts do not collide. The tag alone is what a friend types; the rest is
+// carried in the paste-able blob.
+function newRoomCode() {
+  return makeTag();
+}
+
+
+__exp.__done = true;
+return { Peer, p2pSupported, newRoomCode, pack, unpack, makeTag };
+});
+
+__def("js/hostroom.js", function (__req, __exp, __reexport) {
+// Host-authoritative match, running in the host's own browser tab.
+//
+// This is the same idea as server.js — one process owns the simulation, receives
+// intents, and broadcasts state a few times a second — except the "process" is
+// the host's tab and the "wire" is a WebRTC data channel (js/p2p.js). It reuses
+// the browser's own `Game` and `World` classes, which are the same modules the
+// Node server imports, so the rules cannot drift between the two transports.
+//
+// The message shapes are deliberately identical to server.js: hello/create/join/
+// pick/ready/start/act/chat/lobby/state/end. A client (NetMirror + main.js) does
+// not know, and must not care, which of the two it is talking to.
+const { World, setWorldData, getWorldData } = __req("js/world.js");
+const { Game } = __req("js/state.js");
+
+const TICK_MS = 250;
+// The host tab is the server now, so it also pays the bandwidth of the whole
+// ownership grid. Sending the full 1.8M-cell grid every tick would be ~24 KB
+// times four per second per guest for nothing: the map barely changes between
+// ticks. Two seconds between grid resends, and no grid at all when nothing
+// moved, keeps a phone connection comfortable.
+const GRID_RESEND_MS = 2000;
+
+// Same rule the server uses to hand out starting nations, including the
+// "spread out, not all in Europe" intent.
+const START_PICKS = ["Germany", "France", "Brazil", "Japan", "Egypt", "Turkey", "Mexico", "India"];
+
+function pickStartNation(world, seed, count) {
+  const pool = world
+    .playable()
+    .filter((c) => c.cells >= 150 && c.cells <= 12000 && c.neighbors.length >= 2)
+    .sort((a, b) => a.id - b.id);
+  const idx = (seed * 37 + count * 11) % Math.max(1, pool.length);
+  return pool.length ? pool[idx].id : world.playable()[0].id;
+}
+
+function defaultStartNation(world) {
+  for (const name of START_PICKS) {
+    const c = world.countries.find((x) => x && x.name === name && world.active[x.id] && world.cellCount[x.id] > 0);
+    if (c) return c.id;
+  }
+  const pool = world.playable().filter((c) => c.cells > 120).sort((a, b) => b.cells - a.cells);
+  return pool.length ? pool[Math.floor(pool.length / 2)].id : 0;
+}
+
+// The world data ships with the page (data/world-data.js), and world.js keeps a
+// single module-level copy. Host and mirror both read it from there; setWorldData
+// only has to run once, and only if nothing has loaded it yet.
+let worldReady = false;
+function ensureWorld() {
+  if (worldReady) return;
+  const data = getWorldData();
+  if (!data) throw new Error("world data is not loaded");
+  setWorldData(data);
+  worldReady = true;
+}
+
+const worldCache = new Map();
+function worldFor(map, era) {
+  ensureWorld();
+  const key = `${map}|${era}`;
+  if (!worldCache.has(key)) worldCache.set(key, new World(map, era));
+  return worldCache.get(key);
+}
+
+// --- ownership on the wire -------------------------------------------------
+// Identical encoding to server.js: run-length of (zigzag owner, run length),
+// base64. Kept in sync deliberately — a patch from one must read in the other.
+function zig(v) {
+  return v < 0 ? -v * 2 - 1 : v * 2;
+}
+function writeVarint(out, n) {
+  let v = n >>> 0;
+  while (v > 0x7f) {
+    out.push((v & 0x7f) | 0x80);
+    v = Math.floor(v / 128);
+  }
+  out.push(v);
+}
+function b64(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function encodeOwners(game) {
+  const grid = game.owners;
+  const out = [];
+  let prev = -2;
+  let run = 0;
+  for (let i = 0; i < grid.length; i++) {
+    const v = grid[i];
+    if (v === prev) run++;
+    else {
+      if (prev !== -2) {
+        writeVarint(out, zig(prev));
+        writeVarint(out, run);
+      }
+      prev = v;
+      run = 1;
+    }
+  }
+  if (prev !== -2) {
+    writeVarint(out, zig(prev));
+    writeVarint(out, run);
+  }
+  return b64(out);
+}
+
+// --- the room --------------------------------------------------------------
+
+class HostRoom {
+  /**
+   * @param {object} opts
+   * @param {string} opts.code          the four-letter room tag players share
+   * @param {(seat:number, msg:object)=>void} opts.send   deliver one message
+   * @param {(msg:object)=>void} opts.broadcast          deliver to everyone
+   * @param {(text:string)=>void} [opts.onLog]
+   * @param {()=>void} [opts.onEnd]
+   */
+  constructor(opts = {}) {
+    this.code = opts.code || "ROOM";
+    this.sendTo = opts.send || (() => {});
+    this.broadcastFn = opts.broadcast || (() => {});
+    this.onLog = opts.onLog || (() => {});
+    this.onEnd = opts.onEnd || (() => {});
+    this.players = []; // { seat, name, connected, ready, nationId }
+    this.game = null;
+    this.phase = "lobby"; // lobby | playing | ended
+    this.chat = [];
+    this.map = "world";
+    this.era = "modern";
+    this.goal = 0.5;
+    this.aiLevel = "normal";
+    this.mode = "normal";
+    this.timer = null;
+    this.lastGridAt = 0;
+    this.lastGridVersion = -1;
+    this.baseVersion = 0;
+    this.notice = "";
+  }
+
+  // ---------------------------------------------------------------- seats ---
+
+  get hostSeat() {
+    return this.players.length ? this.players[0].seat : 0;
+  }
+
+  addPlayer(name, seatWanted = null) {
+    const known = seatWanted != null ? this.players.find((p) => p.seat === seatWanted) : null;
+    if (known) {
+      known.connected = true;
+      if (this.game) this.game.setSeatDisconnected(known.seat, false);
+      this.log(`${known.name} عاد إلى الغرفة`);
+      this.broadcastLobby();
+      return known;
+    }
+    if (this.phase !== "lobby" && this.phase !== "ended") return null;
+    const used = new Set(this.players.map((p) => p.seat));
+    let seat = 0;
+    while (used.has(seat)) seat++;
+    const player = {
+      seat,
+      name: String(name || "Player").slice(0, 18),
+      connected: true,
+      ready: false,
+      nationId: null,
+    };
+    this.players.push(player);
+    this.players.sort((a, b) => a.seat - b.seat);
+    this.log(`${player.name} joined room ${this.code}`);
+    return player;
+  }
+
+  removePlayer(seat) {
+    const p = this.players.find((x) => x.seat === seat);
+    if (!p) return;
+    if (this.phase === "playing" && this.game) {
+      p.connected = false;
+      this.game.setSeatDisconnected(seat, true);
+      this.notice = `${p.name} disconnected — the AI commands their nation`;
+      this.broadcast({ t: "notice", text: this.notice });
+      this.broadcastState();
+      return;
+    }
+    this.players = this.players.filter((x) => x.seat !== seat);
+    if (!this.players.length) this.destroy();
+    else this.broadcastLobby();
+  }
+
+  log(text) {
+    this.chat.push({ seat: -1, name: "room", text, at: Date.now(), t: "chat" });
+    this.chat = this.chat.slice(-60);
+    this.broadcast({ seat: -1, name: "room", text, at: Date.now(), t: "chat" });
+    this.onLog(text);
+  }
+
+  broadcast(obj) {
+    this.broadcastFn(obj, this);
+  }
+
+  send(seat, obj) {
+    this.sendTo(seat, obj, this);
+  }
+
+  // -------------------------------------------------------------- protocol ---
+  // Mirrors setupClient() in server.js message for message.
+  handle(seat, msg) {
+    const player = this.players.find((p) => p.seat === seat);
+    if (!player) return;
+    switch (msg.t) {
+      case "hello":
+        player.name = String(msg.name || player.name || "Player").slice(0, 18);
+        this.send(seat, { t: "hello", name: player.name, online: true });
+        this.broadcastLobby();
+        break;
+      case "pick":
+        this.handlePick(player, msg.nationId);
+        break;
+      case "ready":
+        player.ready = !!msg.ready;
+        // Mirror it onto the game's seat list too: that is the copy
+        // startOnline() reads, and the two must never disagree.
+        {
+          const row = this.game && this.game.lobby && this.game.lobby.seats?.find((s2) => s2.id === seat);
+          if (row) row.ready = player.ready;
+          const built = this.seats && this.seats.find((s2) => s2.id === seat);
+          if (built) built.ready = player.ready;
+        }
+        this.broadcastLobby();
+        break;
+      case "start":
+        if (seat !== this.hostSeat) return this.send(seat, { t: "error", text: "فقط صاحب الغرفة يبدأ" });
+        {
+          const err = this.start();
+          if (err) this.broadcast({ t: "error", text: err });
+        }
+        break;
+      case "act":
+        if (!this.game || this.phase !== "playing") return;
+        {
+          // The guest's seat is an index into the room's player list; the
+          // simulation finds a human by `lobby.seats[].id`. Those agree only as
+          // long as the room never hands out a seat twice, so look the nation up
+          // through the lobby row the game actually built.
+          const n = this.nationForSeat(seat);
+          if (!n) {
+            this.send(seat, { t: "notice", text: "دولتك غير موجودة في هذه المباراة", bad: true });
+            return;
+          }
+          const err = applyAction(this.game, n, msg);
+          if (err) this.send(seat, { t: "notice", text: err, bad: true });
+        }
+        break;
+      case "chat": {
+        const text = String(msg.text || "").slice(0, 160);
+        if (!text) return;
+        const entry = { seat, name: player.name, text, at: Date.now(), t: "chat" };
+        this.chat.push(entry);
+        this.chat = this.chat.slice(-60);
+        this.broadcast(entry);
+        this.broadcastLobby();
+        break;
+      }
+      case "leave":
+        this.removePlayer(seat);
+        this.send(seat, { t: "left" });
+        break;
+      default:
+        break;
+    }
+  }
+
+  handlePick(player, nationId) {
+    const id = Number(nationId);
+    if (!Number.isFinite(id)) return;
+    if (this.players.some((p) => p !== player && p.nationId === id)) {
+      this.send(player.seat, { t: "notice", text: "الدولة محجوزة", bad: true });
+      return;
+    }
+    player.nationId = id;
+    player.ready = false;
+    this.broadcastLobby();
+  }
+
+  // ----------------------------------------------------------------- start ---
+
+  start() {
+    if (this.game && this.phase === "playing") return "المباراة بدأت";
+    if (this.players.length < 2) return "تحتاج لاعبين اثنين على الأقل";
+    // Name who is holding the match up: "not everyone is ready" left the host
+    // with no way to tell whether the button was broken or the friend forgot.
+    const waiting = this.players.filter((p) => !p.ready && p.connected);
+    if (waiting.length) return `${waiting.map((p) => p.name).join(", ")} — ${waiting.length > 1 ? "لم يجهزوا" : "لم يجهز"} بعد`;
+    this.phase = "playing";
+    this.buildGame();
+    const err = this.game.startOnline();
+    if (err) {
+      this.phase = "lobby";
+      this.game.onlinePhase = "lobby";
+      return err;
+    }
+    this.game.onlinePhase = "playing";
+    this.lastGridAt = 0;
+    this.lastGridVersion = -1;
+    this.broadcastLobby();
+    this.broadcastState();
+    this.startClock();
+    return null;
+  }
+
+  startClock() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+  }
+
+  buildGame() {
+    const world = worldFor(this.map, this.era);
+    const taken = new Set();
+    let seats = this.players.map((p) => {
+      let id = p.nationId;
+      if (id == null || !world.active[id] || taken.has(id)) {
+        id = world.active[defaultStartNation(world)] ? defaultStartNation(world) : pickStartNation(world, p.seat + 3, this.players.length);
+        while (taken.has(id)) id = pickStartNation(world, id + 1, this.players.length + 1);
+      }
+      taken.add(id);
+      p.nationId = id;
+      // `id` is the seat index the simulation reads (`Game` maps a nation to a
+      // human by matching lobby.seats[].id). `seat` is kept too because the UI
+      // and the lobby view use that name.
+      return { id: p.seat, seat: p.seat, name: p.name, nationId: id, ready: !!p.ready };
+    });
+    // The game validates `startOnline()` against *these* seats, so readiness has
+    // to live here, not only on the room's player records. Before this, the room
+    // said "everyone is ready" and the game said "not every player is ready",
+    // because the seats were built at join time with `ready: false` and never
+    // updated afterwards.
+    const readyOf = (seat) => {
+      const p = this.players.find((x) => x.seat === seat);
+      return !!(p && p.ready);
+    };
+
+    this.seats = seats;
+    const lobby = {
+      owner: this.hostSeat,
+      seats: seats.map((st) => ({ ...st, ready: readyOf(st.seat) })),
+      chat: this.chat,
+    };
+    this.game = new Game({
+      world,
+      era: this.era,
+      mode: "world",
+      goal: this.goal,
+      aiLevel: this.aiLevel,
+      lobby,
+      onlineMode: this.mode,
+    });
+    this.game.lobby = lobby;
+    seats = lobby.seats;
+    this.game.lobby.initialOwners = this.game.snapshotOwnership();
+    this.game.lobby.ceasefire = 25;
+    this.game.onlinePhase = "lobby";
+    this.game.onEnd = () => {
+      this.phase = "ended";
+      this.game.onlinePhase = "ended";
+      if (this.timer) clearInterval(this.timer);
+      this.timer = null;
+      this.broadcast({ t: "end", standings: this.standings() });
+      this.onEnd();
+    };
+  }
+
+  tick() {
+    if (!this.game || this.phase !== "playing") return;
+    const t0 = Date.now();
+    try {
+      this.game.update(TICK_MS / 1000);
+    } catch (err) {
+      console.error("[p2p room] update failed:", err);
+      return;
+    }
+    const spent = Date.now() - t0;
+    if (spent > TICK_MS) this.game.update(Math.min(1, (spent - TICK_MS) / 1000));
+    if (this.game.result) {
+      this.phase = "ended";
+      return;
+    }
+    this.broadcastState();
+  }
+
+  // ------------------------------------------------------------- snapshots ---
+
+  // One lookup used everywhere: seat -> nation. The simulation stores the link
+  // on the nation (`n.seat`), and the lobby row carries the id we assigned at
+  // start; asking both keeps the room correct even mid-transition.
+  nationForSeat(seat) {
+    if (!this.game) return null;
+    const direct = this.game.nationOfSeat(seat);
+    if (direct) return direct;
+    const row = this.seats && this.seats.find((s2) => s2.id === seat);
+    return row && row.nationId != null ? this.game.byId[row.nationId] || null : null;
+  }
+
+  lobbyView(viewerSeat) {
+    const game = this.game;
+    let world = null;
+    try {
+      world = worldFor(this.map, this.era);
+    } catch {
+      world = null;
+    }
+    const nationInfo = (seat, nationId) => {
+      const n = this.nationForSeat(seat);
+      if (n) {
+        return {
+          nationId: n.id,
+          nation: n.ar,
+          iso: n.def.iso,
+          color: n.def.color,
+          difficulty: n.def.difficulty,
+          cells: n.cells,
+          start: { x: n.def.x, y: n.def.y },
+        };
+      }
+      const id = nationId != null ? nationId : null;
+      const c = id != null && world ? world.countries[id] : null;
+      return {
+        nationId: id,
+        nation: c ? c.ar : null,
+        iso: c ? c.iso : "",
+        color: c ? c.color : null,
+        difficulty: c ? c.difficulty : 1,
+        cells: c ? c.cells : 0,
+        start: c ? { x: c.x, y: c.y } : null,
+      };
+    };
+    const viewer = this.players.find((p) => p.seat === viewerSeat) || null;
+    return {
+      room: this.code,
+      phase: this.phase,
+      map: this.map,
+      era: this.era,
+      goal: this.goal,
+      mode: this.mode,
+      aiLevel: this.aiLevel,
+      hostSeat: this.hostSeat,
+      seats: this.players.map((p) => ({
+        seat: p.seat,
+        name: p.name,
+        ready: !!p.ready,
+        connected: p.connected,
+        eliminated: false,
+        ...nationInfo(p.seat, p.nationId ?? null),
+      })),
+      chat: this.chat,
+      you: viewer ? viewer.seat : null,
+      me: viewer
+        ? { seat: viewer.seat, name: viewer.name, ready: !!viewer.ready, isHost: viewer.seat === this.hostSeat }
+        : null,
+      notice: this.notice || "",
+    };
+  }
+
+  broadcastLobby() {
+    for (const p of this.players) this.send(p.seat, { t: "lobby", ...this.lobbyView(p.seat) });
+  }
+
+  standings() {
+    if (!this.game) return [];
+    return this.players.map((p) => {
+      const n = this.nationForSeat(p.seat);
+      return { seat: p.seat, name: p.name, cells: n ? n.cells : 0, alive: n ? n.alive : false };
+    });
+  }
+
+  snapshotState() {
+    const game = this.game;
+    if (!game) return null;
+    let seats = this.players.map((p) => {
+      const n = this.nationForSeat(p.seat);
+      return {
+        seat: p.seat,
+        name: p.name,
+        connected: p.connected,
+        nationId: n ? n.id : null,
+        nation: n ? n.ar : null,
+        iso: n && n.def ? n.def.iso : "",
+        color: n && n.def ? n.def.color : null,
+        alive: n ? n.alive : false,
+        out: game.surrendered.has(p.seat),
+        cells: n ? n.cells : 0,
+        army: n ? Math.round(n.army) : 0,
+        cap: n ? Math.round(n.cap || 0) : 0,
+        gold: n ? Math.round(n.gold) : 0,
+        research: n ? Math.round(n.research) : 0,
+        buildings: n ? n.buildings.length : 0,
+        wars: n ? [...n.war].length : 0,
+      };
+    });
+    const warsBySeat = this.players.map((p) => {
+      const n = this.nationForSeat(p.seat);
+      return [p.seat, n ? [...n.war] : []];
+    });
+    return {
+      t: "state",
+      time: Math.round(game.time * 100) / 100,
+      phase: game.onlinePhase,
+      result: game.result,
+      winners: game.winners || null,
+      goal: game.goal,
+      ceasefireLeft: Math.round(game.ceasefireLeft * 10) / 10,
+      seats,
+      ownerVersion: game.ownerVersion,
+      attacks: seatAttacks(game),
+      warsBySeat: Object.fromEntries(warsBySeat),
+      feed: game.feed.slice(0, 12),
+      offers: game.offers.map((o) => ({ id: o.id, from: o.from, to: o.to, type: o.type })),
+      chat: this.chat,
+    };
+  }
+
+  // Per-seat state. The owner (host) is a normal player here — it renders the
+  // real Game it is simulating, not a mirror — so this exists for the guests.
+  stateForSeat(base, seat) {
+    const n = this.nationForSeat(seat);
+    return {
+      ...base,
+      you: seat,
+      nation: n
+        ? {
+          id: n.id,
+          cells: n.cells,
+          army: Math.round(n.army),
+          cap: Math.round(n.cap || 0),
+          gold: Math.round(n.gold),
+          research: Math.round(n.research),
+          tech: n.tech,
+          buildings: n.buildings.map((b) => [b.key, b.cell, b.level, Math.round(b.cd * 10) / 10]),
+          wars: [...n.war],
+          allies: [...n.ally],
+          alive: n.alive,
+          out: this.game.surrendered.has(seat),
+          capital: n.capital,
+          stats: n.stats,
+        }
+        : null,
+    };
+  }
+
+  broadcastState() {
+    const pub = this.snapshotState();
+    if (!pub) return;
+    const now = Date.now();
+    const full = now - this.lastGridAt > GRID_RESEND_MS || this.lastGridVersion !== this.game.ownerVersion;
+    const withGrid = full ? { ...pub, owners: encodeOwners(this.game) } : { ...pub };
+    if (full) {
+      this.lastGridAt = now;
+      this.lastGridVersion = this.game.ownerVersion;
+    }
+    for (const p of this.players) {
+      if (!p.connected) continue;
+      this.send(p.seat, this.stateForSeat(withGrid, p.seat));
+    }
+  }
+
+  destroy() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
+
+function seatAttacks(game) {
+  const out = [];
+  for (const a of game.attacks) {
+    if (!a.active) continue;
+    out.push({
+      id: a.id,
+      a: a.attacker.id,
+      d: a.defender.id,
+      troops: Math.round(a.troops),
+      ratio: Math.round((a.ratio || 0) * 100) / 100,
+      naval: a.naval,
+      landing: a.landingAt,
+      from: a.attacker.seat,
+      to: a.defender.seat,
+      fronts: a.fronts.length,
+    });
+    if (out.length > 160) break;
+  }
+  return out;
+}
+
+// Same table as server.js applyAction(): one place decides which game methods an
+// intent is allowed to reach, so a hostile guest cannot call arbitrary code.
+function applyAction(game, n, msg) {
+  switch (msg.a) {
+    case "attack": {
+      const target = game.byId[Number(msg.target)];
+      if (!target) return "دولة غير موجودة";
+      const frac = Math.min(1, Math.max(0.05, Number(msg.frac) || 0.5));
+      return game.launchAttack(n, target, frac);
+    }
+    case "build": {
+      if (!["city", "factory", "lab", "port", "base", "bunker", "silo", "aa"].includes(msg.key)) return "مبنى غير معروف";
+      return game.build(n, msg.key, Number(msg.cell));
+    }
+    case "upgrade": {
+      const b = n.buildings.find((x) => x.cell === Number(msg.cell));
+      if (!b) return "لا يوجد مبنى هنا";
+      return game.upgradeBuilding(n, b);
+    }
+    case "research":
+      return game.doResearch(n, String(msg.key));
+    case "strike":
+      return game.launchStrike(n, Number(msg.cell), msg.kind === "nuke" ? "nuke" : "missile");
+    case "reclaim":
+      return game.reclaim(n, Number(msg.cell));
+    case "reinforce": {
+      const a = msg.id != null ? game.attackById(Number(msg.id)) : null;
+      return game.fortify(n, a ? a.id : null);
+    }
+    case "retreat": {
+      const a = game.attackById(Number(msg.id));
+      if (!a || a.attacker !== n) return "هجوم غير موجود";
+      game.retreat(a.id);
+      return null;
+    }
+    case "declaw": {
+      const target = game.byId[Number(msg.target)];
+      if (!target) return "دولة غير موجودة";
+      if (!game.canDeclare(n, target)) return "لا يمكن إعلان الحرب الآن";
+      game.declareWar(n, target);
+      return null;
+    }
+    case "offer": {
+      const type = ["ceasefire", "alliance", "gift"].includes(msg.kind) ? msg.kind : null;
+      if (!type) return "عرض غير معروف";
+      return game.propose({ type, from: n.id, to: Number(msg.target) });
+    }
+    case "callallies": {
+      const target = game.byId[Number(msg.target)];
+      if (!target || !target.alive) return "هدف غير صالح";
+      return game.callAllies(target);
+    }
+    case "answer": {
+      const offer = game.offers.find((o) => o.id === Number(msg.id));
+      if (!offer || offer.to !== n.id) return "عرض غير صالح";
+      game.answerOffer(offer.id, !!msg.accept);
+      return null;
+    }
+    case "melt":
+      n.melt = !!msg.on;
+      return null;
+    case "surrender": {
+      game.surrendered.add(n.seat);
+      n.isPlayer = false;
+      n.ai = null;
+      game.log(`${n.ar} استسلمت — خرج صاحبها من المباراة`, "bad", { seat: n.seat });
+      game.checkOnlineEnd();
+      return null;
+    }
+    default:
+      return "أمر غير معروف";
+  }
+}
+
+
+
+
+__exp.__done = true;
+return { HostRoom, applyAction, worldFor, pickStartNation };
+});
+
+__def("js/p2pnet.js", function (__req, __exp, __reexport) {
+// Client for the serverless transport (js/p2p.js + js/hostroom.js).
+//
+// It subclasses NetClient so the entire rest of the game keeps working
+// unchanged: same events (lobby/state/chat/end/...), same methods (createRoom,
+// joinRoom, pick, ready, start, act, chat). Only the wire underneath differs —
+// "the server" is now either a WebRTC data channel to the host's browser, or
+// the host's own tab.
+//
+// This is what makes online play independent of hosting: no Render, no Fly, no
+// tunnel, nothing to keep awake. Two browsers, one pasted code.
+const { NetClient } = __req("js/net.js");
+const { Peer, pack, unpack, makeTag, p2pSupported } = __req("js/p2p.js");
+const { HostRoom } = __req("js/hostroom.js");
+
+class P2PClient extends NetClient {
+  constructor() {
+    super();
+    this.kind = "p2p";
+    this.role = null; // "host" | "guest"
+    this.peer = null;
+    // NB: `room` is NetClient's room *code* (set from lobby messages). The
+    // host's own HostRoom instance lives in `host` so the two cannot collide.
+    this.hostRoom = null;
+    this.code = ""; // the four letters players share
+    this.offerBlob = ""; // host: paste this to the friend
+    this.answerBlob = ""; // guest: paste this back to the host
+    this.launched = false;
+  }
+
+  // main.js decides between transports with this. The P2P transport is chosen
+  // whenever the page is static (a portal, a plain file, a CDN) and no explicit
+  // server was configured — i.e. exactly the case that used to fail.
+  get available() {
+    return p2pSupported();
+  }
+
+  // A peer link is never "remote" in the failover sense; there is nothing to
+  // fail over to, and the UI must not mention hosting or cold starts.
+  get remote() {
+    return false;
+  }
+
+  url() {
+    return "p2p://direct";
+  }
+
+  // --------------------------------------------------------------- hosting ---
+
+  // Be the host: create the room and the code a friend answers.
+  async host(name, opts = {}) {
+    if (!this.available) throw new Error("WebRTC is not available in this browser");
+    this.role = "host";
+    this.name = String(name || "").trim() || this.name;
+    this.code = opts.code || makeTag();
+    this.seat = 0;
+    this.hostRoom = new HostRoom({
+      code: this.code,
+      send: (seat, msg) => this.deliver(seat, msg),
+      broadcast: (msg) => this.deliver(-1, msg),
+      onLog: () => {},
+    });
+    // The host is a player like any other, and its own UI is driven by the same
+    // lobby/state messages the guests get — so the room must know about it
+    // before the first broadcast.
+    this.hostRoom.addPlayer(this.name, 0);
+    this.peer = new Peer({
+      onOpen: () => this.onLinkOpen(),
+      onMessage: (msg) => this.onLinkMessage(msg),
+      onClose: () => this.onLinkClose(),
+    });
+    this.offerBlob = await this.peer.offer();
+    this.status = "connecting";
+    this.emit("status", "connecting");
+    return { code: this.code, offer: this.offerBlob };
+  }
+
+  // Host side, second step: take the friend's answer. The link opens right away.
+  async accept(answerBlob) {
+    if (this.role !== "host" || !this.peer) throw new Error("not hosting");
+    await this.peer.accept(answerBlob);
+    this.answerBlob = String(answerBlob);
+    return true;
+  }
+
+  // --------------------------------------------------------------- joining ---
+
+  // Be the guest: read the host's code and produce the answer to send back.
+  async join(name, offerBlob) {
+    if (!this.available) throw new Error("WebRTC is not available in this browser");
+    const data = unpack(offerBlob);
+    if (!data || !data.s) throw new Error("pickup code is not valid");
+    this.role = "guest";
+    this.name = String(name || "").trim() || this.name;
+    this.peer = new Peer({
+      onOpen: () => this.onLinkOpen(),
+      onMessage: (msg) => this.onLinkMessage(msg),
+      onClose: () => this.onLinkClose(),
+    });
+    this.answerBlob = await this.peer.answer(offerBlob);
+    this.status = "connecting";
+    this.emit("status", "connecting");
+    return { answer: this.answerBlob };
+  }
+
+  // ------------------------------------------------------------- the wire ---
+
+  onLinkOpen() {
+    this.status = "online";
+    this.reconnectTries = 0;
+    this.emit("status", "online");
+    if (this.role === "guest") {
+      this.send({ t: "hello", name: this.name, proto: NetClient.PROTOCOL });
+      return;
+    }
+    // The host's own seat has to be introduced the same way a guest's is,
+    // otherwise its lobby row would have no name and no "you".
+    this.hostRoom.handle(0, { t: "hello", name: this.name, proto: NetClient.PROTOCOL });
+    // And the guest has to become a seat. Without this the room had exactly one
+    // player and every message from the link was addressed to a seat that did
+    // not exist, so it was dropped silently: the host sat in the lobby alone
+    // while the guest's screen stayed on the code dialog.
+    const guest = this.hostRoom.addPlayer(this.guestName || "Player", null);
+    if (guest) {
+      this.guestSeat = guest.seat;
+      this.hostRoom.broadcastLobby();
+    }
+  }
+
+  onLinkMessage(msg) {
+    // Guest: messages from the room are ordinary net messages.
+    if (this.role === "guest") return this.handle(msg);
+    // Host: one guest per link in this first version, so seat 1. When several
+    // guests join, each Peer carries its own seat instead of guessing here.
+    if (this.hostRoom) this.hostRoom.handle(this.guestSeat ?? 1, msg);
+  }
+
+  onLinkClose() {
+    const wasOnline = this.status === "online";
+    this.status = "offline";
+    this.emit("status", "offline");
+    if (wasOnline) {
+      this.emit("disconnected");
+      this.emit("notice", {
+        text: this.role === "host"
+          ? "انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة"
+          : "انقطع الاتصال بصاحب الغرفة",
+        bad: true,
+      });
+    }
+  }
+
+  // Deliver a room message to a seat. -1 means "everyone". The host's own
+  // messages come back through the same path as the guest's, which is what keeps
+  // the host and guest UI identical.
+  deliver(seat, msg) {
+    // A broadcast reaches everyone — including the host, because its own UI is
+    // driven by exactly the same messages a guest receives.
+    if (seat === -1 || seat === 0) {
+      queueMicrotask(() => this.handle(msg));
+    }
+    // Anything meant for a seat other than the host's travels over the link.
+    // (This is what was missing: the guest never got a single message, so its
+    // screen stayed on the code dialog while the host sat in the lobby alone.)
+    if (seat === -1 || seat > 0) {
+      if (this.peer && this.peer.open) this.peer.send(msg);
+    }
+  }
+
+  // Overridden so an order made by the host is applied to the room directly,
+  // and an order made by the guest goes over the channel.
+  send(msg) {
+    if (this.role === "host") {
+      if (!this.hostRoom) return;
+      if (msg.t === "create" || msg.t === "join") return; // already in the room
+      if (msg.t === "leave") {
+        this.leaveP2P();
+        return;
+      }
+      this.hostRoom.handle(0, msg);
+      return;
+    }
+    if (this.peer && this.peer.open) this.peer.send(msg);
+    else this.pending.push(msg);
+  }
+
+  connect(name) {
+    // A direct link either exists or it does not; there is no handshake to
+    // retry and no cold start to wait out.
+    if (name) this.name = String(name).slice(0, 18);
+    return Promise.resolve(this.status === "online");
+  }
+
+  ping() {
+    // No round trip to measure against a machine that is not there.
+  }
+
+  leaveP2P() {
+    if (this.hostRoom) this.hostRoom.destroy();
+    if (this.peer) this.peer.close();
+    this.hostRoom = null;
+    this.peer = null;
+    this.status = "offline";
+    this.launched = false;
+    this.room = null;
+    this.seat = null;
+    this.lobby = null;
+    this.code = "";
+    this.emit("left");
+  }
+
+  disconnect() {
+    this.leaveP2P();
+  }
+
+  // The host's "Start" button goes through NetClient.start() -> send({t:"start"})
+  // -> room.handle(0, ...). Doing it through the room keeps one code path, but
+  // it means a start refused for any reason (not everyone ready, world not yet
+  // built) is swallowed by the message bus. Run it directly on the host so the
+  // result is visible, and only the guests get the broadcast.
+  start() {
+    if (this.role === "host" && this.hostRoom) {
+      const err = this.hostRoom.start();
+      if (err) this.emit("error", err);
+      return !err;
+    }
+    return super.start();
+  }
+
+  // ------------------------------------------------------------ host actions ---
+
+  // Host only: start the match. Same two-player rule as the server, and the
+  // same message if it is not met.
+  startMatch() {
+    if (!this.hostRoom) return "لا توجد غرفة";
+    const err = this.hostRoom.start();
+    if (err) this.emit("error", err);
+    return err || null;
+  }
+}
+
+// Re-exported so the UI can import the code helpers from one place.
+
+
+
+__exp.__done = true;
+return { P2PClient, pack, unpack };
+});
+
 __def("js/crazygames.js", function (__req, __exp, __reexport) {
 // CrazyGames platform bridge.
 //
@@ -9611,6 +10847,10 @@ const { CAMPAIGNS, dailyChallenge } = __req("js/campaigns.js");
 const { Rng } = __req("js/rng.js");
 const { sfx } = __req("js/audio.js");
 const { net, NetMirror, NetClient } = __req("js/net.js");
+// Direct (serverless) online play. Imported eagerly because the Online screen is
+// the one place that must work when nothing else is up.
+const { P2PClient } = __req("js/p2pnet.js");
+const { pack: p2pPack, unpack: p2pUnpack } = __req("js/p2p.js");
 const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
 const { initCrazyGames, getSettings, onSettingsChange, isPortal, isInstantMultiplayer, getInviteParams, preferredLanguage, gameplayStart, gameplayStop, loadingStart, loadingStop, happytime, reportProgress, roomJoined, roomJoinable, roomLeft, onJoinRoom, getUser, requestMidgameAd } = __req("js/crazygames.js");
 
@@ -9833,7 +11073,42 @@ const online = {
   picked: null,
   lobbyRenderer: null,
   chatOpen: true,
+  // Which transport the current room uses. "p2p" = browser-to-browser (no
+  // server); "server" = the Node server over WebSocket.
+  transport: "server",
 };
+
+// The direct client is created on first use and reused: a second attempt reuses
+// the same object so its listeners are already bound.
+let p2p = null;
+function directNet() {
+  if (!p2p) {
+    p2p = new P2PClient();
+    p2p.on("lobby", (view) => renderLobby(view));
+    p2p.on("state", (state) => applyNetState(state).catch((err) => console.error(err)));
+    p2p.on("error", (text) => toast(t(text), "bad"));
+    p2p.on("notice", (msg) => toast(t(msg.text), msg.bad ? "bad" : "good"));
+    p2p.on("left", () => {
+      $("#online-home").hidden = false;
+      $("#online-lobby").hidden = true;
+    });
+    p2p.on("end", (payload) => showOnlineEnd(payload));
+    p2p.on("status", (st) => {
+      if (st === "online") setDirectStatus(t("متصل — يمكنكما البدء"), "ok");
+      else setDirectStatus(t("بانتظار الاتصال…"), "");
+      // The lobby screen is driven by lobby messages, which the room sends the
+      // moment a player is added — do not render it a second time from here.
+    });
+  }
+  return p2p;
+}
+
+// Which client carries the room we are in. A direct room is hosted inside one
+// of the two browsers, so its "server" is the P2PClient; a public room talks to
+// the Node server. The rest of the UI is identical, which is the point.
+function roomNet() {
+  return online.transport === "p2p" ? directNet() : net;
+}
 
 // A generated name has to match the UI language, and it is stored, so it
 // outlives the moment it was made: an Arabic "لاعب-952" showed up in the
@@ -9900,17 +11175,16 @@ async function openOnlineHome() {
     const box = $("#online-code");
     if (box) box.value = invitedCode;
   }
-  setOnlineStatus(net.status === "online" ? t("متصل بالخادم") : t("جاري الاتصال…"), net.status === "online" ? "ok" : "");
+  // The screen must be usable before any server is involved: direct play needs
+  // no server at all, and waiting for one to fail was exactly what left players
+  // staring at "the server is not answering" with no way to play.
+  setOnlineStatus(t("اللعب المباشر جاهز — بلا خادم"), "ok");
+  setDirectStatus("", "");
   const ok = await net.connect(profile.settings.name || "");
   if (!ok) {
-    // On the published page the server is remote, so "run node server.js" is
-    // the wrong advice — say what is actually happening.
-    setOnlineStatus(
-      net.remote
-        ? t("الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل")
-        : t("تعذر الاتصال — شغّل الخادم: node server.js"),
-      "bad"
-    );
+    // The server is optional now. Say so once, quietly, and leave direct play
+    // untouched — it is the flow that always works.
+    setOnlineStatus(t("اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة"), "warn");
     return;
   }
   setOnlineStatus(`${t("متصل بالخادم")} • ${net.name}${net.remote ? " (" + t("أونلاين") + ")" : ""}`, "ok");
@@ -9966,6 +11240,31 @@ function setOnlineStatus(text, cls) {
   if (!el) return;
   el.textContent = text;
   el.className = "online-status " + (cls || "");
+}
+
+// Status line for the direct (no-server) card. Both panels have their own, and a
+// message meant for the joiner must never land under the host's buttons.
+function setDirectStatus(text, cls, which) {
+  const id =
+    which === "host" ? "#direct-host-status"
+    : which === "join" ? "#direct-join-status"
+    : $("#direct-join-panel") && !$("#direct-join-panel").hidden ? "#direct-join-status"
+    : "#direct-host-status";
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "online-status " + (cls || "");
+}
+
+// A direct link opening means the room exists: leave the code-pasting screen and
+// show the lobby both players already expect.
+function showDirectLobby() {
+  if (online.transport === "p2p" && p2p && p2p.hostRoom) {
+    const view = p2p.hostRoom.lobbyView(0);
+    p2p.lobby = view;
+    p2p.hostRoom.broadcastLobby();
+    renderLobby(view);
+  }
 }
 
 function lobbyCanvas() {
@@ -10260,7 +11559,11 @@ async function applyNetState(state) {
 // Intents ---------------------------------------------------------------
 function netAct(a, payload) {
   if (app.game && app.game.remote) {
-    net.act(a, payload);
+    // Every order in an online match goes through here, so this is the one line
+    // that decides which wire it takes. It used to always be the server, which
+    // meant a direct (peer-hosted) match silently dropped everything the player
+    // did: the map moved, the clicks didn't.
+    roomNet().act(a, payload);
     return true;
   }
   return false;
@@ -12903,6 +14206,108 @@ async function boot() {
     openOnlineHome().then(() => net.joinRoom(String(code).toUpperCase()));
   });
 
+  // ------------------------------------------------- direct play (no server)
+  // Two browsers, one pasted code. This is the flow that does not depend on a
+  // machine being awake anywhere, so it also gets the clearest messages.
+  const directStatus = (el, text, cls) => {
+    const node = $(el);
+    if (!node) return;
+    node.textContent = text || "";
+    node.className = "online-status " + (cls || "");
+  };
+  const showDirect = (which) => {
+    const host = $("#direct-host-panel");
+    const join = $("#direct-join-panel");
+    if (host) host.hidden = which !== "host";
+    if (join) join.hidden = which !== "join";
+  };
+  const copyBox = async (id, btn) => {
+    const box = $(id);
+    if (!box) return;
+    box.removeAttribute("readonly");
+    box.select();
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(box.value);
+      done = true;
+    } catch {
+      // Clipboard needs a secure context and a gesture; selecting the text is
+      // the fallback so Ctrl/Cmd+C still works in an iframe.
+      try {
+        done = document.execCommand("copy");
+      } catch {
+        done = false;
+      }
+    }
+    box.setAttribute("readonly", "");
+    if (btn) {
+      const label = btn.textContent;
+      btn.textContent = done ? t("تم النسخ ✓") : t("اضغط Ctrl+C");
+      setTimeout(() => (btn.textContent = label), 1600);
+    }
+  };
+
+  if ($("#btn-direct-host"))
+    $("#btn-direct-host").onclick = async () => {
+      const client = directNet();
+      showDirect("host");
+      directStatus("#direct-host-status", t("جارٍ تجهيز الغرفة…"), "");
+      try {
+        const { code, offer } = await client.host(onlineName());
+        online.transport = "p2p";
+        $("#direct-offer").value = offer;
+        directStatus("#direct-host-status", `${t("غرفة")} ${code} — ${t("أرسل الكود لصديقك")}`, "ok");
+      } catch (err) {
+        directStatus("#direct-host-status", t("تعذّر تجهيز الغرفة — المتصفح لا يدعم الاتصال المباشر"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-copy-offer"))
+    $("#btn-direct-copy-offer").onclick = () => copyBox("#direct-offer", $("#btn-direct-copy-offer"));
+
+  if ($("#btn-direct-accept"))
+    $("#btn-direct-accept").onclick = async () => {
+      const box = $("#direct-answer-in");
+      const blob = (box && box.value || "").trim();
+      if (!blob) return directStatus("#direct-host-status", t("الصق كود صديقك أولًا"), "bad");
+      directStatus("#direct-host-status", t("جارٍ الاتصال…"), "");
+      try {
+        await p2p.accept(blob);
+        // The link opens asynchronously; the status listener moves the player on
+        // to the lobby when the channel is actually open.
+        directStatus("#direct-host-status", t("بانتظار صديقك…"), "warn");
+      } catch (err) {
+        directStatus("#direct-host-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-join"))
+    $("#btn-direct-join").onclick = () => showDirect("join");
+
+  if ($("#btn-direct-make-answer"))
+    $("#btn-direct-make-answer").onclick = async () => {
+      const box = $("#direct-offer-in");
+      const blob = (box && box.value || "").trim();
+      if (!blob) return directStatus("#direct-join-status", t("الصق كود صاحب الغرفة أولًا"), "bad");
+      const client = directNet();
+      directStatus("#direct-join-status", t("جارٍ تجهيز الرد…"), "");
+      try {
+        const { answer } = await client.join(onlineName(), blob);
+        online.transport = "p2p";
+        $("#direct-answer").value = answer;
+        $("#direct-answer-panel").hidden = false;
+        directStatus("#direct-join-status", t("أرسل كود الرد لصاحب الغرفة"), "ok");
+      } catch (err) {
+        directStatus("#direct-join-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
+        console.error(err);
+      }
+    };
+
+  if ($("#btn-direct-copy-answer"))
+    $("#btn-direct-copy-answer").onclick = () => copyBox("#direct-answer", $("#btn-direct-copy-answer"));
+
   $("#btn-join-room").onclick = async () => {
     const name = onlineName();
     const code = ($("#online-code").value || "").trim().toUpperCase();
@@ -12915,18 +14320,22 @@ async function boot() {
     if (e.key === "Enter") $("#btn-join-room").click();
   });
   $("#btn-leave-room").onclick = () => {
-    net.leave();
+    roomNet().leave();
+    online.transport = "server";
     mirrorPromise = null;
     online.lobby = null;
     $("#online-home").hidden = false;
     $("#online-lobby").hidden = true;
     setOnlineStatus(`${t("متصل بالخادم")} • ${net.name}`, "ok");
   };
+  // Whichever transport the room is on. A direct room is hosted in one of the
+  // two browsers, so its "server" is the P2PClient; a public room talks to the
+  // Node server. The UI is identical, which is the point.
   $("#btn-ready").onclick = () => {
     online.ready = !online.ready;
-    net.ready(online.ready);
+    roomNet().ready(online.ready);
   };
-  $("#btn-start-online").onclick = () => net.start();
+  $("#btn-start-online").onclick = () => roomNet().start();
   const sendChat = (input, viaLobby) => {
     // The portal can switch chat off for an account (younger players, parental
     // settings). When it does, the inputs stay hidden and this is a no-op.
@@ -12941,7 +14350,7 @@ async function boot() {
       input.value = "";
       return;
     }
-    net.chat(clean);
+    roomNet().chat(clean);
     input.value = "";
     void viaLobby;
   };

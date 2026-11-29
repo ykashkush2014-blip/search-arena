@@ -111,8 +111,49 @@
       </header>
 
       <div class="online-cards">
+        <!-- Direct play: the one online path that needs no server, no host and
+             no account. One player creates, the other pastes a code, and the
+             two browsers talk to each other. It sits first because it is the
+             only flow that works even when every server is asleep. -->
+        <div class="online-card wide-card direct-card">
+          <h3>اللعب المباشر — بدون خادم</h3>
+          <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
+          <div class="quick-row">
+            <button class="btn gold" id="btn-direct-host">① أنشئ غرفة</button>
+            <button class="btn" id="btn-direct-join">② انضم بكود صديق</button>
+          </div>
+          <div class="direct-panel" id="direct-host-panel" hidden>
+            <p class="direct-hint">أرسل هذا الكود لصديقك (واتساب، تلغرام…):</p>
+            <textarea class="direct-code" id="direct-offer" readonly spellcheck="false"></textarea>
+            <div class="quick-row">
+              <button class="btn" id="btn-direct-copy-offer" type="button">انسخ الكود</button>
+            </div>
+            <p class="direct-hint">ثم الصق هنا الكود القصير الذي يعيده لك:</p>
+            <textarea class="direct-code" id="direct-answer-in" spellcheck="false" placeholder="الصق كود صديقك هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-accept" type="button">ابدأ الاتصال</button>
+            </div>
+            <div class="online-status" id="direct-host-status"></div>
+          </div>
+          <div class="direct-panel" id="direct-join-panel" hidden>
+            <p class="direct-hint">الصق كود صاحب الغرفة:</p>
+            <textarea class="direct-code" id="direct-offer-in" spellcheck="false" placeholder="الصق الكود هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-make-answer" type="button">أنشئ كود الرد</button>
+            </div>
+            <div class="direct-panel" id="direct-answer-panel" hidden>
+              <p class="direct-hint">أعد هذا الكود القصير لصاحب الغرفة، وسيبدأ اللعب مباشرة:</p>
+              <textarea class="direct-code" id="direct-answer" readonly spellcheck="false"></textarea>
+              <div class="quick-row">
+                <button class="btn" id="btn-direct-copy-answer" type="button">انسخ الكود</button>
+              </div>
+            </div>
+            <div class="online-status" id="direct-join-status"></div>
+          </div>
+        </div>
+
         <div class="online-card wide-card">
-          <h3>عوالم مفتوحة — بلا كود</h3>
+          <h3>عوالم مفتوحة — عبر الخادم</h3>
           <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
