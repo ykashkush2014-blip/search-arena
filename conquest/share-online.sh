@@ -25,7 +25,13 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE" || exit 1
+# Any variable that a `set -u` script reads must be given a value before its
+# first use. PORT was read in the first log line and assigned two lines later,
+# which is fine on a shell that happens to default it and fatal on macOS bash
+# 3.2 ("PORT: unbound variable") — exactly what the user hit.
 PORT="${PORT:-8080}"
+CF="${CF:-}"
+TUNNEL_PID=""
 
 say() { printf '\n\033[1;33m%s\033[0m\n' "$*"; }
 ok()  { printf '\033[1;32m✓\033[0m %s\n' "$*"; }
