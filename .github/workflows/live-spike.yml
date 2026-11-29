@@ -1,0 +1,58 @@
+name: live-spike
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: start game server
+        run: |
+          cd conquest
+          nohup node server.js 8080 > /tmp/srv.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS -m 2 http://127.0.0.1:8080/health && break
+            sleep 1
+          done
+          echo "--- server log:"; cat /tmp/srv.log
+      - name: cloudflared
+        run: |
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --url http://127.0.0.1:8080 --no-autoupdate --protocol http2 > /tmp/cf.log 2>&1 &
+          for i in $(seq 1 60); do
+            U=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1)
+            [ -n "$U" ] && break
+            sleep 2
+          done
+          echo "TUNNEL=$U"
+          echo "--- cf log:"; tail -30 /tmp/cf.log
+          mkdir -p .spike
+          if [ -z "$U" ]; then echo '{"ok":false,"why":"no tunnel url"}' > .spike/result.json; else
+            H=$(curl -fsS -m 20 "$U/health" || echo '{"ok":false}')
+            W=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$U/dist/conquest.html" || echo 000)
+            echo "HEALTH=$H"
+            echo "HTML=$W"
+            printf '{"ok":true,"url":"%s","wsUrl":"%s","health":%s,"html":%s,"at":"%s"}\n' "$U" "$(echo $U | sed 's#https#wss#')/ws" "$H" "$W" "$(date -u)" > .spike/result.json
+          fi
+          cat .spike/result.json
+      - name: two players over the public tunnel
+        run: |
+          cd conquest
+          npm i --no-save jsdom >/dev/null 2>&1 || true
+          WS=$(sed -n 's/.*"wsUrl":"\([^"]*\)".*/\1/p' ../.spike/result.json)
+          echo "testing $WS"
+          SERVER="$WS" timeout 300 node .smoketest/online-two-players.mjs > /tmp/two.log 2>&1; RC=$?
+          tail -25 /tmp/two.log
+          { echo; echo "RC=$RC"; tail -30 /tmp/two.log; } >> ../.spike/result.txt
+      - name: publish result
+        if: always()
+        run: |
+          git config user.name "conquest-bot"; git config user.email "bot@users.noreply.github.com"
+          ls -la .spike
+          git add -A .spike && git commit -m "spike: live actions tunnel result" || true
+          git push
