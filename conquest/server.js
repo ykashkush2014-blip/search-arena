@@ -366,6 +366,14 @@ class Room {
     });
     // Only the frontier of a nation's own wars changes often: send everything,
     // the client recomputes the map from the RLE below.
+    // Every seat's wars, not just your own. Without this a player saw their own
+    // declarations but everyone else's borders stayed "neutral" on their map,
+    // even though the attacks from those wars were arriving on it. Eight seats
+    // of a few ids each is a rounding error next to the ownership grid.
+    const warsBySeat = this.players.map((p) => {
+      const n = game.nationOfSeat(p.seat);
+      return [p.seat, n ? [...n.war] : []];
+    });
     const pub = {
       t: "state",
       time: Math.round(game.time * 100) / 100,
@@ -377,6 +385,7 @@ class Room {
       seats,
       ownerVersion: game.ownerVersion,
       attacks: seatAttacks(game),
+      warsBySeat: Object.fromEntries(warsBySeat),
       feed: game.feed.slice(0, 12),
       offers: game.offers.map((o) => ({ id: o.id, from: o.from, to: o.to, type: o.type })),
       chat: game.lobby.chat,

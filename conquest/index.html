@@ -8856,6 +8856,19 @@ class NetMirror {
     game.time = state.time || 0;
     game.openedAt = 0;
     game.ceasefireEndsAt = game.time + (state.ceasefireLeft || 0);
+    // The HUD reads `game.ceasefireLeft`, and Game's own getter returns 0
+    // whenever `openedAt` is unset — which it always is on a mirror, since the
+    // server is the one keeping time. The result was a 25-second truce that
+    // looked like open war: no badge, and the first attack order came back
+    // "the truce is still holding". Shadow the getter for this object only.
+    if (!Object.getOwnPropertyDescriptor(game, "ceasefireLeft")) {
+      Object.defineProperty(game, "ceasefireLeft", {
+        configurable: true,
+        get() {
+          return Math.max(0, this.ceasefireEndsAt - this.time);
+        },
+      });
+    }
     game.goal = state.goal || game.goal;
     game.result = state.result || null;
     game.winners = state.winners || null;
