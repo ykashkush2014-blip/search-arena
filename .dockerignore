@@ -1,7 +1,13 @@
+# Only the repository's own Python-side folders are excluded. Patterns are
+# anchored with a leading slash on purpose: an unanchored "data" also matches
+# conquest/data, which holds world.json — the simulation cannot start without
+# it, and the image built fine but crashed on the first request.
 .git
-**/.smoketest
+/.github
+/node_modules
 **/node_modules
+**/.smoketest
 **/*.zip
-my_code_ai
-data
-scripts
+/my_code_ai
+/data
+/scripts
