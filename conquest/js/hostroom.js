@@ -271,13 +271,30 @@ export class HostRoom {
 
   handlePick(player, nationId) {
     const id = Number(nationId);
-    if (!Number.isFinite(id)) return;
+    if (!Number.isFinite(id)) {
+      this.send(player.seat, { t: "notice", text: "دولة غير معروفة", bad: true });
+      return;
+    }
+    // A pick on a nation that is not on this map would start the player
+    // nowhere. Reject it with a reason instead of accepting and failing later.
+    let onMap = true;
+    try {
+      const world = worldFor(this.map, this.era);
+      onMap = !!(world && world.countries[id] && (world.active ? world.active[id] : true));
+    } catch {
+      onMap = true;
+    }
+    if (!onMap) {
+      this.send(player.seat, { t: "notice", text: "هذه الدولة ليست على هذه الخريطة", bad: true });
+      return;
+    }
     if (this.players.some((p) => p !== player && p.nationId === id)) {
       this.send(player.seat, { t: "notice", text: "الدولة محجوزة", bad: true });
       return;
     }
     player.nationId = id;
     player.ready = false;
+    this.send(player.seat, { t: "notice", text: "تم اختيار دولتك", bad: false });
     this.broadcastLobby();
   }
 

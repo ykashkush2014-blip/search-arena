@@ -572,6 +572,20 @@ function nationStars(world, id) {
   return "★".repeat(Math.max(1, Math.min(5, stars)));
 }
 
+// The lobby renders the same view for both transports, but the *identity* of
+// the player in it lives on a different object: the server client for a server
+// room, the peer client for a direct room. These used to read `net` directly,
+// which in direct play is an offline, seatless object — so the nation list
+// looked up the wrong seat, marked every nation as someone else's, and every
+// click was dropped. One accessor fixes all of it.
+function roomSeat() {
+  return roomNet().seat;
+}
+
+function roomLabel() {
+  return roomNet();
+}
+
 function renderNationList() {
   const box = $("#nation-list");
   if (!box || !app.pickWorld) return;
@@ -579,11 +593,12 @@ function renderNationList() {
   const view = online.lobby;
   if (!view) return;
   const q = ($("#nation-search") ? $("#nation-search").value : "").trim();
-  const mine = view.seats.find((s) => s.seat === net.seat);
+  const mySeat = roomSeat();
+  const mine = view.seats.find((s) => s.seat === mySeat);
   const myPick = mine ? mine.nationId : null;
   const takenBy = new Map();
   for (const s of view.seats) {
-    if (s.seat !== net.seat && s.nationId != null) takenBy.set(s.nationId, s.name);
+    if (s.seat !== mySeat && s.nationId != null) takenBy.set(s.nationId, s.name);
   }
 
   const list = world
@@ -624,13 +639,27 @@ function bindNationSearch() {
 }
 
 function pickLobbyNation(nationId) {
-  if (!net.room) return;
-  if (net.lobby && net.lobby.phase !== "lobby") {
+  const client = roomLabel();
+  if (!client.room) {
+    // Never drop the tap silently — that is what made this look broken.
+    toast(t("لم يتم الاتصال بالغرفة بعد"), "bad");
+    return;
+  }
+  if (client.lobby && client.lobby.phase && client.lobby.phase !== "lobby") {
     toast(t("المباراة بدأت — لا يمكن تغيير الدولة"));
     return;
   }
   sfx.click();
-  net.pick(nationId);
+  client.pick(nationId);
+  // Optimistic repaint: the authoritative lobby message follows, but a tap must
+  // look like it did something even while a message is in flight.
+  const seat = roomSeat();
+  const row = online.lobby && online.lobby.seats && online.lobby.seats.find((s) => s.seat === seat);
+  if (row) {
+    row.nationId = nationId;
+    renderNationList();
+    $("#lobby-sub").textContent = t("تم اختيار دولتك — اضغط جاهز");
+  }
 }
 
 function renderLobby(view) {
@@ -642,7 +671,8 @@ function renderLobby(view) {
   $("#online-lobby").hidden = false;
   $("#room-code").textContent = view.room;
   $("#dock-room").textContent = view.room;
-  const isHost = view.hostSeat === net.seat;
+  const mySeatNow = roomSeat();
+  const isHost = view.hostSeat === mySeatNow;
   const everyone = view.seats.length >= 2 && view.seats.every((s) => s.ready || !s.connected);
   $("#btn-ready").textContent = online.ready ? t("إلغاء الجاهزية") : t("جاهز ✓");
   $("#btn-ready").className = "btn " + (online.ready ? "green" : "ghost");
@@ -671,9 +701,9 @@ function renderLobby(view) {
   seatsEl.innerHTML = view.seats
     .map((s) => {
       const st = s.eliminated ? t("خرج") : s.ready ? t("جاهز") : t("بانتظار");
-      return `<div class="seat-row ${s.seat === net.seat ? "you" : ""} ${s.connected ? "" : "off"}">
+      return `<div class="seat-row ${s.seat === mySeatNow ? "you" : ""} ${s.connected ? "" : "off"}">
         <i class="swatch" style="background:${s.color ? `rgb(${s.color.r},${s.color.g},${s.color.b})` : "#333"}"></i>
-        <span class="nm">${escapeHtml(tBack(nationName({ ar: s.nation, name: s.name })))}${s.seat === net.seat ? " (you)" : ""}<br>
+        <span class="nm">${escapeHtml(tBack(nationName({ ar: s.nation, name: s.name })))}${s.seat === mySeatNow ? " (you)" : ""}<br>
           <small style="color:var(--muted)">${s.nation || t("لم يختر دولة")}${s.iso ? " · " + s.iso : ""}</small></span>
         ${s.seat === view.hostSeat ? '<span class="st host">مضيف</span>' : ""}
         <span class="st ${s.ready ? "ready" : ""}">${st}</span>
@@ -685,11 +715,11 @@ function renderLobby(view) {
   setupLobbyRenderer(view);
   bindNationSearch();
   renderNationList();
-  const mine = view.seats.find((s) => s.seat === net.seat);
+  const mine = view.seats.find((s) => s.seat === mySeatNow);
   online.ready = !!(mine && mine.ready);
   // Warn only *me* when my pick is not on this map, rather than silently
   // starting me somewhere else (which is what used to happen).
-  const mySeat = view.seats.find((s) => s.seat === net.seat);
+  const mySeat = view.seats.find((s) => s.seat === mySeatNow);
   if (mySeat && mySeat.nationId != null && !app.pickWorld.active[mySeat.nationId]) {
     toast(t("دولتك ليست على هذه الخريطة — اختر دولة أخرى من القائمة"), "bad");
   }
@@ -722,7 +752,7 @@ async function applyNetState(state) {
           worldData: getWorldData(),
           era: state.era || app.pickEra || app.era,
           mode: online.lobby ? online.lobby.mode : "normal",
-          seat: net.seat,
+          seat: roomSeat(),
         });
       })().catch((err) => {
         console.error("[online] mirror failed", err);
@@ -2939,7 +2969,7 @@ function showOnlineOut(state) {
     .slice()
     .sort((a, b) => b.cells - a.cells)
     .map((r) => {
-      const me = r.seat === net.seat;
+      const me = r.seat === roomSeat();
       return `<div class="row ${me ? "won" : ""}">
         <span>${escapeHtml(r.name)}${me ? " (you)" : ""} — ${escapeHtml(tBack(r.nation) || "—")}</span>
         <b>${r.alive === false ? t("خرج") : (r.cells / Math.max(1, app.game.totalCells) * 100).toFixed(1) + "%"}</b></div>`;
@@ -2953,7 +2983,7 @@ function showOnlineOut(state) {
   box.hidden = false;
   box.innerHTML = rows + `<div class="rematch-row"><button class="btn ghost" id="btn-leave-match">الخروج من الغرفة</button></div>`;
   $("#btn-leave-match").onclick = () => {
-    net.leave();
+    roomLabel().leave();
     mirrorPromise = null;
     app.netMirror = null;
     app.game = null;
@@ -2968,7 +2998,7 @@ function showOnlineOut(state) {
 }
 
 function showOnlineEnd(payload) {
-  const me = (payload.results || []).find((r) => r.seat === net.seat);
+  const me = (payload.results || []).find((r) => r.seat === roomSeat());
   const won = !!(me && me.won);
   $("#end-title").textContent = won ? t("🏆 فزت بالمباراة!") : t("💀 خسرت المباراة");
   $("#end-title").className = won ? "win" : "lose";
@@ -2994,12 +3024,12 @@ function showOnlineEnd(payload) {
     `<div class="rematch-row"><button class="btn gold" id="btn-rematch">مباراة جديدة</button>
       <button class="btn ghost" id="btn-leave-match">الخروج من الغرفة</button></div>`;
   $("#btn-rematch").onclick = () => {
-    net.send({ t: "rematch" });
+    roomLabel().send({ t: "rematch" });
     toast("بانتظار المضيف لبدء مباراة جديدة…");
     closeModals();
   };
   $("#btn-leave-match").onclick = () => {
-    net.leave();
+    roomLabel().leave();
     mirrorPromise = null;
     app.netMirror = null;
     app.game = null;
@@ -3260,7 +3290,7 @@ async function boot() {
   }
   // ---------------------------------------------------------------- online
   $("#btn-online-back").onclick = () => {
-    net.leave();
+    roomLabel().leave();
     mirrorPromise = null;
     app.game = null;
     show("menu");
@@ -3723,7 +3753,7 @@ async function boot() {
   $("#btn-abandon").onclick = () => {
     closeModals();
     if (app.game && app.game.remote) {
-      net.leave();
+      roomLabel().leave();
       mirrorPromise = null;
       app.netMirror = null;
       $("#chat-dock").hidden = true;
@@ -3743,7 +3773,7 @@ async function boot() {
   $("#btn-to-menu").onclick = () => {
     closeModals();
     if (app.game && app.game.remote) {
-      net.leave();
+      roomLabel().leave();
       mirrorPromise = null;
       app.netMirror = null;
       $("#chat-dock").hidden = true;
