@@ -8346,7 +8346,12 @@ class NetClient {
   // default server, tries the page's own origin first, and the "another
   // server" field is the supported way to point it somewhere real.
   static get ONLINE_SERVERS() {
-    return [];
+    return [
+      // Railway service running this folder's server.js. Kept here so the game
+      // plays online out of the box; the "another server" field overrides it and
+      // a dead address is skipped rather than retried forever.
+      "wss://search-arena-production-bd04fef1.up.railway.app/ws",
+    ];
   }
 
   // The server the page tries first. Kept as a getter because the rest of the
@@ -8424,9 +8429,24 @@ class NetClient {
   // This is the escape hatch for "the host is asleep and I want to play now":
   // the player runs the server on their own machine, shares the wss:// address,
   // and nobody waits for a deployment. Returns null on success or a reason.
+  // Turn whatever a player pastes into a dialable WebSocket address. People
+  // copy a link from the address bar: http(s)://, a trailing slash, or the page
+  // URL without /ws. All three used to fail with "must start with wss://".
+  static normalizeServer(url) {
+    let v = String(url || "").trim();
+    if (!v) return "";
+    v = v.replace(/^https?:\/\//i, (m) => (m.toLowerCase() === "https://" ? "wss://" : "ws://"));
+    if (!/^wss?:\/\//i.test(v)) return null; // not an address at all
+    v = v.replace(/\/+$/, ""); // trailing slash
+    if (!/\/ws$/i.test(v)) v += "/ws"; // the game endpoint
+    return v;
+  }
+
   static setServer(url) {
-    const v = String(url || "").trim();
-    if (!v || v === "auto") {
+    const raw = String(url || "").trim();
+    const v = raw && raw !== "auto" ? NetClient.normalizeServer(raw) : "";
+    if (raw && raw !== "auto" && !v) return "العنوان يجب أن يبدأ بـ wss:// أو ws://";
+    if (!v) {
       try {
         localStorage.removeItem("conquest.server");
       } catch {
@@ -14284,7 +14304,11 @@ async function boot() {
   const serverBox = $("#server-box");
   const serverInput = $("#online-server");
   const serverHint = $("#server-hint");
-  if (serverInput) serverInput.value = NetClient.savedServer();
+  if (serverInput) {
+    // An empty field read as "there is no server". Show the address the game is
+    // actually dialling, so it can be corrected instead of guessed at.
+    serverInput.value = NetClient.savedServer() || NetClient.ONLINE_SERVERS[0] || "";
+  }
   const hint = (text, cls) => {
     if (serverHint) {
       serverHint.textContent = text;
@@ -14297,7 +14321,11 @@ async function boot() {
   }
   if ($("#btn-server-save"))
     $("#btn-server-save").onclick = async () => {
-      const url = (serverInput?.value || "").trim();
+      // Accept what people actually paste — an https link, a bare domain, a
+      // trailing slash — and then probe exactly what will be dialled.
+      const typed = (serverInput?.value || "").trim();
+      const url = NetClient.normalizeServer(typed) || "";
+      if (serverInput && url) serverInput.value = url;
       const bad = NetClient.setServer(url);
       if (bad) return hint(t(bad), "bad");
       const btn = $("#btn-server-save");

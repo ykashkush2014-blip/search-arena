@@ -80,7 +80,12 @@ export class NetClient {
   // default server, tries the page's own origin first, and the "another
   // server" field is the supported way to point it somewhere real.
   static get ONLINE_SERVERS() {
-    return [];
+    return [
+      // Railway service running this folder's server.js. Kept here so the game
+      // plays online out of the box; the "another server" field overrides it and
+      // a dead address is skipped rather than retried forever.
+      "wss://search-arena-production-bd04fef1.up.railway.app/ws",
+    ];
   }
 
   // The server the page tries first. Kept as a getter because the rest of the
@@ -158,9 +163,24 @@ export class NetClient {
   // This is the escape hatch for "the host is asleep and I want to play now":
   // the player runs the server on their own machine, shares the wss:// address,
   // and nobody waits for a deployment. Returns null on success or a reason.
+  // Turn whatever a player pastes into a dialable WebSocket address. People
+  // copy a link from the address bar: http(s)://, a trailing slash, or the page
+  // URL without /ws. All three used to fail with "must start with wss://".
+  static normalizeServer(url) {
+    let v = String(url || "").trim();
+    if (!v) return "";
+    v = v.replace(/^https?:\/\//i, (m) => (m.toLowerCase() === "https://" ? "wss://" : "ws://"));
+    if (!/^wss?:\/\//i.test(v)) return null; // not an address at all
+    v = v.replace(/\/+$/, ""); // trailing slash
+    if (!/\/ws$/i.test(v)) v += "/ws"; // the game endpoint
+    return v;
+  }
+
   static setServer(url) {
-    const v = String(url || "").trim();
-    if (!v || v === "auto") {
+    const raw = String(url || "").trim();
+    const v = raw && raw !== "auto" ? NetClient.normalizeServer(raw) : "";
+    if (raw && raw !== "auto" && !v) return "العنوان يجب أن يبدأ بـ wss:// أو ws://";
+    if (!v) {
       try {
         localStorage.removeItem("conquest.server");
       } catch {

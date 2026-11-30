@@ -3374,7 +3374,11 @@ async function boot() {
   const serverBox = $("#server-box");
   const serverInput = $("#online-server");
   const serverHint = $("#server-hint");
-  if (serverInput) serverInput.value = NetClient.savedServer();
+  if (serverInput) {
+    // An empty field read as "there is no server". Show the address the game is
+    // actually dialling, so it can be corrected instead of guessed at.
+    serverInput.value = NetClient.savedServer() || NetClient.ONLINE_SERVERS[0] || "";
+  }
   const hint = (text, cls) => {
     if (serverHint) {
       serverHint.textContent = text;
@@ -3387,7 +3391,11 @@ async function boot() {
   }
   if ($("#btn-server-save"))
     $("#btn-server-save").onclick = async () => {
-      const url = (serverInput?.value || "").trim();
+      // Accept what people actually paste — an https link, a bare domain, a
+      // trailing slash — and then probe exactly what will be dialled.
+      const typed = (serverInput?.value || "").trim();
+      const url = NetClient.normalizeServer(typed) || "";
+      if (serverInput && url) serverInput.value = url;
       const bad = NetClient.setServer(url);
       if (bad) return hint(t(bad), "bad");
       const btn = $("#btn-server-save");
