@@ -3189,6 +3189,9 @@ async function boot() {
   }
   buildMenu();
   renderMedals();
+  // Sound from the first frame: the bed starts now, and if the browser holds
+  // audio until a gesture, the first touch (anywhere) unlocks it silently.
+  if (profile.settings.sound !== false && !getSettings().muteAudio) sfx.startAtBoot();
   void platformReady;
   // The single entry point: choose a nation, then play.
   const beginMatch = () => {

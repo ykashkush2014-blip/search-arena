@@ -38,6 +38,31 @@ export class Sfx {
     if (ctx && ctx.state === "suspended") ctx.resume();
   }
 
+  // Browsers require a gesture before audio may run. Rather than asking the
+  // player to click a sound button, listen for the very first input of any kind
+  // and resume silently. Every listener is passive and removes itself.
+  armUnlock() {
+    if (this.unlockArmed || typeof document === "undefined") return;
+    this.unlockArmed = true;
+    const events = ["pointerdown", "pointerup", "mousedown", "keydown", "touchstart", "click"];
+    const once = () => {
+      this.resume();
+      if (this.ctx && this.ctx.state === "running") {
+        events.forEach((ev) => window.removeEventListener(ev, once, true));
+        this.unlockArmed = false;
+      }
+    };
+    events.forEach((ev) => window.addEventListener(ev, once, true));
+  }
+
+  // Called by boot(): make the context now and keep it ready. If the browser
+  // starts it suspended, the bed is armed and unlock() finishes the job.
+  startAtBoot() {
+    this.resume();
+    this.startMusic();
+    this.armUnlock();
+  }
+
   gate(name, ms) {
     const now = performance.now();
     const at = this.last.get(name) || 0;
@@ -91,9 +116,18 @@ export class Sfx {
   // only from a click — browsers refuse to start an AudioContext otherwise,
   // and CrazyGames' muteAudio must be able to win, so the music is gated by the
   // same `enabled` flag as everything else.
+  // Start the bed as early as the page allows. A browser may hold the context
+  // suspended until the first gesture; `unlock()` below keeps trying, so the
+  // game is audible from the first instant it is permitted to be, with no
+  // "click here for sound" step of our own.
   startMusic() {
     const ctx = this.ensure();
     if (!ctx || this.music || !this.enabled) return;
+    if (ctx.state === "suspended") {
+      // Arm the bed anyway: the timer schedules its first notes as soon as the
+      // context runs, and unlock() resumes it on the first input event.
+      this.armUnlock();
+    }
     try {
       const bus = ctx.createGain();
       bus.gain.value = 0.0;
