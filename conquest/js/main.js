@@ -16,7 +16,7 @@ import { net, NetMirror, NetClient } from "./net.js";
 // the one place that must work when nothing else is up.
 import { P2PClient } from "./p2pnet.js";
 import { pack as p2pPack, unpack as p2pUnpack } from "./p2p.js";
-import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
+import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
   getSettings,
@@ -618,7 +618,7 @@ function renderNationList() {
       return `<button class="${cls}" data-nation="${c.id}" ${taken ? "disabled" : ""}>
         <i class="swatch" style="background:rgb(${c.color.r},${c.color.g},${c.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(c))}</span>
-        <span class="meta">${c.cells.toLocaleString("ar-EG")} خلية</span>
+        <span class="meta">${num(c.cells)} ${t("خلية")}</span>
         <span class="stars">${nationStars(world, c.id)}</span>
       </button>`;
     })
@@ -731,7 +731,7 @@ function renderChatLog(el, chat) {
   el.innerHTML = (chat || [])
     .map((c) =>
       c.seat === -1
-        ? `<div class="msg sys">${escapeHtml(c.text)}</div>`
+        ? `<div class="msg sys">${escapeHtml(t(c.text))}</div>`
         : `<div class="msg"><b>${escapeHtml(c.name)}:</b> ${escapeHtml(c.text)}</div>`
     )
     .join("");
@@ -1035,7 +1035,7 @@ function pickDailyNation(showToast) {
   app.pickRenderer.centerOn(c.x, c.y);
   app.pickRenderer.cam.zoom = Math.max(app.pickRenderer.cam.zoom, 2.2);
   app.pickRenderer.renderBase(true);
-  if (showToast) toast("دولة اليوم: " + c.ar);
+  if (showToast) toast(t("دولة اليوم:") + " " + tBack(c.en || c.ar));
 }
 
 function attachPickInput() {
@@ -1554,7 +1554,7 @@ function bootGame(game, prebuiltWorld) {
     }
     saveProfileMedals([id]);
     const m = MEDALS.find((x) => x.id === id);
-    if (m) toast(`🏅 وسام جديد: ${m.ar}`, "good");
+    if (m) toast(t("🏅 وسام جديد: {m}", { m: t(m.ar) }), "good");
     renderMedals();
   };
   game.onEnd = (summary) => {
@@ -2247,7 +2247,7 @@ function updateHud(force) {
     const bits = [];
     if (best) bits.push(`<span class="tac pincer">🗡 ${t("كمّاشة على")} ${escapeHtml(nationName(best.t))} ×${best.pincer.toFixed(2)}</span>`);
     if (coord) bits.push(`<span class="tac coord">🤝 ${t("هجوم منسّق مع حلفاء")}</span>`);
-    if (allies.length) bits.push(`<span class="tac ally">🛡 ${arNum(allies.length)} حليف يقوّي دفاعك</span>`);
+    if (allies.length) bits.push(`<span class="tac ally">🛡 ${t("{n} حليف يقوّي دفاعك", { n: arNum(allies.length) })}</span>`);
     tac.innerHTML = bits.join("");
   }
   const cez = game.ceasefireLeft;
@@ -2295,7 +2295,7 @@ const TIPS = [
   t("المخبأ يبطئ الهجوم على حدودك 9% لكل مستوى."),
   t("اضغط Shift على مبنى لترقيته للمستوى التالي."),
   t("ميناء يفتح الغزو البحري لأي ساحل في العالم."),
-  "Gift الذهب لجارك ليبقى محايدًا أطول.",
+  t("أهدِ الذهب لجارك ليبقى محايدًا أطول."),
   t("منصة صواريخ تحوّل الأرض إلى خرائب لا يعبرها الجيش."),
   t("الجيش يتجدد أسرع عندما يكون أقل من السقف."),
   t("الدفاع الجوي يعترض صواريخ العدو القريبة."),
@@ -2342,7 +2342,7 @@ function renderFeed() {
   if (sig === feedSig) return;
   feedSig = sig;
   $("#feed").innerHTML = items
-    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(f.text)}</div>`)
+    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(tBack(f.text))}</div>`)
     .join("");
 }
 
@@ -2523,7 +2523,7 @@ function updateTab() {
       game.melt = e.target.checked;
     };
     body.querySelector("#btn-rally").onclick = () => {
-      if (app.game.remote) return toast("التجنيد الفوري غير متاح أونلاين", "bad");
+      if (app.game.remote) return toast(t("التجنيد الفوري غير متاح أونلاين"), "bad");
       if (p.gold < 1800) return toast(t("الذهب غير كافٍ"), "bad");
       p.gold -= 1800;
       p.army = Math.min(p.cap, p.army + 9000);
@@ -2625,7 +2625,7 @@ function pickBuilding(key, sticky) {
   const p = app.game.player();
   const def = BUILDING_BY_KEY[key];
   if (app.game.buildPrice(p, key, 1) > p.gold) {
-    toast(`${t("تحتاج")} ${fmt(app.game.buildPrice(p, key, 1))} ${t("ذهب")}`, "bad");
+    toast(t("تحتاج {n} ذهب", { n: fmt(app.game.buildPrice(p, key, 1)) }), "bad");
     return;
   }
   // Picking the same card again cancels; picking a new one arms exactly one
@@ -2772,7 +2772,7 @@ function updateTooltip(clientX, clientY, cell) {
     <div class="tt-row"><span>الجيش</span><b>${fmt(n.army)}</b></div>
     <div class="tt-row"><span>الأرض</span><b>${fmt(n.cells)}</b></div>
     ${rel ? `<div class="tt-row"><span>العلاقة</span><b>${
-      { war: "⚔ حرب", ally: "🤝 حليف", peace: "🕊 هدنة", neutral: t("• محايد") }[game.rel(p, n)]
+      { war: t("⚔ حرب"), ally: t("🤝 حليف"), peace: t("🕊 هدنة"), neutral: t("• محايد") }[game.rel(p, n)]
     }</b></div>` : ""}
     ${b ? `<div class="tt-row"><span>${t("مبنى")}</span><b>${eraName(b.key)} L${b.level}</b></div>` : ""}
     ${owner !== p?.id ? `<div class="tt-hint">${game.adjacent(p, n) ? t("اضغط مرتين للهجوم") : t("غزو بحري (يحتاج ميناء)")}</div>` : '<div class="tt-hint">اضغط للبناء/التحديد</div>'}`;
@@ -2787,7 +2787,7 @@ function updateTooltip(clientX, clientY, cell) {
 function showCountryTooltip(n) {
   const p = app.game.player();
   const rel = game2rel(n);
-  toast(`${n.ar} — جيش ${fmt(n.army)} • ${rel}`);
+  toast(t("{n} — جيش {a} • {rel}", { n: tBack(n.en || n.ar), a: fmt(n.army), rel }));
   void p;
 }
 
@@ -2897,7 +2897,7 @@ function renderDiplo() {
         <span class="actions">
           ${rel === "war" ? `<button data-cease="${n.id}">هدنة</button>` : ""}
           ${rel !== "war" && rel !== "ally" ? `<button data-alliance="${n.id}">تحالف</button>` : ""}
-          ${rel !== "war" ? `<button data-dow="${n.id}">حرب</button>` : `<button data-call="${n.id}" title=t("ادعُ حلفاءك للانضمام")>⚔ ادعُ الحلفاء</button>`}
+          ${rel !== "war" ? `<button data-dow="${n.id}">حرب</button>` : `<button data-call="${n.id}" title="${t("ادعُ حلفاءك للانضمام")}">${t("⚔ ادعُ الحلفاء")}</button>`}
           <button data-gift="${n.id}">هدية</button>
         </span>
       </div>`;
@@ -3014,7 +3014,7 @@ function showOnlineEnd(payload) {
     .map(
       (r) => `<div class="row ${r.won ? "won" : ""}">
         <span>${r.won ? "🏆 " : ""}${escapeHtml(r.name)} — ${escapeHtml(tBack(r.nation))}</span>
-        <b>${(r.share * 100).toFixed(1)}%${r.surrendered ? " · استسلم" : ""}</b></div>`
+        <b>${(r.share * 100).toFixed(1)}%${r.surrendered ? " · " + t("استسلم") : ""}</b></div>`
     )
     .join("");
   const box = $("#end-online");
@@ -3101,55 +3101,55 @@ function toast(text, kind) {
 
 function howTo() {
   $("#howto-body").innerHTML = `
-    <h4>الفكرة</h4>
-    <p>تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.</p>
-    <h4>البداية</h4>
+    <h4>${t("الفكرة")}</h4>
+    <p>${t("تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.")}</p>
+    <h4>${t("البداية")}</h4>
     <ul>
-      <li>أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.</li>
-      <li>الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.</li>
-      <li>المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.</li>
-      <li>اختر مبنى من الشريط ثم اضغط داخل أرضك: الفرشاة تبقى بيدك، فابنِ عشرة متتالية دون إعادة الاختيار. زر الفأرة الأيمن يوقف.</li>
-      <li><code>Shift</code> + سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.</li>
-      <li>كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.</li>
+      <li>${t("أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.")}</li>
+      <li>${t("الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.")}</li>
+      <li>${t("المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.")}</li>
+      <li>${t("اختر مبنى من الشريط ثم اضغط داخل أرضك: الفرشاة تبقى بيدك، فابنِ عشرة متتالية دون إعادة الاختيار. زر الفأرة الأيمن يوقف.")}</li>
+      <li><code>Shift</code> ${t("+ سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.")}</li>
+      <li>${t("كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.")}</li>
     </ul>
-    <h4>الهجوم</h4>
+    <h4>${t("الهجوم")}</h4>
     <ul>
-      <li>اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).</li>
-      <li>شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.</li>
-      <li>جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.</li>
-      <li>كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.</li>
-      <li><code>انسحاب</code> يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.</li>
+      <li>${t("اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).")}</li>
+      <li>${t("شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.")}</li>
+      <li>${t("جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.")}</li>
+      <li>${t("كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.")}</li>
+      <li><code>${t("انسحاب")}</code> — ${t("يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.")}</li>
     </ul>
-    <h4>الأسطول والغزو البحري</h4>
+    <h4>${t("الأسطول والغزو البحري")}</h4>
     <ul>
-            <li>الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.</li>
-      <li>ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.</li>
-      <li>الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.</li>
+            <li>${t("الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.")}</li>
+      <li>${t("ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.")}</li>
+      <li>${t("الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.")}</li>
     </ul>
-    <h4>البحث</h4>
+    <h4>${t("البحث")}</h4>
     <ul>
-      <li>تاب <code>البحث</code> في الشريط السفلي، أو زر <code>✦</code> في الأعلى، أو مفتاح <code>R</code>. ضغطة واحدة على البطاقة تشتري الترقية.</li>
-      <li>نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.</li>
+      <li>${t("تاب البحث في الشريط السفلي، أو زر ✦ في الأعلى، أو مفتاح R. ضغطة واحدة على البطاقة تشتري الترقية.")}</li>
+      <li>${t("نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.")}</li>
     </ul>
-    <h4>الدبلوماسية</h4>
+    <h4>${t("الدبلوماسية")}</h4>
     <ul>
-      <li>يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.</li>
-      <li>خيانة التحالف تجعل الجميع يكرهك.</li>
+      <li>${t("يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.")}</li>
+      <li>${t("خيانة التحالف تجعل الجميع يكرهك.")}</li>
     </ul>
-    <h4>الضربات</h4>
+    <h4>${t("الضربات")}</h4>
     <ul>
-      <li>منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).</li>
-      <li>الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.</li>
-      <li>الدفاع الجوي يعترض الصواريخ القريبة.</li>
+      <li>${t("منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).")}</li>
+      <li>${t("الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.")}</li>
+      <li>${t("الدفاع الجوي يعترض الصواريخ القريبة.")}</li>
     </ul>
-    <h4>لوحة المفاتيح</h4>
+    <h4>${t("لوحة المفاتيح")}</h4>
     <ul>
-      <li><code>1..8</code> اختيار مبنى • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> البحث • <code>Q/E</code> قوة الهجوم</li>
-      <li><code>Space</code> إيقاف مؤقت • <code>WASD</code> تحريك • <code>F</code> العاصمة • <code>M</code> تحويل الجيش لذهب</li>
+      <li><code>1..8</code> ${t("اختيار مبنى")} • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> ${t("البحث")} • <code>Q/E</code> ${t("قوة الهجوم")}</li>
+      <li><code>Space</code> ${t("إيقاف مؤقت")} • <code>WASD</code> ${t("تحريك")} • <code>F</code> ${t("العاصمة")} • <code>M</code> ${t("تحويل الجيش إلى ذهب")}</li>
     </ul>
-    <h4>الجوال</h4>
+    <h4>${t("الجوال")}</h4>
     <ul>
-      <li>اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.</li>
+      <li>${t("اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.")}</li>
     </ul>`;
 }
 
@@ -3225,7 +3225,13 @@ async function boot() {
       else startFlow();
     };
   }
-  $("#btn-howto").onclick = () => ($("#modal-howto").hidden = false);
+  // howTo() used to be defined and never called, so "How to play" opened an
+  // empty panel. Build it once at boot, re-render on the language switch.
+  howTo();
+  $("#btn-howto").onclick = () => {
+    howTo();
+    $("#modal-howto").hidden = false;
+  };
   const tutorSkip = $("#tutor-skip");
   if (tutorSkip) tutorSkip.onclick = () => tutorStop();
   const tutorNextBtn = $("#tutor-next");
@@ -3668,7 +3674,9 @@ async function boot() {
     renderChatLog($("#lobby-chat"), online.lobby.chat);
     renderChatLog($("#dock-log"), online.lobby.chat);
   });
-  net.on("notice", (msg) => toast(msg.text, msg.bad ? "bad" : msg.soft ? "good" : ""));
+  // One translation point for every server notice, the same way errors are
+  // handled a few lines up: the server speaks Arabic, the player may not.
+  net.on("notice", (msg) => toast(t(msg.text), msg.bad ? "bad" : msg.soft ? "good" : ""));
   net.on("end", (payload) => showOnlineEnd(payload));
   net.on("left", () => {
     $("#online-home").hidden = false;
@@ -3800,8 +3808,15 @@ async function boot() {
     // label, list and card in the new one instead of leaving half the UI in the
     // old language. Reloading keeps the match (it is saved/the server owns it).
     setLang(e.target.value);
+    // Only rebuild what is on screen. reload() threw away an online room and
+    // the player's place in it; translateDom walks the live DOM instead, so a
+    // language switch in Settings costs nothing.
     translateDom(document);
-    location.reload();
+    buildMenu();
+    // Watching only makes sense in English (Arabic is the source text); turn it
+    // back on when the player returns to English so live lists keep following.
+    if (getLang() === "en") watchDom(document.body);
+    else unwatchDom();
   };
   $("#set-sound").checked = profile.settings.sound !== false;
   $("#set-labels").checked = profile.settings.labels !== false;

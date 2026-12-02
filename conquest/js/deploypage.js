@@ -7,12 +7,12 @@
 // never edit deploy/index.html by hand.
 export function deployPage(ref) {
   return `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#070c14" />
-  <title>CONQUEST — فتح العالم</title>
+  <title>Conquest.io — World Domination</title>
   <style>
     html, body { margin: 0; height: 100%; background: #070c14; color: #e7eef7;
       font-family: system-ui, "Segoe UI", Tahoma, sans-serif; }
@@ -29,7 +29,7 @@ export function deployPage(ref) {
 <body>
   <div id="boot">
     <h1>⚔️ CONQUEST</h1>
-    <p>جارٍ تحميل اللعبة…</p>
+    <p>Loading the game…</p>
     <div class="bar"><i></i></div>
   </div>
 
@@ -39,7 +39,7 @@ export function deployPage(ref) {
     const RAW = "https://raw.githubusercontent.com/ykashkush2014-blip/search-arena/" + REF + "/conquest/";
     const boot = document.getElementById("boot");
     const fail = (msg) => {
-      boot.innerHTML = "<h1>⚠️ تعذر التحميل</h1><p>" + msg + "</p>";
+      boot.innerHTML = "<h1>⚠️ Could not load the game</h1><p>" + msg + "</p>";
     };
     try {
       let BASE = CDN;
@@ -70,7 +70,7 @@ export function deployPage(ref) {
       await import(BASE + "js/main.js");
     } catch (err) {
       console.error(err);
-      fail("تعذر الوصول إلى ملفات اللعبة. تحقق من اتصالك بالإنترنت ثم أعد تحميل الصفحة.");
+      fail("The game files could not be reached. Check your internet connection, then reload the page.");
     }
   </script>
 </body>

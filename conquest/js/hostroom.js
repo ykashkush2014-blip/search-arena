@@ -11,6 +11,7 @@
 // not know, and must not care, which of the two it is talking to.
 import { World, setWorldData, getWorldData } from "./world.js";
 import { Game } from "./state.js";
+import { t } from "./i18n.js";
 
 const TICK_MS = 250;
 // The host tab is the server now, so it also pays the bandwidth of the whole
@@ -149,7 +150,7 @@ export class HostRoom {
     if (known) {
       known.connected = true;
       if (this.game) this.game.setSeatDisconnected(known.seat, false);
-      this.log(`${known.name} عاد إلى الغرفة`);
+      this.log(t("{n} عاد إلى الغرفة", { n: known.name }));
       this.broadcastLobby();
       return known;
     }
@@ -228,7 +229,7 @@ export class HostRoom {
         this.broadcastLobby();
         break;
       case "start":
-        if (seat !== this.hostSeat) return this.send(seat, { t: "error", text: "فقط صاحب الغرفة يبدأ" });
+        if (seat !== this.hostSeat) return this.send(seat, { t: "error", text: t("فقط صاحب الغرفة يبدأ") });
         {
           const err = this.start();
           if (err) this.broadcast({ t: "error", text: err });
@@ -243,7 +244,7 @@ export class HostRoom {
           // through the lobby row the game actually built.
           const n = this.nationForSeat(seat);
           if (!n) {
-            this.send(seat, { t: "notice", text: "دولتك غير موجودة في هذه المباراة", bad: true });
+            this.send(seat, { t: "notice", text: t("دولتك غير موجودة في هذه المباراة"), bad: true });
             return;
           }
           const err = applyAction(this.game, n, msg);
@@ -272,7 +273,7 @@ export class HostRoom {
   handlePick(player, nationId) {
     const id = Number(nationId);
     if (!Number.isFinite(id)) {
-      this.send(player.seat, { t: "notice", text: "دولة غير معروفة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("دولة غير معروفة"), bad: true });
       return;
     }
     // A pick on a nation that is not on this map would start the player
@@ -285,11 +286,11 @@ export class HostRoom {
       onMap = true;
     }
     if (!onMap) {
-      this.send(player.seat, { t: "notice", text: "هذه الدولة ليست على هذه الخريطة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("هذه الدولة ليست على هذه الخريطة"), bad: true });
       return;
     }
     if (this.players.some((p) => p !== player && p.nationId === id)) {
-      this.send(player.seat, { t: "notice", text: "الدولة محجوزة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("الدولة محجوزة"), bad: true });
       return;
     }
     player.nationId = id;
@@ -301,12 +302,16 @@ export class HostRoom {
   // ----------------------------------------------------------------- start ---
 
   start() {
-    if (this.game && this.phase === "playing") return "المباراة بدأت";
-    if (this.players.length < 2) return "تحتاج لاعبين اثنين على الأقل";
+    if (this.game && this.phase === "playing") return t("المباراة بدأت");
+    if (this.players.length < 2) return t("تحتاج لاعبين اثنين على الأقل");
     // Name who is holding the match up: "not everyone is ready" left the host
     // with no way to tell whether the button was broken or the friend forgot.
     const waiting = this.players.filter((p) => !p.ready && p.connected);
-    if (waiting.length) return `${waiting.map((p) => p.name).join(", ")} — ${waiting.length > 1 ? "لم يجهزوا" : "لم يجهز"} بعد`;
+    if (waiting.length)
+      return t("{who} — {state} بعد", {
+        who: waiting.map((p) => p.name).join(", "),
+        state: waiting.length > 1 ? t("لم يجهزوا") : t("لم يجهز"),
+      });
     this.phase = "playing";
     this.buildGame();
     const err = this.game.startOnline();
@@ -670,7 +675,7 @@ function applyAction(game, n, msg) {
       game.surrendered.add(n.seat);
       n.isPlayer = false;
       n.ai = null;
-      game.log(`${n.ar} استسلمت — خرج صاحبها من المباراة`, "bad", { seat: n.seat });
+      game.log(t("{n} استسلمت — خرج صاحبها من المباراة", { n: n.en || n.ar }), "bad", { seat: n.seat });
       game.checkOnlineEnd();
       return null;
     }

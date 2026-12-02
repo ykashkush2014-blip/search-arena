@@ -1,8 +1,12 @@
 // Game simulation: nations, economy, front-line combat, strikes, diplomacy,
 // victory conditions and serialisation. No DOM access in this file.
 import { BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MAX_TECH, OPENING_TRUCE, RANKS, RESEARCH } from "./data.js";
-import { t } from "./i18n.js";
+import { t, tnum, getLang } from "./i18n.js";
 import { gridToRle, rleToGrid } from "./world.js";
+
+// Log lines compose an Arabic sentence around a nation name. In English mode
+// the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
+const natName = (n) => (n && (getLang() === "en" ? n.en || n.ar : n.ar || n.en)) || "—";
 
 // Relative strength of every nation, used by the online lobby screen.
 export function powerSnapshot(game) {
@@ -161,9 +165,9 @@ export class Game {
         for (const key of opts.startBuildings) this.freeBuild(p, key, { paid: false });
       }
     }
-    this.log("بدء المباراة: " + (this.nations.get(opts.playerId)?.ar || "—"), "info");
+    this.log(t("بدء المباراة: {n}", { n: this.nations.get(opts.playerId)?.en || this.nations.get(opts.playerId)?.ar || "—" }), "info");
     if (this.lobby) {
-      this.log(`مباراة أونلاين — ${this.lobby.seats.length} لاعبين`, "good");
+      this.log(t("مباراة أونلاين — {n} لاعبين", { n: tnum(this.lobby.seats.length) }), "good");
     }
   }
 
@@ -489,7 +493,7 @@ export class Game {
           // capital lost: big army hit
           const lost = Math.floor(prevOwner.army * B.capitalArmyLoss);
           prevOwner.army = Math.max(0, prevOwner.army - lost);
-          this.log(`سقطت عاصمة ${prevOwner.ar}! خسر ${Math.round(lost).toLocaleString("en-US")} جندي`, "bad", {
+          this.log(t("سقطت عاصمة {n}! خسر {lost} جندي", { n: prevOwner.en || prevOwner.ar, lost: tnum(lost) }), "bad", {
             nation: prevOwner.id,
           });
           n.stats.capitals++;
@@ -543,7 +547,7 @@ export class Game {
       this.surrendered.add(n.seat);
       n.isPlayer = false;
       n.ai = null;
-      this.log(`تم احتلال ${n.ar} — خرج صاحبها من اللعبة`, "bad", { seat: n.seat });
+      this.log(`تم احتلال ${natName(n)} — خرج صاحبها من اللعبة`, "bad", { seat: n.seat });
       if (this.lobby) this.checkOnlineEnd();
       return;
     }
@@ -551,7 +555,7 @@ export class Game {
       this.finish("lose");
       this.log(t("سقطت دولتك… انتهت الحملة"), "bad");
     } else {
-      this.log(`تم احتلال ${n.ar} بالكامل`, "good", { nation: n.id, conquered: n.id });
+      this.log(`تم احتلال ${natName(n)} بالكامل`, "good", { nation: n.id, conquered: n.id });
       this.stats.conquered++;
       if (by != null && this.byId[by]) {
         this.byId[by].stats.captures++;
@@ -692,7 +696,7 @@ export class Game {
         a.war.add(ally.id);
         this.warVersion = (this.warVersion || 0) + 1;
         if (a.isPlayer || ally.isPlayer) {
-          this.log(`${ally.ar} تدخلت في الحرب إلى جانب حليفها ${b.ar}`, a.isPlayer ? "bad" : "info", { nation: ally.id });
+          this.log(`${natName(ally)} تدخلت في الحرب إلى جانب حليفها ${natName(b)}`, a.isPlayer ? "bad" : "info", { nation: ally.id });
         }
       }
     }
@@ -715,7 +719,7 @@ export class Game {
     }
     this.warVersion = (this.warVersion || 0) + 1;
     if (!silent) {
-      this.log(`${a.ar} أعلنت الحرب على ${b.ar}`, b.isPlayer ? "bad" : "info", {
+      this.log(`${natName(a)} أعلنت الحرب على ${natName(b)}`, b.isPlayer ? "bad" : "info", {
         nation: b.id,
       });
     }
@@ -852,12 +856,12 @@ export class Game {
     void naval;
     if (attacker.isPlayer) {
       this.stats.attacks++;
-      this.log(`هجوم على ${defender.ar} بـ ${troops.toLocaleString("en-US")} جندي`, "info", {
+      this.log(`هجوم على ${natName(defender)} بـ ${troops.toLocaleString("en-US")} جندي`, "info", {
         nation: defender.id,
       });
     }
     if (defender.isPlayer) {
-      this.log(`${attacker.ar} تهجم عليك!`, "bad", { nation: attacker.id });
+      this.log(`${natName(attacker)} تهجم عليك!`, "bad", { nation: attacker.id });
     }
     return null;
   }
@@ -1167,7 +1171,7 @@ export class Game {
     if (atk && atk.alive) {
       const cap = this.capacityOf ? this.capacityOf(atk) : atk.cap || Infinity;
       atk.army = Math.min(cap, (atk.army || 0) + left);
-      if (atk.isPlayer && why) this.log(`${why} — عاد ${left.toLocaleString("ar-EG")} جندي إلى الاحتياط`, "info");
+      if (atk.isPlayer && why) this.log(t("{why} — عاد {n} جندي إلى الاحتياط", { why: t(why), n: tnum(left) }), "info");
     }
   }
 
@@ -1208,8 +1212,8 @@ export class Game {
       a.frontTimer = 0;
       this.log(
         attacker.isPlayer
-          ? `نجح الإنزال البحري على سواحل ${defender.ar}!`
-          : `إنزال بحري من ${attacker.ar} على سواحلك!`,
+          ? `نجح الإنزال البحري على سواحل ${natName(defender)}!`
+          : `إنزال بحري من ${natName(attacker)} على سواحلك!`,
         attacker.isPlayer ? "good" : "bad",
         { nation: defender.id }
       );
@@ -1298,9 +1302,9 @@ export class Game {
       a.progress = Math.max(0, a.progress - dt * 0.1);
       a.stalled = (a.stalled || 0) + dt;
       if (a.troops < (a.ordered || a.startTroops) * 0.35 || a.stalled > 18) {
-        this.endAttack(a, `توقف الهجوم على ${defender.ar}`);
-        if (attacker.isPlayer) this.log(`توقف الهجوم على ${defender.ar} — أرسل تعزيزات أو انسحب`, "warn");
-        else if (defender.isPlayer) this.log(`صدّيت هجوم ${attacker.ar}!`, "good");
+        this.endAttack(a, `توقف الهجوم على ${natName(defender)}`);
+        if (attacker.isPlayer) this.log(`توقف الهجوم على ${natName(defender)} — أرسل تعزيزات أو انسحب`, "warn");
+        else if (defender.isPlayer) this.log(`صدّيت هجوم ${natName(attacker)}!`, "good");
       }
       return;
     }
@@ -1343,7 +1347,7 @@ export class Game {
       const perCell = Math.min(defLocal / Math.max(1, pairs), a.troops * 0.02);
       const cellCost = Math.max(30, Math.min(1200, perCell * 0.55));
       if (a.troops < cellCost) {
-        this.endAttack(a, `نفدت قوات الهجوم على ${defender.ar}`);
+        this.endAttack(a, `نفدت قوات الهجوم على ${natName(defender)}`);
         break;
       }
       a.troops -= cellCost;
@@ -1353,7 +1357,7 @@ export class Game {
       this.awardXP(B.xpPerCell, attacker);
       defender.stats.losses += cellCost * 0.3;
       if (defender.isPlayer && this.rng.chance(0.04)) {
-        this.log(`${attacker.ar} تتقدم على حدودك (+${cellCost} خسائر)`, "bad", { nation: attacker.id });
+        this.log(`${natName(attacker)} تتقدم على حدودك (+${cellCost} خسائر)`, "bad", { nation: attacker.id });
       }
       if (!defender.alive) break;
       if (a.progress < 1) break;
@@ -1426,7 +1430,7 @@ export class Game {
       });
     }
     if (target.attacker.isPlayer) {
-      this.log(`${n.ar} ${t("عزّزت جبهتها بـ")} ${Math.round(send).toLocaleString("en-US")} ${t("جندي")}`, "warn", {
+      this.log(`${natName(n)} ${t("عزّزت جبهتها بـ")} ${Math.round(send).toLocaleString("en-US")} ${t("جندي")}`, "warn", {
         nation: n.id,
       });
     }
@@ -1454,7 +1458,7 @@ export class Game {
   }
 
   capitulate(defender, attacker) {
-    this.log(`${defender.ar} استسلمت!`, "good", { nation: defender.id });
+    this.log(`${natName(defender)} استسلمت!`, "good", { nation: defender.id });
     const { owners } = this;
     for (let i = 0; i < owners.length; i++) {
       if (owners[i] === defender.id) this.setOwner(i, attacker.id);
@@ -1603,14 +1607,14 @@ export class Game {
         this.makePeace(from, to);
         return null;
       }
-      this.log(`${to.ar} رفضت وقف إطلاق النار`, "warn");
+      this.log(`${natName(to)} رفضت وقف إطلاق النار`, "warn");
       return t("مرفوض");
     }
     if (offer.type === "gift") {
       if (from.gold < B.giftCost) return t("الذهب غير كافٍ");
       from.gold -= B.giftCost;
       to.gold += B.giftCost;
-      if (from.isPlayer) this.log(`أرسلت هدية إلى ${to.ar}`, "good");
+      if (from.isPlayer) this.log(`أرسلت هدية إلى ${natName(to)}`, "good");
       if (to.ai) to.ai.attitude = (to.ai.attitude || 0) + 1;
       return null;
     }
@@ -1624,7 +1628,7 @@ export class Game {
       } else if (this.aiAcceptsAlliance(to, from)) {
         this.formAlliance(from, to);
       } else {
-        this.log(`${to.ar} رفضت التحالف`, "warn");
+        this.log(`${natName(to)} رفضت التحالف`, "warn");
         return t("مرفوض");
       }
       return null;
@@ -1662,7 +1666,7 @@ export class Game {
     // a real boost, so an ally is worth keeping instead of a free liability.
     this.refreshAgg(a);
     this.refreshAgg(b);
-    this.log(`تحالف بين ${a.ar} و${b.ar} — دفاع مشترك`, "good");
+    this.log(`تحالف بين ${natName(a)} و${natName(b)} — دفاع مشترك`, "good");
     if (a.isPlayer || b.isPlayer) this.checkMedal("alliance");
   }
 
@@ -1712,13 +1716,16 @@ export class Game {
           p.gold += gold;
         }
         if (corps > 200 || gold > 50) {
-          this.log(`${ally.ar} أرسلت لك ${corps > 200 ? Math.round(corps).toLocaleString("ar-EG") + " جندي" : ""}${corps > 200 && gold > 50 ? " و" : ""}${gold > 50 ? Math.round(gold).toLocaleString("ar-EG") + " ذهب" : ""} دعماً`, "good");
+          const parts = [];
+          if (corps > 200) parts.push(`${tnum(corps)} ${t("جندي")}`);
+          if (gold > 50) parts.push(`${tnum(gold)} ${t("ذهب")}`);
+          this.log(t("{ally} أرسلت لك {what} دعماً", { ally: ally.ar, what: parts.join(t(" و")) }), "good");
         }
       }
       this.log(
         reachable
-          ? `${ally.ar} انضمت إلى حربك ضد ${target.ar} وفتحت جبهة`
-          : `${ally.ar} أعلنت الحرب على ${target.ar} دعماً لك`,
+          ? `${natName(ally)} انضمت إلى حربك ضد ${natName(target)} وفتحت جبهة`
+          : `${natName(ally)} أعلنت الحرب على ${natName(target)} دعماً لك`,
         "good",
         { nation: ally.id }
       );
@@ -1726,7 +1733,7 @@ export class Game {
     if (!joined) return t("لم ينضم أي حليف — لا تملك تحالفات حيّة");
     if (!strikes) return null;
     // Silence is bad UX: report that they joined but are far from the front.
-    this.log(`حلفاؤك في الحرب، لكن ${strikes} منهم بعيدون عن جبهة ${target.ar}`, "info");
+    this.log(`حلفاؤك في الحرب، لكن ${strikes} منهم بعيدون عن جبهة ${natName(target)}`, "info");
     return null;
   }
 
@@ -1743,7 +1750,7 @@ export class Game {
     }
     this.attacks = this.attacks.filter((x) => x.active);
     this.computeAllFrontiers();
-    this.log(`وقف إطلاق النار بين ${a.ar} و${b.ar}`, "info");
+    this.log(`وقف إطلاق النار بين ${natName(a)} و${natName(b)}`, "info");
   }
 
   answerOffer(offerId, accept) {
@@ -1755,7 +1762,7 @@ export class Game {
     const to = this.byId[offer.to];
     if (!from || !to) return;
     if (!accept) {
-      this.log(`رفضت عرض ${from.ar}`, "warn");
+      this.log(`رفضت عرض ${natName(from)}`, "warn");
       return;
     }
     if (offer.type === "ceasefire") this.makePeace(from, to);
@@ -1810,7 +1817,7 @@ export class Game {
     n.tech[key]++;
     if (n.isPlayer) {
       const def = RESEARCH.find((r) => r.key === key);
-      this.log(`بحث ${def.ar} → المستوى ${n.tech[key]}`, "good");
+      this.log(`بحث ${natName(def)} → المستوى ${n.tech[key]}`, "good");
       if (n.tech[key] >= MAX_TECH) this.checkMedal("tech");
     }
     return null;
@@ -2421,7 +2428,7 @@ export class Game {
         this.aiWarLog = this.aiWarLog || { last: 0 };
         if (this.time - this.aiWarLog.last > 9) {
           this.aiWarLog.last = this.time;
-          this.log(`${n.ar} أعلنت الحرب على ${other.ar}`, "info", { nation: other.id });
+          this.log(`${natName(n)} أعلنت الحرب على ${natName(other)}`, "info", { nation: other.id });
         }
       }
     }
@@ -2534,7 +2541,7 @@ export class Game {
     nation.ai = null;
     if (nation.capital < 0) nation.capital = this.world.capitalCandidate(nation.id);
     this.seatByNation.set(nationId, seat);
-    this.log(`${st.name} اختار ${nation.ar}`, "info");
+    this.log(`${st.name} اختار ${natName(nation)}`, "info");
     return null;
   }
 

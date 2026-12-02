@@ -37,6 +37,10 @@
 
       <div class="mode-grid" id="mode-grid"></div>
 
+      <!-- One sentence in the first seconds: what you do, and the order to do
+           it in. Players who bounce at the menu never open "How to play". -->
+      <p class="menu-hint" id="menu-hint">اختر دولتك على الخريطة، ابنِ مصنعًا، ثم وسّع حدودك.</p>
+
       <div class="menu-actions">
         <button class="btn ghost" id="btn-continue" hidden>
           <span class="k">متابعة</span><small>استئناف آخر معركة</small>
@@ -115,7 +119,7 @@
              no account. One player creates, the other pastes a code, and the
              two browsers talk to each other. It sits first because it is the
              only flow that works even when every server is asleep. -->
-        <div class="online-card wide-card direct-card" id="direct-card">
+        <div class="online-card wide-card direct-card featured" id="direct-card">
           <h3>العب أونلاين — بدون خادم</h3>
           <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
           <div class="quick-row">
@@ -157,14 +161,14 @@
           <p id="server-note">تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.</p>
         </div>
         <div class="online-card wide-card server-only">
-          <h3>عوالم مفتوحة — عبر الخادم</h3>
+          <h3>Open worlds — over the server</h3>
           <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
             <button class="btn" id="btn-refresh-rooms">↻ تحديث القائمة</button>
           </div>
           <div class="room-list" id="room-list">
-            <div class="room-empty">…جارٍ البحث عن عوالم</div>
+            <div class="room-empty">Searching for open worlds…</div>
           </div>
         </div>
 

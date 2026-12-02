@@ -100,6 +100,14 @@ export function t(ar, vars) {
   return out;
 }
 
+// Numbers are copy too: an Arabic-Indic "١٢٣" inside an English sentence is
+// the same bug as an Arabic word. Every formatter that localises digits must
+// ask here so English mode always prints 0-9.
+export function tnum(n) {
+  const v = Math.round(Number(n) || 0);
+  return lang === "en" ? String(v) : String(v).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+}
+
 // Translate a value that may already be English: used for fields that come
 // from game data in both languages (nations) and for labels we get from the
 // server. Anything unknown passes straight through.
@@ -161,6 +169,9 @@ const PATTERNS = [
   [/^تم احتلال (.+) — خرج صاحبها من اللعبة$/, (m) => `${m[1]} was captured — its player is out`],
   [/^تم بناء (.+)$/, (m) => `Built ${m[1]}`],
   [/^تمت ترقية (.+) مبنى$/, (m) => `Upgraded ${m[1]} buildings`],
+  // --- dates: "1500 BC" / "AD 1200" are copy, not data, so they belong here
+  [/^(\d+) ق\.م$/, (m) => `${m[1]} BCE`],
+  [/^(\d+) م$/, (m) => `${m[1]} CE`],
   [/^(.+) أصبح المستوى (.+)$/, (m) => `${m[1]} reached level ${m[2]}`],
   [/^هجوم على (.+) بـ (.+) جندي$/, (m) => `Attack on ${m[1]} with ${m[2]} troops`],
   [/^(.+) تهجم عليك!$/, (m) => `${m[1]} is attacking you!`],
@@ -314,9 +325,28 @@ export function swapPatterns(text) {
 function translateCore(text) {
   const core = String(text);
   if (!core) return core;
+  const whole = translateWhole(core);
+  if (whole !== core) return whole;
+  // Nothing matched the string as a whole. Text built by concatenating a
+  // translated label with Arabic data — "Start الاتصال", "Gift الذهب لجارك…" —
+  // used to stay Arabic in the English build, which is the mix the portal
+  // screenshots showed. Translate each Arabic run on its own.
+  return translateRuns(core);
+}
 
+function translateWhole(core) {
   const hit = EN[core]; // exact dictionary entry wins
   if (hit !== undefined) return hit;
+  // Trailing punctuation is copy too, and the dictionary cannot hold every
+  // colon the markup happens to carry: "…(WhatsApp, Telegram…):" must still
+  // find the entry for the sentence without it.
+  const m = core.match(/[\s:：.،!?]*$/);
+  const tail = m ? m[0] : "";
+  const bare = tail ? core.slice(0, core.length - tail.length) : core;
+  if (bare && bare !== core) {
+    const b = EN[bare] ?? swapPatterns(bare);
+    if (b !== bare) return b + tail;
+  }
 
   const nat = nationIn(core); // a nametag, tooltip or feed fragment
   if (nat) return nat;
@@ -331,6 +361,24 @@ function translateCore(text) {
   // turns the nation names left inside a rewritten sentence into English.
   out = replaceNations(out);
   return out;
+}
+
+// A maximal run of Arabic characters, with the punctuation those runs actually
+// carry (a label ending in a colon, a quote inside a sentence).
+const RUN = /[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F«»…:؛،!?()\-–—]*/g;
+
+function translateRuns(text) {
+  return text.replace(RUN, (run) => {
+    const core = run.trim();
+    if (!core) return run;
+    // A run of a single common word is more likely a real name fragment than
+    // copy; leave it rather than risk mangling data.
+    const out = translateWhole(core);
+    if (out === core) return run;
+    const lead = run.match(/^\s*/)[0];
+    const trail = run.match(/\s*$/)[0];
+    return lead + out + trail;
+  });
 }
 
 // ------------------------------------------------------------------- nations ---
@@ -399,7 +447,9 @@ function translateAttrs(el, reverseMode) {
       const ar = reverse.get(v);
       if (ar) el.setAttribute(attr, ar);
     } else {
-      const en = EN[v] ?? swapPatterns(v);
+      // Attributes go through the same pipeline as text: placeholders and
+      // titles are the strings players read first on the join screen.
+      const en = translateCore(v);
       if (en !== v) el.setAttribute(attr, en);
     }
   }
@@ -422,8 +472,11 @@ function translateTree(root, reverseMode) {
   if (!root) return;
   const visit = (node) => {
     if (node.nodeType === 1) {
-      if (SKIP.has(node.nodeName)) return;
+      // Attributes first: a <textarea> is skipped for its text (that is the
+      // player's own input) but its placeholder is our copy and must be
+      // translated — this is why the join screen showed an Arabic hint.
       translateAttrs(node, reverseMode);
+      if (SKIP.has(node.nodeName)) return;
     }
     if (node.nodeType === 3) {
       const p = node.parentNode;

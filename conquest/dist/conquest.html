@@ -33,6 +33,10 @@
 
       <div class="mode-grid" id="mode-grid"></div>
 
+      <!-- One sentence in the first seconds: what you do, and the order to do
+           it in. Players who bounce at the menu never open "How to play". -->
+      <p class="menu-hint" id="menu-hint">اختر دولتك على الخريطة، ابنِ مصنعًا، ثم وسّع حدودك.</p>
+
       <div class="menu-actions">
         <button class="btn ghost" id="btn-continue" hidden>
           <span class="k">متابعة</span><small>استئناف آخر معركة</small>
@@ -111,7 +115,7 @@
              no account. One player creates, the other pastes a code, and the
              two browsers talk to each other. It sits first because it is the
              only flow that works even when every server is asleep. -->
-        <div class="online-card wide-card direct-card" id="direct-card">
+        <div class="online-card wide-card direct-card featured" id="direct-card">
           <h3>العب أونلاين — بدون خادم</h3>
           <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
           <div class="quick-row">
@@ -153,14 +157,14 @@
           <p id="server-note">تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.</p>
         </div>
         <div class="online-card wide-card server-only">
-          <h3>عوالم مفتوحة — عبر الخادم</h3>
+          <h3>Open worlds — over the server</h3>
           <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.</p>
           <div class="quick-row">
             <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
             <button class="btn" id="btn-refresh-rooms">↻ تحديث القائمة</button>
           </div>
           <div class="room-list" id="room-list">
-            <div class="room-empty">…جارٍ البحث عن عوالم</div>
+            <div class="room-empty">Searching for open worlds…</div>
           </div>
         </div>
 
@@ -721,6 +725,10 @@ input, select { font-family: inherit; }
 .mode-card h3 { margin: 8px 0 4px; font-size: 17px; }
 .mode-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
 
+.menu-hint {
+  margin: 0 auto 2px; max-width: 46ch; text-align: center;
+  font-size: 12.5px; line-height: 1.6; color: var(--muted);
+}
 .menu-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .menu-actions .btn { min-width: 150px; flex-direction: column; gap: 2px; padding: 13px 22px; }
 .menu-foot { color: rgba(147, 166, 189, 0.7); font-size: 12px; letter-spacing: 0.3px; }
@@ -1293,6 +1301,13 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
   background: linear-gradient(180deg, rgba(24,37,56,0.9), rgba(12,20,32,0.92));
   display: flex; flex-direction: column; gap: 10px;
 }
+/* The direct-play card is the only online path that works with no server, so it
+   reads as the primary card instead of one of four equal boxes. */
+.online-card.featured {
+  border-color: rgba(244, 210, 122, 0.45);
+  box-shadow: 0 0 0 1px rgba(244, 210, 122, 0.12), 0 18px 40px -28px rgba(244, 210, 122, 0.6);
+}
+.online-card.featured h3 { color: var(--gold); }
 .online-card h3 { margin: 0; font-size: 16px; }
 .online-card p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); flex: 1; }
@@ -1840,7 +1855,6 @@ __def("js/i18n-en.js", function (__req, __exp, __reexport) {
 //   • Numbers never appear in a key; those use swapPatterns() in i18n.js.
 //   • A key that is only a JS/HTML fragment is intentionally absent.
 const EN = {
-  // ------------------------------------------------------------- menu / brand
   "كونكوست": "Conquest",
   "كونكوست — فتح العالم": "Conquest.io — World Domination",
   "ابدأ من حدود دولة حقيقية… واحتلّ العالم": "Start from a real country's borders… and take the world",
@@ -1856,19 +1870,12 @@ const EN = {
   "التحدي اليومي": "Daily Challenge",
   "أونلاين": "Online",
   "الأونلاين": "Online",
-  "اختر أي دولة من 236 دولة على خريطة العالم وابدأ من حدودها الحقيقية.":
-    "Pick any of 236 real nations on the world map and start from its actual borders.",
-  "اختر أي دولة على خريطة العالم وابدأ من حدودها الحقيقية.":
-    "Pick any nation on the world map and start from its real borders.",
-  "7 حملات: الإسكندر، روما، جنكيز خان، القسطنطينية، العالم الجديد، بريطانيا، نابليون.":
-    "7 campaigns: Alexander, Rome, Genghis Khan, Constantinople, the New World, Britain, Napoleon.",
-  "دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك.":
-    "One nation for everyone each day, with a special modifier. Winning builds your streak.",
-  "دولة واحدة للجميع كل يوم، وهدف متغيّر. الفوز يبني سلسلتك.":
-    "One nation for everyone each day, with a shifting goal. Winning builds your streak.",
-  "العب مع أصدقائك: غرفة بكود، كل لاعب يدير دولة حقيقية على نفس الخريطة.":
-    "Play with friends: a room code, and each player runs a real nation on the same map.",
-
+  "اختر أي دولة من 236 دولة على خريطة العالم وابدأ من حدودها الحقيقية.": "Pick any of 236 real nations on the world map and start from its actual borders.",
+  "اختر أي دولة على خريطة العالم وابدأ من حدودها الحقيقية.": "Pick any nation on the world map and start from its real borders.",
+  "7 حملات: الإسكندر، روما، جنكيز خان، القسطنطينية، العالم الجديد، بريطانيا، نابليون.": "7 campaigns: Alexander, Rome, Genghis Khan, Constantinople, the New World, Britain, Napoleon.",
+  "دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك.": "One nation for everyone each day, with a special modifier. Winning builds your streak.",
+  "دولة واحدة للجميع كل يوم، وهدف متغيّر. الفوز يبني سلسلتك.": "One nation for everyone each day, with a shifting goal. Winning builds your streak.",
+  "العب مع أصدقائك: غرفة بكود، كل لاعب يدير دولة حقيقية على نفس الخريطة.": "Play with friends: a room code, and each player runs a real nation on the same map.",
   "كل دولة لها حدودها الحقيقية وصعوبتها الخاصة": "Every nation has its real borders and its own difficulty",
   "اضغط أي دولة على الخريطة لاختيارها": "Tap any nation on the map to choose it",
   "ابحث عن دولة…": "Search for a nation…",
@@ -1910,16 +1917,13 @@ const EN = {
   "ميناء مجاني في البداية. استخدم البحر.": "A free port at the start. Use the sea.",
   "لا هدنة في البداية — الحرب تبدأ فورًا.": "No truce at the start — war begins immediately.",
   "الأعداء يبنون جيوشًا أسرع. تسليحك هو الحل.": "Enemies build armies faster. Your arsenal is the answer.",
-  "تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.":
-    "You start with a real nation inside its real borders. Goal: control a share of the world before someone else does.",
-  "دولة اليوم:": "Today's nation:",
-
-  // ------------------------------------------------------------------- ho top
+  "تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.": "You start as a real nation with its real borders. The goal: control a share of the land before another nation does.",
+  "دولة اليوم:": "Nation of the day:",
   "الأرض": "Land",
   "الجيش": "Army",
   "الخزينة": "Treasury",
   "الذهب": "Gold",
-  "ذهب": "Gold",
+  "ذهب": "gold",
   "البحث": "Research",
   "البحث (R)": "Research (R)",
   "البحث •": "Research •",
@@ -1962,14 +1966,11 @@ const EN = {
   "مكتمل": "Complete",
   "أعلى مستوى": "Max level",
   "المستوى الأقصى": "Max level",
-  "مغلق": "Locked",
+  "مغلق": "Closed",
   "مبانٍ": "Buildings",
   "بناء": "Build",
   "ابنِ": "Build",
-  "المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.":
-    "A city raises your army cap and gold. A factory adds gold. A base speeds up recruiting.",
-
-  // ------------------------------------------------------------- buildings
+  "المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.": "A city raises your army and gold caps. A factory raises your gold. A base speeds up recruitment.",
   "قرية": "Village",
   "مدينة": "City",
   "مصنع": "Factory",
@@ -2006,8 +2007,6 @@ const EN = {
   "حصار": "Siege",
   "حراسة": "Guard",
   "ترفيه": "Leisure",
-
-  // ------------------------------------------------------------- units/tech
   "مشاة الخط": "Line infantry",
   "مشاة آلية": "Mechanised infantry",
   "رماحون": "Spearmen",
@@ -2028,26 +2027,24 @@ const EN = {
   "المخابئ": "Bunkers",
   "التحصين": "Fortify",
   "تحصين": "Fortify",
-  "انسحاب": "Retreat",
+  "انسحاب": "Withdraw",
   "هجوم": "Attack",
-  "الهجوم": "Attack",
-  "قوة الهجوم": "Attack strength",
+  "الهجوم": "Attacking",
+  "قوة الهجوم": "attack strength",
   "قوة الهجوم من الأرض": "Attack strength from land",
   "غزو بحري (يحتاج ميناء)": "Naval invasion (needs a port)",
   "غزوات بحرية": "Naval invasions",
-  "الأسطول والغزو البحري": "Fleet and naval invasion",
+  "الأسطول والغزو البحري": "Fleets and naval invasion",
   "قوة الإنزال": "Landing force",
   "صاروخ كروز": "Cruise missile",
   "🚀 صاروخ كروز": "🚀 Cruise missile",
   "سلاح نووي": "Nuclear weapon",
   "☢ سلاح نووي": "☢ Nuclear weapon",
   "استخدام سلاح نووي": "Use a nuclear weapon",
-  "منصة صواريخ تحوّل الأرض إلى خرائب لا يعبرها الجيش.":
-    "A missile platform turns land into ruins no army can cross.",
-  "منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).":
-    "A missile platform unlocks the cruise missile (hits anywhere and leaves ruins).",
+  "منصة صواريخ تحوّل الأرض إلى خرائب لا يعبرها الجيش.": "A missile platform turns land into ruins no army can cross.",
+  "منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).": "A missile platform unlocks the cruise missile (it hits anywhere and turns the ground into ruins).",
   "تطلق صواريخ كروز على أي هدف في الخريطة.": "Fires cruise missiles at any target on the map.",
-  "الدفاع الجوي يعترض الصواريخ القريبة.": "Anti-air intercepts nearby missiles.",
+  "الدفاع الجوي يعترض الصواريخ القريبة.": "Air defence intercepts missiles near it.",
   "الدفاع الجوي يعترض صواريخ العدو القريبة.": "Anti-air intercepts incoming missiles nearby.",
   "يعترض الصواريخ حوله ويخفف الأضرار.": "Intercepts missiles around it and softens the damage.",
   "المخبأ يبطئ الهجوم على حدودك 9% لكل مستوى.": "A bunker slows attacks on your border by 9% per level.",
@@ -2056,8 +2053,7 @@ const EN = {
   "ينتج نقاط بحث. +0.55 نقطة/ثانية للمستوى.": "Produces research. +0.55 points/sec per level.",
   "يدفع الذهب كل ثانية. +16 ذهب للمستوى.": "Pays gold every second. +16 gold per level.",
   "تسرّع تجنيد الجنود. +40 جندي/ثانية للمستوى.": "Speeds up recruiting. +40 soldiers/sec per level.",
-  "ترفع سقف الجيش والذهب. كل مستوى +12 ألف جندي.":
-    "Raises the army cap and gold. +12,000 soldiers per level.",
+  "ترفع سقف الجيش والذهب. كل مستوى +12 ألف جندي.": "Raises the army cap and gold. +12,000 soldiers per level.",
   "يقوّي الدفاع على حدودك": "Strengthens your border defence",
   "يفتح الغزو البحري ويضيف ذهبًا وتجارة.": "Unlocks naval invasion and adds gold and trade.",
   "ميناء يفتح الغزو البحري لأي ساحل في العالم.": "A port opens naval invasion to any coast in the world.",
@@ -2066,12 +2062,9 @@ const EN = {
   "ابنِ ميناء (4)": "Build a port (4)",
   "ابنِ ميناء (مفتاح": "Build a port (key",
   "ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.": "Build cities and factories before the war starts.",
-
-  // ---------------------------------------------------------- research path
   "الوصول لأعلى مستوى في أي بحث": "Max out any research path",
   "كل بحث يرفع قوة جيشك أو اقتصادك بشكل دائم.": "Every research permanently raises your army or economy.",
-  "نقاط البحث تُنتجها مختبرات الأبحاث. كل مسار حتى 5 مستويات.":
-    "Research labs produce research points. Each path goes to 5 levels.",
+  "نقاط البحث تُنتجها مختبرات الأبحاث. كل مسار حتى 5 مستويات.": "Research labs produce research points. Each path goes to 5 levels.",
   "دفاعك +9% لكل مستوى": "Defence +9% per level",
   "قوة هجومك +10% لكل مستوى": "Attack +10% per level",
   "قوة الضربات +15%": "Strike power +15%",
@@ -2079,10 +2072,8 @@ const EN = {
   "سقف جيشك +12%": "Army cap +12%",
   "سقف السكان +10%": "Population cap +10%",
   "تحصين الحدود +30% دفاع لمدة 20 ثانية": "Fortify borders: +30% defence for 20 seconds",
-
-  // --------------------------------------------------------------- ranks
   "مجنّد": "Recruit",
-  "جندي": "Soldier",
+  "جندي": "soldiers",
   "رقيب": "Sergeant",
   "ملازم": "Lieutenant",
   "نقيب": "Captain",
@@ -2104,8 +2095,6 @@ const EN = {
   "أمير البحر": "Lord of the Sea",
   "مثابر": "Persistent",
   "أول ضربة": "First strike",
-
-  // -------------------------------------------------------------- campaign
   "الحملة": "Campaign",
   "الإسكندر": "Alexander",
   "الإسكندر الأكبر": "Alexander the Great",
@@ -2115,24 +2104,16 @@ const EN = {
   "فتح العالم الجديد": "Opening the New World",
   "الإمبراطورية البريطانية": "The British Empire",
   "نابليون": "Napoleon",
-  "من مقدونيا إلى حدود الهند. وحّد الشرق القديم في عشر سنوات.":
-    "From Macedon to the edge of India. Unite the ancient East in ten years.",
-  "أقصى اتساع للإمبراطورية الرومانية: من ضفاف الفرات إلى أسكتلندا.":
-    "The widest reach of Rome: from the Euphrates to Scotland.",
-  "أكبر إمبراطورية متصلة في التاريخ، من سهوب منغوليا إلى الشام.":
-    "The largest contiguous empire in history, from the Mongolian steppe to the Levant.",
-  "السلطان محمد الفاتح يفتح المدينة التي عصت على ألف عام.":
-    "Sultan Mehmed the Conqueror takes the city that defied a thousand years.",
-  "اسبانيا تعبر الأطلسي. مهمتك: إخضاع الأزتك والإنكا.":
-    "Spain crosses the Atlantic. Your job: subdue the Aztecs and the Inca.",
-  "الإمبراطورية التي لا تغيب عنها الشمس، من الهند إلى كندا.":
-    "The empire on which the sun never sets, from India to Canada.",
-  "من تولون إلى موسكو. اجعل أوروبا كلها تحت راية واحدة.":
-    "From Toulon to Moscow. Put all of Europe under one flag.",
-  "قُد إسكندر أو روما أو جنكيز خان من حدودهم التاريخية.":
-    "Lead Alexander, Rome or Genghis Khan from their historic borders.",
+  "من مقدونيا إلى حدود الهند. وحّد الشرق القديم في عشر سنوات.": "From Macedon to the edge of India. Unite the ancient East in ten years.",
+  "أقصى اتساع للإمبراطورية الرومانية: من ضفاف الفرات إلى أسكتلندا.": "The widest reach of Rome: from the Euphrates to Scotland.",
+  "أكبر إمبراطورية متصلة في التاريخ، من سهوب منغوليا إلى الشام.": "The largest contiguous empire in history, from the Mongolian steppe to the Levant.",
+  "السلطان محمد الفاتح يفتح المدينة التي عصت على ألف عام.": "Sultan Mehmed the Conqueror takes the city that defied a thousand years.",
+  "اسبانيا تعبر الأطلسي. مهمتك: إخضاع الأزتك والإنكا.": "Spain crosses the Atlantic. Your job: subdue the Aztecs and the Inca.",
+  "الإمبراطورية التي لا تغيب عنها الشمس، من الهند إلى كندا.": "The empire on which the sun never sets, from India to Canada.",
+  "من تولون إلى موسكو. اجعل أوروبا كلها تحت راية واحدة.": "From Toulon to Moscow. Put all of Europe under one flag.",
+  "قُد إسكندر أو روما أو جنكيز خان من حدودهم التاريخية.": "Lead Alexander, Rome or Genghis Khan from their historic borders.",
   "اختر حملة من القائمة لرؤية تفاصيلها": "Pick a campaign from the list to see its details",
-  "اختر حملة وابدأ من حدودها التاريخية": "Pick a campaign and start from its historic borders",
+  "اختر حملة وابدأ من حدودها التاريخية": "Pick a campaign and start from its historical borders",
   "هذه الحملة تحتاج خرائط أخرى": "This campaign needs different maps",
   "دولة تبدأ معك": "You start as",
   "دولتك سقطت": "Your nation has fallen",
@@ -2140,9 +2121,8 @@ const EN = {
   "→ كل الحملات": "→ All campaigns",
   "تحدي اليوم": "Today's challenge",
   "مدة الحملة": "Campaign length",
-
   "تجنيد فوري": "Instant recruit",
-  "تحويل الجيش إلى ذهب": "Convert army to gold",
+  "تحويل الجيش إلى ذهب": "convert army to gold",
   "تحويل الجيش لذهب": "Convert army to gold",
   "تشغيل": "On",
   "إيقاف": "Off",
@@ -2168,59 +2148,42 @@ const EN = {
   "الاستسلام (أونلاين)": "Surrender (online)",
   "حملة جديدة": "New campaign",
   "مباراة جديدة": "New match",
-
-  // -------------------------------------------------------------- how to play
-  "اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.":
-    "Tap a nation to open its panel, double-tap to attack, drag to pan, pinch to zoom.",
-  "اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).":
-    "Tap a neighbouring nation once to select it, twice to attack (or use the attack button).",
+  "اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.": "Tap a nation to open its menu, double-tap to attack, drag to pan, pinch to zoom.",
+  "اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).": "Click a neighbouring nation once to select it, twice to attack (or use the Attack button).",
   "اضغط مرتين للهجوم": "Double-tap to attack",
   "اضغط Shift على مبنى لترقيته للمستوى التالي.": "Press Shift on a building to upgrade it.",
-  "Shift + اضغط على أي مبنى في الخريطة لترويته. الترقية تصل حتى المستوى 5.":
-    "Shift + click any building on the map to upgrade it. Upgrades go to level 5.",
-  "Shift + اضغط على أي مبنى في الخريطة لترقيته. الترقية تصل حتى المستوى 5.":
-    "Shift + click any building on the map to upgrade it. Upgrades go to level 5.",
+  "Shift + اضغط على أي مبنى في الخريطة لترويته. الترقية تصل حتى المستوى 5.": "Shift + click any building on the map to upgrade it. Upgrades go to level 5.",
+  "Shift + اضغط على أي مبنى في الخريطة لترقيته. الترقية تصل حتى المستوى 5.": "Shift + click any building on the map to upgrade it. Upgrades go to level 5.",
   "⇧ ترقية المبانٍ": "⇧ Upgrade buildings",
   "اضغط F للعودة إلى عاصمتك.": "Press F to jump back to your capital.",
-  "شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.":
-    "The attack-strength slider decides how much of your army joins each attack.",
-  "شريط قوة الهجوم 50% يكفي غالبًا — لا ترسل كل جيشك.":
-    "An attack strength of 50% is usually enough — do not send everything.",
-  "كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.":
-    "Each attack opens a front along the shared border. If your strength is far lower, the front stalls.",
-  "جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.":
-    "Your army refills faster below the cap — do not throw everything at once.",
+  "شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.": "The “Attack strength” slider sets how much of your army joins each attack.",
+  "شريط قوة الهجوم 50% يكفي غالبًا — لا ترسل كل جيشك.": "An attack strength of 50% is usually enough — do not send everything.",
+  "كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.": "Every attack opens a front along the shared border. If your force is far weaker, the front stalls.",
+  "جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.": "Your army refills faster while it is below the cap — do not throw everything in at once.",
   "الجيش يتجدد أسرع عندما يكون أقل من السقف.": "The army refills faster below the cap.",
-  "الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.":
-    "Armies cannot cross ruins — reclaim them before the enemy does.",
-  "خيانة التحالف تجعل الجميع يكرهك.": "Betraying an alliance makes everyone hate you.",
-  "يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.":
-    "Right-click (or long-press on mobile) any nation to open diplomacy: truce, alliance, gift.",
-  "أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.":
-    "The first 25 seconds are a truce: build cities and factories before war starts.",
+  "الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.": "Armies cannot cross ruins — reclaim them quickly before the enemy does.",
+  "خيانة التحالف تجعل الجميع يكرهك.": "Breaking an alliance makes everyone distrust you.",
+  "يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.": "Right-click (or long-press on mobile) any nation to open its diplomacy menu: truce, alliance, gift.",
+  "أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.": "The first 25 seconds are a truce: build cities and factories before the war starts.",
   "لوحة المفاتيح": "Keyboard",
   "الجوال": "Mobile",
   "اختر الهدف على الخريطة بعد الضغط على الزر.": "Pick the target on the map after pressing the button.",
   "اختر هدف الضربة على الخريطة": "Pick the strike target on the map",
   "اضغط للبناء/التحديد": "Click to build/select",
-
-  // --------------------------------------------------------------- toasts/feed
   "الذهب غير كافٍ": "Not enough gold",
   "لا يوجد ذهب كافٍ": "Not enough gold",
   "ذهبك غير كافٍ": "Not enough gold",
   "لا يوجد احتياطي كافٍ": "No reserve left",
   "جيشك صغير جدًا": "Your army is too small",
-  "احتياطيك منخفض — انتظر تجنيداً أو اسحب قواتك":
-    "Your reserve is low — wait for recruits or pull your troops back",
+  "احتياطيك منخفض — انتظر تجنيداً أو اسحب قواتك": "Your reserve is low — wait for recruits or pull your troops back",
   "نقاط البحث غير كافية": "Not enough research points",
-  "لا يوجد مبنى هنا — استخدم Shift مع مبنى للترقية":
-    "No building here — use Shift on a building to upgrade",
+  "لا يوجد مبنى هنا — استخدم Shift مع مبنى للترقية": "No building here — use Shift on a building to upgrade",
   "يوجد مبنى هنا": "There is a building here",
   "يجب البناء داخل أرضك": "You must build inside your own land",
   "دولة غير صالحة": "Invalid nation",
   "دولة غير متاحة": "Nation unavailable",
   "دولة غير موجودة": "Nation not found",
-  "لا توجد دولة بهذا الاسم": "No nation with that name",
+  "لا توجد دولة بهذا الاسم": "No country with that name",
   "الدولة محجوزة": "That nation is taken",
   "لا يمكنك مهاجمة حليفك": "You cannot attack your ally",
   "حليفك — لا يمكن مهاجمته": "Your ally — cannot be attacked",
@@ -2233,16 +2196,15 @@ const EN = {
   "أُرسلت الهدية": "Gift sent",
   "أعلن الحرب": "Declared war",
   "أعلنت الحرب": "declared war",
-  "إعلان حرب…": "Declaring war…",
+  "إعلان حرب…": "Declare war…",
   "أُطلق صاروخ كروز": "Cruise missile launched",
   "أُطلق سلاح نووي!": "Nuclear weapon launched!",
   "الصاروخ قيد التجهيز": "Missile is still being prepared",
   "تحتاج منصة صواريخ": "You need a missile platform",
   "تحتاج ميناء للغزو البحري": "You need a port for a naval invasion",
   "لا يوجد ساحل يمكن الوصول إليه": "No reachable coast",
-  "هذه الدولة بعيدة عن موانئك": "That nation is far from your ports",
-  "ليست على حدودك — تحتاج ميناء لغزو بحري":
-    "Not on your border — you need a port for a naval invasion",
+  "هذه الدولة بعيدة عن موانئك": "That country is out of reach of your ports",
+  "ليست على حدودك — تحتاج ميناء لغزو بحري": "Not on your border — you need a port for a naval invasion",
   "لا يوجد هدف": "No target",
   "لا يوجد هدف على حدودك": "No target on your border",
   "ليس كل اللاعبين جاهزين": "Not every player is ready",
@@ -2251,11 +2213,9 @@ const EN = {
   "المباراة بدأت — لا يمكن تغيير الدولة": "The match has started — you cannot change nation",
   "رسالة فارغة": "Empty message",
   "لا يوجد احتياطي": "No reserve",
-  "الخادم غير متاح — الأونلاين يحتاج تشغيل node server.js":
-    "Server unavailable — online needs node server.js running",
+  "الخادم غير متاح — الأونلاين يحتاج تشغيل node server.js": "Server unavailable — online needs node server.js running",
   "تعذر الاتصال بالخادم": "Could not reach the server",
-  "تعذر الاتصال — شغّل الخادم: node server.js":
-    "Could not connect — start the server: node server.js",
+  "تعذر الاتصال — شغّل الخادم: node server.js": "Could not connect — start the server: node server.js",
   "تعذر تحميل الحفظ": "Could not load the save",
   "تعذر تحميل حالة المباراة": "Could not load the match state",
   "جاري الاتصال…": "Connecting…",
@@ -2265,15 +2225,12 @@ const EN = {
   "انقطع الاتصال — جارٍ استعادة المباراة": "Disconnected — restoring your match",
   "عاد الاتصال": "Reconnected",
   "عاد الاتصال بمباراتك": "Reconnected to your match",
-  "خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل":
-    "The online server is not responding — try again shortly",
-  "خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل. اللعب الفردي يعمل دائمًا":
-    "The online server is not responding — try again shortly. Single player always works.",
+  "خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل": "The online server is not responding — try again shortly",
+  "خادم الأونلاين لا يستجيب الآن — أعد المحاولة بعد قليل. اللعب الفردي يعمل دائمًا": "The online server is not responding — try again shortly. Single player always works.",
   "خطأ في شبكة الاتصال": "Network error",
   "تعذر إنشاء اتصال": "Could not open a connection",
   "انتهت مهلة الاتصال بالخادم": "Timed out connecting to the server",
-  "تعذر استعادة الاتصال بالمباراة. أعد تحميل الصفحة للدخول من جديد":
-    "Could not restore your match. Reload the page to rejoin.",
+  "تعذر استعادة الاتصال بالمباراة. أعد تحميل الصفحة للدخول من جديد": "Could not restore your match. Reload the page to rejoin.",
   "لم يختر دولة": "No nation chosen",
   "لم ينضم أي حليف — لا تملك تحالفات حيّة": "No allies joined — you have no live alliances",
   "لا توجد حرب": "No war",
@@ -2300,29 +2257,22 @@ const EN = {
   "بدأت المباراة!": "The match has begun!",
   "بدء المباراة:": "Match start:",
   "مباراة جديدة — الجميع جاهز؟": "New match — is everyone ready?",
-  "سقطت دولتك — يمكنك متابعة الآخرين أو انتظار مباراة جديدة.":
-    "Your nation fell — watch the rest or wait for a new match.",
+  "سقطت دولتك — يمكنك متابعة الآخرين أو انتظار مباراة جديدة.": "Your nation fell — watch the rest or wait for a new match.",
   "استسلمت — يمكنك الانتقام في مباراة جديدة.": "You surrendered — take revenge in a new match.",
   "تحالف انكسر… خيانة!": "An alliance broke… betrayal!",
   "الهدنة سارية — ابنِ قبل أن تبدأ الحرب": "Truce is active — build before war starts",
   "الهدف:": "Goal:",
   "هدف": "goal",
-
-  // ------------------------------------------------------------------ online
-  "العب مع أصدقائك على نفس الخادم — كل لاعب يدير دولة حقيقية":
-    "Play with friends on the same server — each player runs a real nation",
+  "العب مع أصدقائك على نفس الخادم — كل لاعب يدير دولة حقيقية": "Play with friends on the same server — each player runs a real nation",
   "عوالم مفتوحة — بلا كود": "Open worlds — no code",
-  "اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.":
-    "Pick a world from the list and play at once, or hit “Play now” to drop you and your friends into the first open world.",
+  "اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح.": "Pick a world from the list and play at once, or hit “Play now” to drop you and your friends into the first open world.",
   "⚡ العب الآن": "⚡ Play now",
   "↻ تحديث القائمة": "↻ Refresh list",
   "…جارٍ البحث عن عوالم": "…Searching for worlds",
   "…جارٍ البحث": "…Searching",
-  "لا توجد عوالم مفتوحة الآن — اضغط «العب الآن» لتفتح عالمًا":
-    "No open worlds right now — press “Play now” to open one",
+  "لا توجد عوالم مفتوحة الآن — اضغط «العب الآن» لتفتح عالمًا": "No open worlds right now — press “Play now” to open one",
   "إنشاء غرفة خاصة": "Create a private room",
-  "ستحصل على كود من 4 أحرف تشاركه مع أصدقائك.":
-    "You get a 4-letter code to share with your friends.",
+  "ستحصل على كود من 4 أحرف تشاركه مع أصدقائك.": "You get a 4-letter code to share with your friends.",
   "اسمك": "Your name",
   "الوضع": "Mode",
   "الخصوم (AI)": "Opponents (AI)",
@@ -2332,18 +2282,15 @@ const EN = {
   "كود الغرفة": "Room code",
   "اكتب كود الغرفة": "Enter the room code",
   "حتى 8 لاعبين في الغرفة.": "Up to 8 players per room.",
-  "الخادم هو الحكم — لا مجال للغش من المتصفح.":
-    "The server is the referee — no cheating from the browser.",
-  "لو انقطع لاعب، يدير الذكاء الاصطناعي دولته حتى يعود.":
-    "If a player drops, the AI runs their nation until they return.",
+  "الخادم هو الحكم — لا مجال للغش من المتصفح.": "The server is the referee — no cheating from the browser.",
+  "لو انقطع لاعب، يدير الذكاء الاصطناعي دولته حتى يعود.": "If a player drops, the AI runs their nation until they return.",
   "غرفة": "Room",
   "غرفة ----": "Room ----",
   "بانتظار اللاعبين…": "Waiting for players…",
   "شارك الكود مع صديق للبدء": "Share the code with a friend to start",
   "الجميع جاهز — يمكن البدء": "Everyone is ready — you can start",
   "بانتظار جاهزية اللاعبين…": "Waiting for players to ready up…",
-  "أنت المضيف — تبدأ المباراة عندما يكون الجميع جاهزًا.":
-    "You are the host — the match starts when everyone is ready.",
+  "أنت المضيف — تبدأ المباراة عندما يكون الجميع جاهزًا.": "You are the host — the match starts when everyone is ready.",
   "انتظر المضيف لبدء المباراة.": "Wait for the host to start the match.",
   "انتظر المضيف لبدء مباراة جديدة…": "Waiting for the host to start a new match…",
   "ملاحظة": "Note",
@@ -2354,10 +2301,9 @@ const EN = {
   "⚔ ادعُ الحلفاء": "⚔ Invite allies",
   "اكتب رسالة…": "Type a message…",
   "رسالة…": "Message…",
-  "اختر دولتك": "Choose your nation",
+  "اختر دولتك": "Choose your country",
   "الخريطة للعرض — اختر دولتك من القائمة": "The map is a preview — choose your nation from the list",
-  "دولتك ليست على هذه الخريطة — اختر دولة أخرى من القائمة":
-    "Your nation is not on this map — choose another from the list",
+  "دولتك ليست على هذه الخريطة — اختر دولة أخرى من القائمة": "Your nation is not on this map — choose another from the list",
   "فتح عادي — كل لاعب لنفسه": "Free-for-all — every player for themselves",
   "تحالف — فريق واحد ضد العالم": "Alliance — one team against the world",
   "معركة أخيرة — آخر لاعب صامد": "Last stand — last player standing",
@@ -2366,8 +2312,6 @@ const EN = {
   "لاعبون": "Players",
   "لاعب": "player",
   "لاعبين": "players",
-
-  // -------------------------------------------------------------- end screens
   "النصر!": "Victory!",
   "🏆 النصر!": "🏆 Victory!",
   "🏆 النصر! سيطرت على الأرض": "🏆 Victory! You took the world",
@@ -2378,8 +2322,6 @@ const EN = {
   "سيطرت على الأرض قبل الجميع.": "You took the world before anyone else.",
   "القائمة الرئيسية": "Main menu",
   "ألعب مرة أخرى": "Play again",
-
-  // ----------------------------------------------------------------- medals
   "احتلال أول دولة": "Conquer your first nation",
   "احتلال 3 دول في أول 3 دقائق": "Conquer 3 nations in the first 3 minutes",
   "احتلال 5 دول": "Conquer 5 nations",
@@ -2403,8 +2345,6 @@ const EN = {
   "جيش لا يُهزم": "Unbeatable army",
   "نقطة": "points",
   "0 نقطة": "0 points",
-
-  // --------------------------------------------------------------- settings
   "المؤثرات الصوتية": "Sound effects",
   "أسماء الدول على الخريطة": "Nation names on the map",
   "سرعة المحاكاة": "Simulation speed",
@@ -2414,12 +2354,10 @@ const EN = {
   "اللغة": "Language",
   "العربية": "Arabic",
   "الإنجليزية": "English",
-
-  // ------------------------------------------------------------ misc/labels
   "كم² تقريبًا": "km² approx.",
   "مساحة (خلية)": "Area (cells)",
   "الخصوم:": "Opponents:",
-  "البداية": "Start",
+  "البداية": "Getting started",
   "الفكرة": "The idea",
   "الجبهة": "Front",
   "العلاقات": "Relations",
@@ -2447,8 +2385,6 @@ const EN = {
   "برق": "Lightning",
   "الفطر": "Fungus",
   "مدة": "Duration",
-
-  // --- HUD, menu and medals: short labels that the DOM walk sees on its own
   "بحث": "Research",
   "بحث/ث": "research/s",
   "اقتصاد": "Economy",
@@ -2457,15 +2393,13 @@ const EN = {
   "حفظ اللعبة": "Save game",
   "عالِم": "Scientist",
   "بلا رحمة": "No Mercy",
-  // --- units and short counters
-  "مبنى": "buildings",
+  "مبنى": "building",
   "ث": "s",
   "هدنة": "Ceasefire",
   "أوقيانوسيا": "Oceania",
   "ق.م": "BCE",
   "م": "CE",
   "ذهب غير كافٍ": "Not enough gold",
-  // --- economy tab and research tooltips
   "/ث": "/s",
   "/د": "/min",
   "المستوى": "Level",
@@ -2473,8 +2407,7 @@ const EN = {
   "مدن (سقف": "Cities (cap",
   "تجنيد": "Recruit",
   "بيع الجنود": "sell troops",
-  "اضغط على أي مبنى في الخريطة لترقيته. الترقية تصل حتى المستوى 5.":
-    "click any building on the map to upgrade it. Upgrades go up to level 5.",
+  "اضغط على أي مبنى في الخريطة لترقيته. الترقية تصل حتى المستوى 5.": "click any building on the map to upgrade it. Upgrades go up to level 5.",
   "بحري": "naval",
   "برّي": "ground",
   "• إنزال…": "• landing…",
@@ -2483,65 +2416,42 @@ const EN = {
   "جاهز للإطلاق": "Ready to launch",
   "ترقية": "Upgrade",
   "لا توجد عوالم مفتوحة — فتحت لك عالمًا جديدًا": "No open worlds — opened a new one for you",
-  "لا توجد عوالم مفتوحة الآن — اضغط «العب الآن» لتفتح عالمًا": "No open worlds right now — press “Play now” to open one",
-  "قائد": "Commander",
   "⚡ ابدأ فورًا": "⚡ Quick start",
-  "اختر دولتك": "Choose your nation",
   "⚡ بدأت فورًا": "Quick start",
   "انضممت إلى غرفة صديق": "Joined a friend's room",
-  "اختر حملة وابدأ من حدودها التاريخية": "Pick a campaign and start from its historical borders",
   "جارٍ الانضمام إلى غرفة صديق": "Joining a friend's room",
   "الحرب!": "War!",
-  // --- campaign names and modifiers
   "الحصار": "The Siege",
   "الثورة الصناعية": "Industrial Revolution",
-  "قوة عظمى": "Superpower",
-  // --- HUD and how-to fragments the DOM walker cannot split
   "هجوم منسّق مع حلفاء": "coordinated attack with allies",
   "قواعد": "bases",
-  "تجنيد فوري": "Instant recruit",
-  "إعلان حرب…": "Declare war…",
-  "وضع متعدد": "multi-select mode",
+  "وضع متعدد": "multi-place mode",
   "الحد الأقصى للهجمات": "Attack limit reached",
   "هل تريد الاستسلام؟ ستخرج من المباراة.": "Surrender? You will leave the match.",
-  "الحرب!": "War!",
-  "الهدف:": "Goal:",
   "من الأرض": "of the world",
   "الهدف الأرضي": "Land goal",
-  // --- privacy notice and policy (CrazyGames requirement for own-server data)
-  "باللعب أونلاين يُرسل اسمك المختار وكود الغرفة ورسائل الدردشة إلى خادم اللعبة لإدارة المباراة.":
-    "Playing online sends your chosen name, room code and chat messages to the game server to run the match.",
+  "باللعب أونلاين يُرسل اسمك المختار وكود الغرفة ورسائل الدردشة إلى خادم اللعبة لإدارة المباراة.": "Playing online sends your chosen name, room code and chat messages to the game server to run the match.",
   "سياسة الخصوصية": "Privacy policy",
   "اللعب الفردي": "Single player",
-  "لا يغادر أي شيء جهازك — التقدم والأوسمة والإعدادات تُحفظ محليًا في متصفحك فقط.":
-    "Nothing leaves your device — progress, medals and settings are stored locally in your browser only.",
+  "لا يغادر أي شيء جهازك — التقدم والأوسمة والإعدادات تُحفظ محليًا في متصفحك فقط.": "Nothing leaves your device — progress, medals and settings are stored locally in your browser only.",
   "اللعب الأونلاين": "Online play",
-  "يُرسل اسمك المختار وكود الغرفة وأفعالك داخل المباراة ورسائل الدردشة إلى خادم اللعبة، لأن الخادم هو من يدير المباراة بين اللاعبين.":
-    "Your chosen name, room code, in-match actions and chat messages are sent to the game server, because the server runs the match between players.",
-  "رسائل الدردشة تمر عبر فلتر ألفاظ نابية قبل عرضها على باقي اللاعبين.":
-    "Chat messages pass through a profanity filter before other players see them.",
+  "يُرسل اسمك المختار وكود الغرفة وأفعالك داخل المباراة ورسائل الدردشة إلى خادم اللعبة، لأن الخادم هو من يدير المباراة بين اللاعبين.": "Your chosen name, room code, in-match actions and chat messages are sent to the game server, because the server runs the match between players.",
+  "رسائل الدردشة تمر عبر فلتر ألفاظ نابية قبل عرضها على باقي اللاعبين.": "Chat messages pass through a profanity filter before other players see them.",
   "ما لا نفعله": "What we never do",
   "لا حسابات ولا بريد إلكتروني ولا كلمات مرور.": "No accounts, no email, no passwords.",
   "لا تتبع إعلاني ولا بيع لأي بيانات.": "No ad tracking and no selling of any data.",
   "الحذف": "Deletion",
-  "بياناتك المحلية تُحذف فورًا بمسح بيانات الموقع من إعدادات متصفحك.":
-    "Your local data is deleted instantly by clearing site data in your browser settings.",
+  "بياناتك المحلية تُحذف فورًا بمسح بيانات الموقع من إعدادات متصفحك.": "Your local data is deleted instantly by clearing site data in your browser settings.",
   "تأكيد": "Confirm",
   "إلغاء": "Cancel",
-  // --- guided onboarding (3 steps, first match only)
   "ابنِ مصنعًا": "Build a factory",
-  "اختر «مصنع» من شريط البناء ثم اضغط داخل أرضك. المصنع يرفع دخلك، والدخل هو ما يشتري الجيش.":
-    "Pick \"Factory\" from the build bar, then click inside your own land. Factories raise your income, and income buys armies.",
+  "اختر «مصنع» من شريط البناء ثم اضغط داخل أرضك. المصنع يرفع دخلك، والدخل هو ما يشتري الجيش.": "Pick \\\"Factory\\\" from the build bar, then click inside your own land. Factories raise your income, and income buys armies.",
   "اهجم على جارك": "Attack a neighbour",
-  "اضغط دولة على حدودك مرتين: الأولى تحددها، والثانية تأمر بالهجوم. القوة في الشريط السفلي تحدد حجم الهجوم.":
-    "Click a country on your border twice: the first selects it, the second orders the attack. The force slider sets how much of your army goes.",
+  "اضغط دولة على حدودك مرتين: الأولى تحددها، والثانية تأمر بالهجوم. القوة في الشريط السفلي تحدد حجم الهجوم.": "Click a country on your border twice: the first selects it, the second orders the attack. The force slider sets how much of your army goes.",
   "راقب تقدّمك": "Watch your progress",
-  "هدفك النسبة المئوية أعلى الشاشة. كلما اتسعت أرضك اقتربت من الفوز — وهذه هي النسبة التي تحسم المباراة.":
-    "Your goal is the percentage at the top of the screen. Every country you take moves it up — that number is what wins the match.",
+  "هدفك النسبة المئوية أعلى الشاشة. كلما اتسعت أرضك اقتربت من الفوز — وهذه هي النسبة التي تحسم المباراة.": "Your goal is the percentage at the top of the screen. Every country you take moves it up — that number is what wins the match.",
   "جاهز — العالم أمامك": "Ready — the world is yours",
   "تخطّي": "Skip",
-  "التالي": "Next",
-  // --- HUD fragments that were composed in Arabic around a variable
   "كمّاشة على": "Pincer on",
   "تهجم عليك": "is attacking you",
   "اضغط داخل أرضك لوضع": "Click inside your own land to place",
@@ -2555,37 +2465,19 @@ const EN = {
   "الخريطة:": "Map:",
   "العصر:": "Era:",
   "الوضع:": "Mode:",
-  "الخصوم:": "Opponents:",
-  "لا توجد دولة بهذا الاسم": "No country with that name",
-  "جزيرة — لا حدود برية": "Island — no land borders",
-  "مضيف": "Host",
-  "الحملة": "Campaign",
-  "اختر حملة من القائمة لرؤية تفاصيلها": "Pick a campaign from the list to see its details",
-  "لا توجد عوالم مفتوحة الآن — اضغط «العب الآن» لبدء عالم جديد": "No open worlds right now — press \"Play now\" to start one",
+  "لا توجد عوالم مفتوحة الآن — اضغط «العب الآن» لبدء عالم جديد": "No open worlds right now — press \\\"Play now\\\" to start one",
   "جارٍ إعادة الاتصال…": "Reconnecting…",
   "عاد الاتصال — عالم": "Reconnected — world",
-  "لاعبون": "Players",
-  "مغلق": "Closed",
-  "ابنِ ميناء (4)": "Build a port (4)",
   "حلفاؤك في الحرب": "Your allies are in the war",
-  "الذهب غير كافٍ": "Not enough gold",
   "تخطّي الجولة": "Skip tour",
   "سيطر على": "Control",
-  "مبنى": "building",
-  "نقطة": "points",
   "هجومك على": "Your attack on",
-  "• إنزال…": "• landing…",
-  "انسحاب": "Withdraw",
-  "تحصين": "Fortify",
   "البناء مستمرّ، وزر الفأرة الأيمن يوقف": "building continues — right-click to stop",
   "تم البناء": "Built",
   "لم يُبنَ شيء — تحقّق من الأرض والذهب": "Nothing was built — check the land and your gold",
   "حدّد منطقة": "Select an area",
   "البناء بالمنطقة": "Area build",
-  "هذه الدولة ليست على حدودك — ابنِ ميناء للغزو البحري":
-    "That country is not on your border — build a port to invade by sea",
-  "لا يوجد ساحل يمكن الوصول إليه": "No reachable coast",
-  "هذه الدولة بعيدة عن موانئك": "That country is out of reach of your ports",
+  "هذه الدولة ليست على حدودك — ابنِ ميناء للغزو البحري": "That country is not on your border — build a port to invade by sea",
   "نجت عاصمتك — بقي لك معقل أخير": "Your capital held — you are down to a last redoubt",
   "ابدأ": "Start",
   "كل الحملات": "All campaigns",
@@ -2597,7 +2489,6 @@ const EN = {
   "بانتظار المضيف لبدء مباراة جديدة…": "Waiting for the host to start a new match…",
   "الخادم مشغول بالكامل  جرّب بعد قليل": "The server is full — try again in a moment",
   "العب": "Play",
-  "اختر دولتك": "Choose your country",
   "تعزيز": "Reinforce",
   "أرسلت": "Sent",
   "جنديًا لتعزيز الجبهة": "soldiers to reinforce the front",
@@ -2605,20 +2496,15 @@ const EN = {
   "لا يوجد احتياطي كافٍ للتحصين": "Not enough reserve to reinforce",
   "لا يوجد هجوم جارٍ لتعزيزه": "No incoming attack to reinforce",
   "أُرسلت تعزيزات إلى الجبهة": "Reinforcements sent to the front",
-  "التعزيز يرسل جنودًا من احتياطيك إلى الجبهة التي تتعرض للهجوم.":
-    "Reinforce sends soldiers from your reserve to the front under attack.",
+  "التعزيز يرسل جنودًا من احتياطيك إلى الجبهة التي تتعرض للهجوم.": "Reinforce sends soldiers from your reserve to the front under attack.",
   "الميناء يُبنى على الشاطئ فقط": "A port can only be built on the coast",
   "لا يوجد طريق بحري مفتوح إلى هذا الساحل": "No open sea route to that coast",
   "ابنِ ميناء للغزو البحري": "build a port to invade by sea",
   "واحد فقط": "one only",
-  "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل":
-    "The online server is not answering right now — single player always works, try again in a moment",
-  "الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة":
-    "The server is waking up — the first time can take about half a minute",
-  "تعذر الاتصال بالخادم — شغّله بـ: node server.js":
-    "Could not reach the server — start it with: node server.js",
-  "الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا":
-    "The server is not answering — use “Play online — no server” at the top, it always works",
+  "الخادم لا يستجيب الآن — اللعب الفردي يعمل دائمًا، وأعد المحاولة بعد قليل": "The online server is not answering right now — single player always works, try again in a moment",
+  "الخادم يستيقظ — قد يستغرق نصف دقيقة في أول مرة": "The server is waking up — the first time can take about half a minute",
+  "تعذر الاتصال بالخادم — شغّله بـ: node server.js": "Could not reach the server — start it with: node server.js",
+  "الخادم لا يستجيب — استخدم «العب أونلاين — بدون خادم» في الأعلى، فهي تعمل دائمًا": "The server is not answering — use “Play online — no server” at the top, it always works",
   "جارٍ الاتصال بالخادم…": "Connecting to the server…",
   "العب أونلاين — بدون خادم": "Play online — no server",
   "عوالم مفتوحة — عبر الخادم": "Open worlds — over the server",
@@ -2628,40 +2514,112 @@ const EN = {
   "خيارات تحتاج خادمًا": "Options that need a server",
   "الخادم متصل — هذه الخيارات تعمل الآن.": "Server connected — these options work right now.",
   "اللعب المباشر جاهز — بلا خادم": "Direct play is ready — no server needed",
-  "اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة":
-    "Direct play works right now — the public servers are unavailable",
-  "لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.":
-    "No server connected right now — the direct play card above always works.",
-  "تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.":
-    "These appear when a server is connected. The direct play card above needs no server at all.",
-  "خادم آخر":
-    "Another server",
-  "عنوان الخادم (wss://…/ws)":
-    "Server address (wss://…/ws)",
-  "استخدم هذا الخادم":
-    "Use this server",
-  "تلقائي":
-    "Automatic",
-  "مستخدم الآن: ":
-    "Currently using: ",
-  "جارٍ التحقّق…":
-    "Checking…",
-  "الخادم يعمل — اضغط تحديث القائمة":
-    "The server works — press Refresh list",
-  "عاد إلى القائمة المدمجة":
-    "Back to the built-in list",
-  "العنوان يجب أن يبدأ بـ wss:// أو ws://":
-    "The address must start with wss:// or ws://",
-  "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك":
-    "The browser blocks saving — add ?server= to the page URL instead",
-  "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل":
-    "Could not connect — check the address and that the server is running",
-  "لم يستجب خلال 9 ثوانٍ":
-    "No answer within 9 seconds",
-  "أُغلق الاتصال فورًا":
-    "The connection closed immediately",
-  "عنوان غير صالح":
-    "Invalid address",
+  "اللعب المباشر يعمل الآن — الخوادم العامة غير متاحة": "Direct play works right now — the public servers are unavailable",
+  "لا يوجد خادم متصل الآن — اللعب المباشر في الأعلى يعمل دائمًا.": "No server connected right now — the direct play card above always works.",
+  "تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.": "These appear when a server is connected. The direct play card above needs no server at all.",
+  "خادم آخر": "Another server",
+  "عنوان الخادم (wss://…/ws)": "Server address (wss://…/ws)",
+  "استخدم هذا الخادم": "Use this server",
+  "تلقائي": "Automatic",
+  "مستخدم الآن: ": "Currently using: ",
+  "جارٍ التحقّق…": "Checking…",
+  "الخادم يعمل — اضغط تحديث القائمة": "The server works — press Refresh list",
+  "عاد إلى القائمة المدمجة": "Back to the built-in list",
+  "العنوان يجب أن يبدأ بـ wss:// أو ws://": "The address must start with wss:// or ws://",
+  "المتصفح يمنع الحفظ — أضف ?server= إلى الرابط بدلًا من ذلك": "The browser blocks saving — add ?server= to the page URL instead",
+  "تعذر الاتصال — تحقّق من العنوان وأن الخادم يعمل": "Could not connect — check the address and that the server is running",
+  "لم يستجب خلال 9 ثوانٍ": "No answer within 9 seconds",
+  "أُغلق الاتصال فورًا": "The connection closed immediately",
+  "عنوان غير صالح": "Invalid address",
+  "الصق كود صديقك هنا": "Paste your friend's code here",
+  "الصق الكود هنا": "Paste the code here",
+  "ابدأ الاتصال": "Start connecting",
+  "أرسل هذا الكود لصديقك (واتساب، تلغرام…):": "Send this code to your friend (WhatsApp, Telegram…):",
+  "ثم الصق هنا الكود القصير الذي يعيده لك:": "Then paste the short code they send back:",
+  "أنشئ كود الرد": "Create the reply code",
+  "انسخ الكود": "Copy code",
+  "الصق كود صاحب الغرفة:": "Paste the room owner's code:",
+  "أعد هذا الكود القصير لصاحب الغرفة، وسيبدأ اللعب مباشرة:": "Send this short code back to the room owner and the match starts right away:",
+  "لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.": "Two players, no account and no server. The host creates a code and sends it to a friend; the friend pastes it and sends back a short code, and the game begins.",
+  "① أنشئ غرفة": "① Create a room",
+  "② انضم بكود صديق": "② Join with a friend's code",
+  "اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.": "Pick a world from the list and jump straight in, or press “Play now” to drop you and your friends into the first free world. This card needs a running server.",
+  "أرسل الكود لصديقك": "send the code to your friend",
+  "أرسل كود الرد لصاحب الغرفة": "Send the reply code to the room owner",
+  "اضغط Ctrl+C": "press Ctrl+C",
+  "تم النسخ ✓": "Copied ✓",
+  "جارٍ تجهيز الغرفة…": "Preparing the room…",
+  "جارٍ تجهيز الرد…": "Preparing the reply…",
+  "جارٍ الاتصال…": "Connecting…",
+  "بانتظار صديقك…": "Waiting for your friend…",
+  "الصق كود صديقك أولًا": "Paste your friend's code first",
+  "الصق كود صاحب الغرفة أولًا": "Paste the room owner's code first",
+  "الكود غير صالح — تأكد أنك نسخته كاملًا": "That code is not valid — make sure you copied all of it",
+  "تعذّر تجهيز الغرفة — المتصفح لا يدعم الاتصال المباشر": "Could not prepare the room — this browser does not support direct connections",
+  "تعذر الاتصال": "Connection failed",
+  "تعذر الاتصال بالخادم. محليًا شغّله بـ: node server.js": "Could not reach the server. Locally, start it with: node server.js",
+  "انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة": "The other player disconnected — send them the code again to bring them back",
+  "انقطع الاتصال بصاحب الغرفة": "Lost the connection to the room owner",
+  "بانتظار الاتصال…": "Waiting for the connection…",
+  "متصل — يمكنكما البدء": "Connected — you can start",
+  "لم يتم الاتصال بالغرفة بعد": "Not connected to the room yet",
+  "تم اختيار دولتك — اضغط جاهز": "Nation chosen — press Ready",
+  "التجنيد الفوري غير متاح أونلاين": "Instant recruitment is not available online",
+  "استسلم": "surrendered",
+  "تحتاج": "You need",
+  "⚔ حرب": "⚔ War",
+  "🤝 حليف": "🤝 Ally",
+  "🕊 هدنة": "🕊 Truce",
+  "فقط صاحب الغرفة يبدأ": "Only the room owner can start",
+  "دولتك غير موجودة في هذه المباراة": "Your nation is not part of this match",
+  "هذه الدولة ليست على هذه الخريطة": "That nation is not on this map",
+  "دولة غير معروفة": "Unknown nation",
+  "لم يجهز": "not ready",
+  "لم يجهزوا": "not ready",
+  "مبنى غير معروف": "Unknown building",
+  "لا يوجد مبنى هنا": "No building here",
+  "لا يمكن إعلان الحرب الآن": "You cannot declare war right now",
+  "هجوم غير موجود": "Attack not found",
+  "هدف غير صالح": "Invalid target",
+  "عرض غير معروف": "Unknown offer",
+  "عرض غير صالح": "Invalid offer",
+  "أمر غير معروف": "Unknown command",
+  "تم اختيار دولتك": "Nation chosen",
+  "تعذر الوصول إلى ملفات اللعبة. تحقق من اتصالك بالإنترنت ثم أعد تحميل الصفحة.": "Could not load the game files. Check your internet connection and reload the page.",
+  "{why} — عاد {n} جندي إلى الاحتياط": "{why} — {n} soldiers fell back to the reserve",
+  "{ally} أرسلت لك {what} دعماً": "{ally} sent you {what} in support",
+  "عاد": "Back",
+  "جندي إلى الاحتياط": "soldiers to the reserve",
+  "خلية": "cells",
+  " و": " and ",
+  "أهدِ الذهب لجارك ليبقى محايدًا أطول.": "Gift gold to a neighbour so they stay neutral longer.",
+  "تحتاج {n} ذهب": "You need {n} gold",
+  "{n} استسلمت — خرج صاحبها من المباراة": "{n} surrendered — their player is out of the match",
+  "{n} عاد إلى الغرفة": "{n} is back in the room",
+  "{who} — {state} بعد": "{who} — {state} yet",
+  "ادعُ الحلفاء": "Invite allies",
+  "🏅 وسام جديد: {m}": "🏅 New medal: {m}",
+  "{n} — جيش {a} • {rel}": "{n} — army {a} • {rel}",
+  "{n} حليف يقوّي دفاعك": "{n} allies boost your defence",
+  "انضممت إلى العالم {c}": "Joined world {c}",
+  "مباراة أونلاين — {n} لاعبين": "Online match — {n} players",
+  "بدء المباراة: {n}": "Match start: {n}",
+  "سقطت عاصمة {n}! خسر {lost} جندي": "The capital of {n} has fallen! {lost} troops lost",
+  "اختر دولتك على الخريطة، ابنِ مصنعًا، ثم وسّع حدودك.": "Pick your nation on the map, build a factory, then push your borders outward.",
+  "الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.": "Other nations are always fighting each other, and sometimes attack you unprovoked — but not in the first minute, and with more force than you. Your first attack on a nation makes it and its allies hit back at once.",
+  "اختر مبنى من الشريط ثم اضغط داخل أرضك: الفرشاة تبقى بيدك، فابنِ عشرة متتالية دون إعادة الاختيار. زر الفأرة الأيمن يوقف.": "Pick a building from the bar, then click inside your own land: the brush stays in your hand, so you can place ten in a row without re-selecting. Right-click stops.",
+  "+ سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.": "+ drag draws a rectangle and fills it in one go.",
+  "كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.": "Each building of the same type raises the price of the next one: your first city is cheaper than your fifth. The card shows the current price and the markup, so build what you actually need instead of a row of twenty.",
+  "الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.": "A port can only be built on a coastal cell — no inland ports.",
+  "ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.": "Then click any nation in the world: the fleet sets out from your nearest port and travels on water only — it never flies over other nations — and the landing happens when it reaches the coast.",
+  "الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.": "The fleet really sails: you watch the ships cross the water from your coast to the target's, and the landing happens on arrival — a longer distance simply takes longer.",
+  "نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.": "A small yellow dot on the tab means you can afford a research point right now.",
+  "يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.": "stops the attack, but you lose 25% of the force committed.",
+  "اختيار مبنى": "pick a building",
+  "إيقاف مؤقت": "pause",
+  "تحريك": "pan",
+  "العاصمة": "capital",
+  "تاب البحث في الشريط السفلي، أو زر ✦ في الأعلى، أو مفتاح R. ضغطة واحدة على البطاقة تشتري الترقية.": "The Research tab in the bottom bar, the ✦ button at the top, or the R key. One click on a card buys the upgrade.",
 };
 
 
@@ -2772,6 +2730,14 @@ function t(ar, vars) {
   return out;
 }
 
+// Numbers are copy too: an Arabic-Indic "١٢٣" inside an English sentence is
+// the same bug as an Arabic word. Every formatter that localises digits must
+// ask here so English mode always prints 0-9.
+function tnum(n) {
+  const v = Math.round(Number(n) || 0);
+  return lang === "en" ? String(v) : String(v).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+}
+
 // Translate a value that may already be English: used for fields that come
 // from game data in both languages (nations) and for labels we get from the
 // server. Anything unknown passes straight through.
@@ -2833,6 +2799,9 @@ const PATTERNS = [
   [/^تم احتلال (.+) — خرج صاحبها من اللعبة$/, (m) => `${m[1]} was captured — its player is out`],
   [/^تم بناء (.+)$/, (m) => `Built ${m[1]}`],
   [/^تمت ترقية (.+) مبنى$/, (m) => `Upgraded ${m[1]} buildings`],
+  // --- dates: "1500 BC" / "AD 1200" are copy, not data, so they belong here
+  [/^(\d+) ق\.م$/, (m) => `${m[1]} BCE`],
+  [/^(\d+) م$/, (m) => `${m[1]} CE`],
   [/^(.+) أصبح المستوى (.+)$/, (m) => `${m[1]} reached level ${m[2]}`],
   [/^هجوم على (.+) بـ (.+) جندي$/, (m) => `Attack on ${m[1]} with ${m[2]} troops`],
   [/^(.+) تهجم عليك!$/, (m) => `${m[1]} is attacking you!`],
@@ -2986,9 +2955,28 @@ function swapPatterns(text) {
 function translateCore(text) {
   const core = String(text);
   if (!core) return core;
+  const whole = translateWhole(core);
+  if (whole !== core) return whole;
+  // Nothing matched the string as a whole. Text built by concatenating a
+  // translated label with Arabic data — "Start الاتصال", "Gift الذهب لجارك…" —
+  // used to stay Arabic in the English build, which is the mix the portal
+  // screenshots showed. Translate each Arabic run on its own.
+  return translateRuns(core);
+}
 
+function translateWhole(core) {
   const hit = EN[core]; // exact dictionary entry wins
   if (hit !== undefined) return hit;
+  // Trailing punctuation is copy too, and the dictionary cannot hold every
+  // colon the markup happens to carry: "…(WhatsApp, Telegram…):" must still
+  // find the entry for the sentence without it.
+  const m = core.match(/[\s:：.،!?]*$/);
+  const tail = m ? m[0] : "";
+  const bare = tail ? core.slice(0, core.length - tail.length) : core;
+  if (bare && bare !== core) {
+    const b = EN[bare] ?? swapPatterns(bare);
+    if (b !== bare) return b + tail;
+  }
 
   const nat = nationIn(core); // a nametag, tooltip or feed fragment
   if (nat) return nat;
@@ -3003,6 +2991,24 @@ function translateCore(text) {
   // turns the nation names left inside a rewritten sentence into English.
   out = replaceNations(out);
   return out;
+}
+
+// A maximal run of Arabic characters, with the punctuation those runs actually
+// carry (a label ending in a colon, a quote inside a sentence).
+const RUN = /[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F«»…:؛،!?()\-–—]*/g;
+
+function translateRuns(text) {
+  return text.replace(RUN, (run) => {
+    const core = run.trim();
+    if (!core) return run;
+    // A run of a single common word is more likely a real name fragment than
+    // copy; leave it rather than risk mangling data.
+    const out = translateWhole(core);
+    if (out === core) return run;
+    const lead = run.match(/^\s*/)[0];
+    const trail = run.match(/\s*$/)[0];
+    return lead + out + trail;
+  });
 }
 
 // ------------------------------------------------------------------- nations ---
@@ -3071,7 +3077,9 @@ function translateAttrs(el, reverseMode) {
       const ar = reverse.get(v);
       if (ar) el.setAttribute(attr, ar);
     } else {
-      const en = EN[v] ?? swapPatterns(v);
+      // Attributes go through the same pipeline as text: placeholders and
+      // titles are the strings players read first on the join screen.
+      const en = translateCore(v);
       if (en !== v) el.setAttribute(attr, en);
     }
   }
@@ -3094,8 +3102,11 @@ function translateTree(root, reverseMode) {
   if (!root) return;
   const visit = (node) => {
     if (node.nodeType === 1) {
-      if (SKIP.has(node.nodeName)) return;
+      // Attributes first: a <textarea> is skipped for its text (that is the
+      // player's own input) but its placeholder is our copy and must be
+      // translated — this is why the join screen showed an Arabic hint.
       translateAttrs(node, reverseMode);
+      if (SKIP.has(node.nodeName)) return;
     }
     if (node.nodeType === 3) {
       const p = node.parentNode;
@@ -3175,7 +3186,7 @@ function unwatchDom() {
 
 
 __exp.__done = true;
-return { getLang, isRTL, setLang, hasSavedLanguage, loadLang, initLang, t, tBack, swapPatterns, registerNationNames, translateDom, applyDocumentTitle, watchDom, unwatchDom };
+return { getLang, isRTL, setLang, hasSavedLanguage, loadLang, initLang, t, tnum, tBack, swapPatterns, registerNationNames, translateDom, applyDocumentTitle, watchDom, unwatchDom };
 });
 
 __def("js/data.js", function (__req, __exp, __reexport) {
@@ -3853,8 +3864,12 @@ __def("js/state.js", function (__req, __exp, __reexport) {
 // Game simulation: nations, economy, front-line combat, strikes, diplomacy,
 // victory conditions and serialisation. No DOM access in this file.
 const { BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MAX_TECH, OPENING_TRUCE, RANKS, RESEARCH } = __req("js/data.js");
-const { t } = __req("js/i18n.js");
+const { t, tnum, getLang } = __req("js/i18n.js");
 const { gridToRle, rleToGrid } = __req("js/world.js");
+
+// Log lines compose an Arabic sentence around a nation name. In English mode
+// the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
+const natName = (n) => (n && (getLang() === "en" ? n.en || n.ar : n.ar || n.en)) || "—";
 
 // Relative strength of every nation, used by the online lobby screen.
 function powerSnapshot(game) {
@@ -4013,9 +4028,9 @@ class Game {
         for (const key of opts.startBuildings) this.freeBuild(p, key, { paid: false });
       }
     }
-    this.log("بدء المباراة: " + (this.nations.get(opts.playerId)?.ar || "—"), "info");
+    this.log(t("بدء المباراة: {n}", { n: this.nations.get(opts.playerId)?.en || this.nations.get(opts.playerId)?.ar || "—" }), "info");
     if (this.lobby) {
-      this.log(`مباراة أونلاين — ${this.lobby.seats.length} لاعبين`, "good");
+      this.log(t("مباراة أونلاين — {n} لاعبين", { n: tnum(this.lobby.seats.length) }), "good");
     }
   }
 
@@ -4341,7 +4356,7 @@ class Game {
           // capital lost: big army hit
           const lost = Math.floor(prevOwner.army * B.capitalArmyLoss);
           prevOwner.army = Math.max(0, prevOwner.army - lost);
-          this.log(`سقطت عاصمة ${prevOwner.ar}! خسر ${Math.round(lost).toLocaleString("en-US")} جندي`, "bad", {
+          this.log(t("سقطت عاصمة {n}! خسر {lost} جندي", { n: prevOwner.en || prevOwner.ar, lost: tnum(lost) }), "bad", {
             nation: prevOwner.id,
           });
           n.stats.capitals++;
@@ -4395,7 +4410,7 @@ class Game {
       this.surrendered.add(n.seat);
       n.isPlayer = false;
       n.ai = null;
-      this.log(`تم احتلال ${n.ar} — خرج صاحبها من اللعبة`, "bad", { seat: n.seat });
+      this.log(`تم احتلال ${natName(n)} — خرج صاحبها من اللعبة`, "bad", { seat: n.seat });
       if (this.lobby) this.checkOnlineEnd();
       return;
     }
@@ -4403,7 +4418,7 @@ class Game {
       this.finish("lose");
       this.log(t("سقطت دولتك… انتهت الحملة"), "bad");
     } else {
-      this.log(`تم احتلال ${n.ar} بالكامل`, "good", { nation: n.id, conquered: n.id });
+      this.log(`تم احتلال ${natName(n)} بالكامل`, "good", { nation: n.id, conquered: n.id });
       this.stats.conquered++;
       if (by != null && this.byId[by]) {
         this.byId[by].stats.captures++;
@@ -4544,7 +4559,7 @@ class Game {
         a.war.add(ally.id);
         this.warVersion = (this.warVersion || 0) + 1;
         if (a.isPlayer || ally.isPlayer) {
-          this.log(`${ally.ar} تدخلت في الحرب إلى جانب حليفها ${b.ar}`, a.isPlayer ? "bad" : "info", { nation: ally.id });
+          this.log(`${natName(ally)} تدخلت في الحرب إلى جانب حليفها ${natName(b)}`, a.isPlayer ? "bad" : "info", { nation: ally.id });
         }
       }
     }
@@ -4567,7 +4582,7 @@ class Game {
     }
     this.warVersion = (this.warVersion || 0) + 1;
     if (!silent) {
-      this.log(`${a.ar} أعلنت الحرب على ${b.ar}`, b.isPlayer ? "bad" : "info", {
+      this.log(`${natName(a)} أعلنت الحرب على ${natName(b)}`, b.isPlayer ? "bad" : "info", {
         nation: b.id,
       });
     }
@@ -4704,12 +4719,12 @@ class Game {
     void naval;
     if (attacker.isPlayer) {
       this.stats.attacks++;
-      this.log(`هجوم على ${defender.ar} بـ ${troops.toLocaleString("en-US")} جندي`, "info", {
+      this.log(`هجوم على ${natName(defender)} بـ ${troops.toLocaleString("en-US")} جندي`, "info", {
         nation: defender.id,
       });
     }
     if (defender.isPlayer) {
-      this.log(`${attacker.ar} تهجم عليك!`, "bad", { nation: attacker.id });
+      this.log(`${natName(attacker)} تهجم عليك!`, "bad", { nation: attacker.id });
     }
     return null;
   }
@@ -5019,7 +5034,7 @@ class Game {
     if (atk && atk.alive) {
       const cap = this.capacityOf ? this.capacityOf(atk) : atk.cap || Infinity;
       atk.army = Math.min(cap, (atk.army || 0) + left);
-      if (atk.isPlayer && why) this.log(`${why} — عاد ${left.toLocaleString("ar-EG")} جندي إلى الاحتياط`, "info");
+      if (atk.isPlayer && why) this.log(t("{why} — عاد {n} جندي إلى الاحتياط", { why: t(why), n: tnum(left) }), "info");
     }
   }
 
@@ -5060,8 +5075,8 @@ class Game {
       a.frontTimer = 0;
       this.log(
         attacker.isPlayer
-          ? `نجح الإنزال البحري على سواحل ${defender.ar}!`
-          : `إنزال بحري من ${attacker.ar} على سواحلك!`,
+          ? `نجح الإنزال البحري على سواحل ${natName(defender)}!`
+          : `إنزال بحري من ${natName(attacker)} على سواحلك!`,
         attacker.isPlayer ? "good" : "bad",
         { nation: defender.id }
       );
@@ -5150,9 +5165,9 @@ class Game {
       a.progress = Math.max(0, a.progress - dt * 0.1);
       a.stalled = (a.stalled || 0) + dt;
       if (a.troops < (a.ordered || a.startTroops) * 0.35 || a.stalled > 18) {
-        this.endAttack(a, `توقف الهجوم على ${defender.ar}`);
-        if (attacker.isPlayer) this.log(`توقف الهجوم على ${defender.ar} — أرسل تعزيزات أو انسحب`, "warn");
-        else if (defender.isPlayer) this.log(`صدّيت هجوم ${attacker.ar}!`, "good");
+        this.endAttack(a, `توقف الهجوم على ${natName(defender)}`);
+        if (attacker.isPlayer) this.log(`توقف الهجوم على ${natName(defender)} — أرسل تعزيزات أو انسحب`, "warn");
+        else if (defender.isPlayer) this.log(`صدّيت هجوم ${natName(attacker)}!`, "good");
       }
       return;
     }
@@ -5195,7 +5210,7 @@ class Game {
       const perCell = Math.min(defLocal / Math.max(1, pairs), a.troops * 0.02);
       const cellCost = Math.max(30, Math.min(1200, perCell * 0.55));
       if (a.troops < cellCost) {
-        this.endAttack(a, `نفدت قوات الهجوم على ${defender.ar}`);
+        this.endAttack(a, `نفدت قوات الهجوم على ${natName(defender)}`);
         break;
       }
       a.troops -= cellCost;
@@ -5205,7 +5220,7 @@ class Game {
       this.awardXP(B.xpPerCell, attacker);
       defender.stats.losses += cellCost * 0.3;
       if (defender.isPlayer && this.rng.chance(0.04)) {
-        this.log(`${attacker.ar} تتقدم على حدودك (+${cellCost} خسائر)`, "bad", { nation: attacker.id });
+        this.log(`${natName(attacker)} تتقدم على حدودك (+${cellCost} خسائر)`, "bad", { nation: attacker.id });
       }
       if (!defender.alive) break;
       if (a.progress < 1) break;
@@ -5278,7 +5293,7 @@ class Game {
       });
     }
     if (target.attacker.isPlayer) {
-      this.log(`${n.ar} ${t("عزّزت جبهتها بـ")} ${Math.round(send).toLocaleString("en-US")} ${t("جندي")}`, "warn", {
+      this.log(`${natName(n)} ${t("عزّزت جبهتها بـ")} ${Math.round(send).toLocaleString("en-US")} ${t("جندي")}`, "warn", {
         nation: n.id,
       });
     }
@@ -5306,7 +5321,7 @@ class Game {
   }
 
   capitulate(defender, attacker) {
-    this.log(`${defender.ar} استسلمت!`, "good", { nation: defender.id });
+    this.log(`${natName(defender)} استسلمت!`, "good", { nation: defender.id });
     const { owners } = this;
     for (let i = 0; i < owners.length; i++) {
       if (owners[i] === defender.id) this.setOwner(i, attacker.id);
@@ -5455,14 +5470,14 @@ class Game {
         this.makePeace(from, to);
         return null;
       }
-      this.log(`${to.ar} رفضت وقف إطلاق النار`, "warn");
+      this.log(`${natName(to)} رفضت وقف إطلاق النار`, "warn");
       return t("مرفوض");
     }
     if (offer.type === "gift") {
       if (from.gold < B.giftCost) return t("الذهب غير كافٍ");
       from.gold -= B.giftCost;
       to.gold += B.giftCost;
-      if (from.isPlayer) this.log(`أرسلت هدية إلى ${to.ar}`, "good");
+      if (from.isPlayer) this.log(`أرسلت هدية إلى ${natName(to)}`, "good");
       if (to.ai) to.ai.attitude = (to.ai.attitude || 0) + 1;
       return null;
     }
@@ -5476,7 +5491,7 @@ class Game {
       } else if (this.aiAcceptsAlliance(to, from)) {
         this.formAlliance(from, to);
       } else {
-        this.log(`${to.ar} رفضت التحالف`, "warn");
+        this.log(`${natName(to)} رفضت التحالف`, "warn");
         return t("مرفوض");
       }
       return null;
@@ -5514,7 +5529,7 @@ class Game {
     // a real boost, so an ally is worth keeping instead of a free liability.
     this.refreshAgg(a);
     this.refreshAgg(b);
-    this.log(`تحالف بين ${a.ar} و${b.ar} — دفاع مشترك`, "good");
+    this.log(`تحالف بين ${natName(a)} و${natName(b)} — دفاع مشترك`, "good");
     if (a.isPlayer || b.isPlayer) this.checkMedal("alliance");
   }
 
@@ -5564,13 +5579,16 @@ class Game {
           p.gold += gold;
         }
         if (corps > 200 || gold > 50) {
-          this.log(`${ally.ar} أرسلت لك ${corps > 200 ? Math.round(corps).toLocaleString("ar-EG") + " جندي" : ""}${corps > 200 && gold > 50 ? " و" : ""}${gold > 50 ? Math.round(gold).toLocaleString("ar-EG") + " ذهب" : ""} دعماً`, "good");
+          const parts = [];
+          if (corps > 200) parts.push(`${tnum(corps)} ${t("جندي")}`);
+          if (gold > 50) parts.push(`${tnum(gold)} ${t("ذهب")}`);
+          this.log(t("{ally} أرسلت لك {what} دعماً", { ally: ally.ar, what: parts.join(t(" و")) }), "good");
         }
       }
       this.log(
         reachable
-          ? `${ally.ar} انضمت إلى حربك ضد ${target.ar} وفتحت جبهة`
-          : `${ally.ar} أعلنت الحرب على ${target.ar} دعماً لك`,
+          ? `${natName(ally)} انضمت إلى حربك ضد ${natName(target)} وفتحت جبهة`
+          : `${natName(ally)} أعلنت الحرب على ${natName(target)} دعماً لك`,
         "good",
         { nation: ally.id }
       );
@@ -5578,7 +5596,7 @@ class Game {
     if (!joined) return t("لم ينضم أي حليف — لا تملك تحالفات حيّة");
     if (!strikes) return null;
     // Silence is bad UX: report that they joined but are far from the front.
-    this.log(`حلفاؤك في الحرب، لكن ${strikes} منهم بعيدون عن جبهة ${target.ar}`, "info");
+    this.log(`حلفاؤك في الحرب، لكن ${strikes} منهم بعيدون عن جبهة ${natName(target)}`, "info");
     return null;
   }
 
@@ -5595,7 +5613,7 @@ class Game {
     }
     this.attacks = this.attacks.filter((x) => x.active);
     this.computeAllFrontiers();
-    this.log(`وقف إطلاق النار بين ${a.ar} و${b.ar}`, "info");
+    this.log(`وقف إطلاق النار بين ${natName(a)} و${natName(b)}`, "info");
   }
 
   answerOffer(offerId, accept) {
@@ -5607,7 +5625,7 @@ class Game {
     const to = this.byId[offer.to];
     if (!from || !to) return;
     if (!accept) {
-      this.log(`رفضت عرض ${from.ar}`, "warn");
+      this.log(`رفضت عرض ${natName(from)}`, "warn");
       return;
     }
     if (offer.type === "ceasefire") this.makePeace(from, to);
@@ -5662,7 +5680,7 @@ class Game {
     n.tech[key]++;
     if (n.isPlayer) {
       const def = RESEARCH.find((r) => r.key === key);
-      this.log(`بحث ${def.ar} → المستوى ${n.tech[key]}`, "good");
+      this.log(`بحث ${natName(def)} → المستوى ${n.tech[key]}`, "good");
       if (n.tech[key] >= MAX_TECH) this.checkMedal("tech");
     }
     return null;
@@ -6273,7 +6291,7 @@ class Game {
         this.aiWarLog = this.aiWarLog || { last: 0 };
         if (this.time - this.aiWarLog.last > 9) {
           this.aiWarLog.last = this.time;
-          this.log(`${n.ar} أعلنت الحرب على ${other.ar}`, "info", { nation: other.id });
+          this.log(`${natName(n)} أعلنت الحرب على ${natName(other)}`, "info", { nation: other.id });
         }
       }
     }
@@ -6386,7 +6404,7 @@ class Game {
     nation.ai = null;
     if (nation.capital < 0) nation.capital = this.world.capitalCandidate(nation.id);
     this.seatByNation.set(nationId, seat);
-    this.log(`${st.name} اختار ${nation.ar}`, "info");
+    this.log(`${st.name} اختار ${natName(nation)}`, "info");
     return null;
   }
 
@@ -8302,7 +8320,7 @@ __def("js/net.js", function (__req, __exp, __reexport) {
 // The server sends the full world state a few times per second; the client
 // patches its local World/Game objects and sends player intents back.
 const { isEmbedded } = __req("js/crazygames.js");
-const { getLang } = __req("js/i18n.js");
+const { getLang, t } = __req("js/i18n.js");
 const { World, setWorldData, rleToGrid } = __req("js/world.js");
 const { Game } = __req("js/state.js");
 
@@ -8847,7 +8865,7 @@ class NetClient {
           if (open.length) {
             // Fullest lobby first, so players meet instead of spreading out.
             open.sort((a, b) => b.players - a.players);
-            this.emit("notice", { text: `انضممت إلى العالم ${open[0].code}`, soft: true });
+            this.emit("notice", { text: t("انضممت إلى العالم {c}", { c: open[0].code }), soft: true });
             this.joinRoom(open[0].code);
           } else {
             this.createRoom(this.quickOpts || {});
@@ -9633,6 +9651,7 @@ __def("js/hostroom.js", function (__req, __exp, __reexport) {
 // not know, and must not care, which of the two it is talking to.
 const { World, setWorldData, getWorldData } = __req("js/world.js");
 const { Game } = __req("js/state.js");
+const { t } = __req("js/i18n.js");
 
 const TICK_MS = 250;
 // The host tab is the server now, so it also pays the bandwidth of the whole
@@ -9771,7 +9790,7 @@ class HostRoom {
     if (known) {
       known.connected = true;
       if (this.game) this.game.setSeatDisconnected(known.seat, false);
-      this.log(`${known.name} عاد إلى الغرفة`);
+      this.log(t("{n} عاد إلى الغرفة", { n: known.name }));
       this.broadcastLobby();
       return known;
     }
@@ -9850,7 +9869,7 @@ class HostRoom {
         this.broadcastLobby();
         break;
       case "start":
-        if (seat !== this.hostSeat) return this.send(seat, { t: "error", text: "فقط صاحب الغرفة يبدأ" });
+        if (seat !== this.hostSeat) return this.send(seat, { t: "error", text: t("فقط صاحب الغرفة يبدأ") });
         {
           const err = this.start();
           if (err) this.broadcast({ t: "error", text: err });
@@ -9865,7 +9884,7 @@ class HostRoom {
           // through the lobby row the game actually built.
           const n = this.nationForSeat(seat);
           if (!n) {
-            this.send(seat, { t: "notice", text: "دولتك غير موجودة في هذه المباراة", bad: true });
+            this.send(seat, { t: "notice", text: t("دولتك غير موجودة في هذه المباراة"), bad: true });
             return;
           }
           const err = applyAction(this.game, n, msg);
@@ -9894,7 +9913,7 @@ class HostRoom {
   handlePick(player, nationId) {
     const id = Number(nationId);
     if (!Number.isFinite(id)) {
-      this.send(player.seat, { t: "notice", text: "دولة غير معروفة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("دولة غير معروفة"), bad: true });
       return;
     }
     // A pick on a nation that is not on this map would start the player
@@ -9907,11 +9926,11 @@ class HostRoom {
       onMap = true;
     }
     if (!onMap) {
-      this.send(player.seat, { t: "notice", text: "هذه الدولة ليست على هذه الخريطة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("هذه الدولة ليست على هذه الخريطة"), bad: true });
       return;
     }
     if (this.players.some((p) => p !== player && p.nationId === id)) {
-      this.send(player.seat, { t: "notice", text: "الدولة محجوزة", bad: true });
+      this.send(player.seat, { t: "notice", text: t("الدولة محجوزة"), bad: true });
       return;
     }
     player.nationId = id;
@@ -9923,12 +9942,16 @@ class HostRoom {
   // ----------------------------------------------------------------- start ---
 
   start() {
-    if (this.game && this.phase === "playing") return "المباراة بدأت";
-    if (this.players.length < 2) return "تحتاج لاعبين اثنين على الأقل";
+    if (this.game && this.phase === "playing") return t("المباراة بدأت");
+    if (this.players.length < 2) return t("تحتاج لاعبين اثنين على الأقل");
     // Name who is holding the match up: "not everyone is ready" left the host
     // with no way to tell whether the button was broken or the friend forgot.
     const waiting = this.players.filter((p) => !p.ready && p.connected);
-    if (waiting.length) return `${waiting.map((p) => p.name).join(", ")} — ${waiting.length > 1 ? "لم يجهزوا" : "لم يجهز"} بعد`;
+    if (waiting.length)
+      return t("{who} — {state} بعد", {
+        who: waiting.map((p) => p.name).join(", "),
+        state: waiting.length > 1 ? t("لم يجهزوا") : t("لم يجهز"),
+      });
     this.phase = "playing";
     this.buildGame();
     const err = this.game.startOnline();
@@ -10292,7 +10315,7 @@ function applyAction(game, n, msg) {
       game.surrendered.add(n.seat);
       n.isPlayer = false;
       n.ai = null;
-      game.log(`${n.ar} استسلمت — خرج صاحبها من المباراة`, "bad", { seat: n.seat });
+      game.log(t("{n} استسلمت — خرج صاحبها من المباراة", { n: n.en || n.ar }), "bad", { seat: n.seat });
       game.checkOnlineEnd();
       return null;
     }
@@ -10322,6 +10345,7 @@ __def("js/p2pnet.js", function (__req, __exp, __reexport) {
 const { NetClient } = __req("js/net.js");
 const { Peer, pack, unpack, makeTag, p2pSupported } = __req("js/p2p.js");
 const { HostRoom } = __req("js/hostroom.js");
+const { t } = __req("js/i18n.js");
 
 class P2PClient extends NetClient {
   constructor() {
@@ -10453,8 +10477,8 @@ class P2PClient extends NetClient {
       this.emit("disconnected");
       this.emit("notice", {
         text: this.role === "host"
-          ? "انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة"
-          : "انقطع الاتصال بصاحب الغرفة",
+          ? t("انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة")
+          : t("انقطع الاتصال بصاحب الغرفة"),
         bad: true,
       });
     }
@@ -11000,7 +11024,7 @@ const { net, NetMirror, NetClient } = __req("js/net.js");
 // the one place that must work when nothing else is up.
 const { P2PClient } = __req("js/p2pnet.js");
 const { pack: p2pPack, unpack: p2pUnpack } = __req("js/p2p.js");
-const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
+const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
 const { initCrazyGames, getSettings, onSettingsChange, isPortal, isInstantMultiplayer, getInviteParams, preferredLanguage, gameplayStart, gameplayStop, loadingStart, loadingStop, happytime, reportProgress, roomJoined, roomJoinable, roomLeft, onJoinRoom, getUser, requestMidgameAd } = __req("js/crazygames.js");
 
 const $ = (sel) => document.querySelector(sel);
@@ -11582,7 +11606,7 @@ function renderNationList() {
       return `<button class="${cls}" data-nation="${c.id}" ${taken ? "disabled" : ""}>
         <i class="swatch" style="background:rgb(${c.color.r},${c.color.g},${c.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(c))}</span>
-        <span class="meta">${c.cells.toLocaleString("ar-EG")} خلية</span>
+        <span class="meta">${num(c.cells)} ${t("خلية")}</span>
         <span class="stars">${nationStars(world, c.id)}</span>
       </button>`;
     })
@@ -11695,7 +11719,7 @@ function renderChatLog(el, chat) {
   el.innerHTML = (chat || [])
     .map((c) =>
       c.seat === -1
-        ? `<div class="msg sys">${escapeHtml(c.text)}</div>`
+        ? `<div class="msg sys">${escapeHtml(t(c.text))}</div>`
         : `<div class="msg"><b>${escapeHtml(c.name)}:</b> ${escapeHtml(c.text)}</div>`
     )
     .join("");
@@ -11999,7 +12023,7 @@ function pickDailyNation(showToast) {
   app.pickRenderer.centerOn(c.x, c.y);
   app.pickRenderer.cam.zoom = Math.max(app.pickRenderer.cam.zoom, 2.2);
   app.pickRenderer.renderBase(true);
-  if (showToast) toast("دولة اليوم: " + c.ar);
+  if (showToast) toast(t("دولة اليوم:") + " " + tBack(c.en || c.ar));
 }
 
 function attachPickInput() {
@@ -12518,7 +12542,7 @@ function bootGame(game, prebuiltWorld) {
     }
     saveProfileMedals([id]);
     const m = MEDALS.find((x) => x.id === id);
-    if (m) toast(`🏅 وسام جديد: ${m.ar}`, "good");
+    if (m) toast(t("🏅 وسام جديد: {m}", { m: t(m.ar) }), "good");
     renderMedals();
   };
   game.onEnd = (summary) => {
@@ -13211,7 +13235,7 @@ function updateHud(force) {
     const bits = [];
     if (best) bits.push(`<span class="tac pincer">🗡 ${t("كمّاشة على")} ${escapeHtml(nationName(best.t))} ×${best.pincer.toFixed(2)}</span>`);
     if (coord) bits.push(`<span class="tac coord">🤝 ${t("هجوم منسّق مع حلفاء")}</span>`);
-    if (allies.length) bits.push(`<span class="tac ally">🛡 ${arNum(allies.length)} حليف يقوّي دفاعك</span>`);
+    if (allies.length) bits.push(`<span class="tac ally">🛡 ${t("{n} حليف يقوّي دفاعك", { n: arNum(allies.length) })}</span>`);
     tac.innerHTML = bits.join("");
   }
   const cez = game.ceasefireLeft;
@@ -13259,7 +13283,7 @@ const TIPS = [
   t("المخبأ يبطئ الهجوم على حدودك 9% لكل مستوى."),
   t("اضغط Shift على مبنى لترقيته للمستوى التالي."),
   t("ميناء يفتح الغزو البحري لأي ساحل في العالم."),
-  "Gift الذهب لجارك ليبقى محايدًا أطول.",
+  t("أهدِ الذهب لجارك ليبقى محايدًا أطول."),
   t("منصة صواريخ تحوّل الأرض إلى خرائب لا يعبرها الجيش."),
   t("الجيش يتجدد أسرع عندما يكون أقل من السقف."),
   t("الدفاع الجوي يعترض صواريخ العدو القريبة."),
@@ -13306,7 +13330,7 @@ function renderFeed() {
   if (sig === feedSig) return;
   feedSig = sig;
   $("#feed").innerHTML = items
-    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(f.text)}</div>`)
+    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(tBack(f.text))}</div>`)
     .join("");
 }
 
@@ -13487,7 +13511,7 @@ function updateTab() {
       game.melt = e.target.checked;
     };
     body.querySelector("#btn-rally").onclick = () => {
-      if (app.game.remote) return toast("التجنيد الفوري غير متاح أونلاين", "bad");
+      if (app.game.remote) return toast(t("التجنيد الفوري غير متاح أونلاين"), "bad");
       if (p.gold < 1800) return toast(t("الذهب غير كافٍ"), "bad");
       p.gold -= 1800;
       p.army = Math.min(p.cap, p.army + 9000);
@@ -13589,7 +13613,7 @@ function pickBuilding(key, sticky) {
   const p = app.game.player();
   const def = BUILDING_BY_KEY[key];
   if (app.game.buildPrice(p, key, 1) > p.gold) {
-    toast(`${t("تحتاج")} ${fmt(app.game.buildPrice(p, key, 1))} ${t("ذهب")}`, "bad");
+    toast(t("تحتاج {n} ذهب", { n: fmt(app.game.buildPrice(p, key, 1)) }), "bad");
     return;
   }
   // Picking the same card again cancels; picking a new one arms exactly one
@@ -13736,7 +13760,7 @@ function updateTooltip(clientX, clientY, cell) {
     <div class="tt-row"><span>الجيش</span><b>${fmt(n.army)}</b></div>
     <div class="tt-row"><span>الأرض</span><b>${fmt(n.cells)}</b></div>
     ${rel ? `<div class="tt-row"><span>العلاقة</span><b>${
-      { war: "⚔ حرب", ally: "🤝 حليف", peace: "🕊 هدنة", neutral: t("• محايد") }[game.rel(p, n)]
+      { war: t("⚔ حرب"), ally: t("🤝 حليف"), peace: t("🕊 هدنة"), neutral: t("• محايد") }[game.rel(p, n)]
     }</b></div>` : ""}
     ${b ? `<div class="tt-row"><span>${t("مبنى")}</span><b>${eraName(b.key)} L${b.level}</b></div>` : ""}
     ${owner !== p?.id ? `<div class="tt-hint">${game.adjacent(p, n) ? t("اضغط مرتين للهجوم") : t("غزو بحري (يحتاج ميناء)")}</div>` : '<div class="tt-hint">اضغط للبناء/التحديد</div>'}`;
@@ -13751,7 +13775,7 @@ function updateTooltip(clientX, clientY, cell) {
 function showCountryTooltip(n) {
   const p = app.game.player();
   const rel = game2rel(n);
-  toast(`${n.ar} — جيش ${fmt(n.army)} • ${rel}`);
+  toast(t("{n} — جيش {a} • {rel}", { n: tBack(n.en || n.ar), a: fmt(n.army), rel }));
   void p;
 }
 
@@ -13861,7 +13885,7 @@ function renderDiplo() {
         <span class="actions">
           ${rel === "war" ? `<button data-cease="${n.id}">هدنة</button>` : ""}
           ${rel !== "war" && rel !== "ally" ? `<button data-alliance="${n.id}">تحالف</button>` : ""}
-          ${rel !== "war" ? `<button data-dow="${n.id}">حرب</button>` : `<button data-call="${n.id}" title=t("ادعُ حلفاءك للانضمام")>⚔ ادعُ الحلفاء</button>`}
+          ${rel !== "war" ? `<button data-dow="${n.id}">حرب</button>` : `<button data-call="${n.id}" title="${t("ادعُ حلفاءك للانضمام")}">${t("⚔ ادعُ الحلفاء")}</button>`}
           <button data-gift="${n.id}">هدية</button>
         </span>
       </div>`;
@@ -13978,7 +14002,7 @@ function showOnlineEnd(payload) {
     .map(
       (r) => `<div class="row ${r.won ? "won" : ""}">
         <span>${r.won ? "🏆 " : ""}${escapeHtml(r.name)} — ${escapeHtml(tBack(r.nation))}</span>
-        <b>${(r.share * 100).toFixed(1)}%${r.surrendered ? " · استسلم" : ""}</b></div>`
+        <b>${(r.share * 100).toFixed(1)}%${r.surrendered ? " · " + t("استسلم") : ""}</b></div>`
     )
     .join("");
   const box = $("#end-online");
@@ -14065,55 +14089,55 @@ function toast(text, kind) {
 
 function howTo() {
   $("#howto-body").innerHTML = `
-    <h4>الفكرة</h4>
-    <p>تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.</p>
-    <h4>البداية</h4>
+    <h4>${t("الفكرة")}</h4>
+    <p>${t("تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.")}</p>
+    <h4>${t("البداية")}</h4>
     <ul>
-      <li>أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.</li>
-      <li>الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.</li>
-      <li>المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.</li>
-      <li>اختر مبنى من الشريط ثم اضغط داخل أرضك: الفرشاة تبقى بيدك، فابنِ عشرة متتالية دون إعادة الاختيار. زر الفأرة الأيمن يوقف.</li>
-      <li><code>Shift</code> + سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.</li>
-      <li>كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.</li>
+      <li>${t("أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.")}</li>
+      <li>${t("الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.")}</li>
+      <li>${t("المدينة ترفع سقف جيشك وذهبك. المصنع يزيد ذهبك. القاعدة تسرّع التجنيد.")}</li>
+      <li>${t("اختر مبنى من الشريط ثم اضغط داخل أرضك: الفرشاة تبقى بيدك، فابنِ عشرة متتالية دون إعادة الاختيار. زر الفأرة الأيمن يوقف.")}</li>
+      <li><code>Shift</code> ${t("+ سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.")}</li>
+      <li>${t("كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.")}</li>
     </ul>
-    <h4>الهجوم</h4>
+    <h4>${t("الهجوم")}</h4>
     <ul>
-      <li>اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).</li>
-      <li>شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.</li>
-      <li>جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.</li>
-      <li>كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.</li>
-      <li><code>انسحاب</code> يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.</li>
+      <li>${t("اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).")}</li>
+      <li>${t("شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.")}</li>
+      <li>${t("جيشك يتجدد أسرع عندما يكون أقل من السقف — لا ترمِ كل شيء دفعة واحدة.")}</li>
+      <li>${t("كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.")}</li>
+      <li><code>${t("انسحاب")}</code> — ${t("يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.")}</li>
     </ul>
-    <h4>الأسطول والغزو البحري</h4>
+    <h4>${t("الأسطول والغزو البحري")}</h4>
     <ul>
-            <li>الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.</li>
-      <li>ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.</li>
-      <li>الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.</li>
+            <li>${t("الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.")}</li>
+      <li>${t("ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.")}</li>
+      <li>${t("الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.")}</li>
     </ul>
-    <h4>البحث</h4>
+    <h4>${t("البحث")}</h4>
     <ul>
-      <li>تاب <code>البحث</code> في الشريط السفلي، أو زر <code>✦</code> في الأعلى، أو مفتاح <code>R</code>. ضغطة واحدة على البطاقة تشتري الترقية.</li>
-      <li>نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.</li>
+      <li>${t("تاب البحث في الشريط السفلي، أو زر ✦ في الأعلى، أو مفتاح R. ضغطة واحدة على البطاقة تشتري الترقية.")}</li>
+      <li>${t("نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.")}</li>
     </ul>
-    <h4>الدبلوماسية</h4>
+    <h4>${t("الدبلوماسية")}</h4>
     <ul>
-      <li>يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.</li>
-      <li>خيانة التحالف تجعل الجميع يكرهك.</li>
+      <li>${t("يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.")}</li>
+      <li>${t("خيانة التحالف تجعل الجميع يكرهك.")}</li>
     </ul>
-    <h4>الضربات</h4>
+    <h4>${t("الضربات")}</h4>
     <ul>
-      <li>منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).</li>
-      <li>الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.</li>
-      <li>الدفاع الجوي يعترض الصواريخ القريبة.</li>
+      <li>${t("منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).")}</li>
+      <li>${t("الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.")}</li>
+      <li>${t("الدفاع الجوي يعترض الصواريخ القريبة.")}</li>
     </ul>
-    <h4>لوحة المفاتيح</h4>
+    <h4>${t("لوحة المفاتيح")}</h4>
     <ul>
-      <li><code>1..8</code> اختيار مبنى • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> البحث • <code>Q/E</code> قوة الهجوم</li>
-      <li><code>Space</code> إيقاف مؤقت • <code>WASD</code> تحريك • <code>F</code> العاصمة • <code>M</code> تحويل الجيش لذهب</li>
+      <li><code>1..8</code> ${t("اختيار مبنى")} • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> ${t("البحث")} • <code>Q/E</code> ${t("قوة الهجوم")}</li>
+      <li><code>Space</code> ${t("إيقاف مؤقت")} • <code>WASD</code> ${t("تحريك")} • <code>F</code> ${t("العاصمة")} • <code>M</code> ${t("تحويل الجيش إلى ذهب")}</li>
     </ul>
-    <h4>الجوال</h4>
+    <h4>${t("الجوال")}</h4>
     <ul>
-      <li>اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.</li>
+      <li>${t("اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.")}</li>
     </ul>`;
 }
 
@@ -14189,7 +14213,13 @@ async function boot() {
       else startFlow();
     };
   }
-  $("#btn-howto").onclick = () => ($("#modal-howto").hidden = false);
+  // howTo() used to be defined and never called, so "How to play" opened an
+  // empty panel. Build it once at boot, re-render on the language switch.
+  howTo();
+  $("#btn-howto").onclick = () => {
+    howTo();
+    $("#modal-howto").hidden = false;
+  };
   const tutorSkip = $("#tutor-skip");
   if (tutorSkip) tutorSkip.onclick = () => tutorStop();
   const tutorNextBtn = $("#tutor-next");
@@ -14632,7 +14662,9 @@ async function boot() {
     renderChatLog($("#lobby-chat"), online.lobby.chat);
     renderChatLog($("#dock-log"), online.lobby.chat);
   });
-  net.on("notice", (msg) => toast(msg.text, msg.bad ? "bad" : msg.soft ? "good" : ""));
+  // One translation point for every server notice, the same way errors are
+  // handled a few lines up: the server speaks Arabic, the player may not.
+  net.on("notice", (msg) => toast(t(msg.text), msg.bad ? "bad" : msg.soft ? "good" : ""));
   net.on("end", (payload) => showOnlineEnd(payload));
   net.on("left", () => {
     $("#online-home").hidden = false;
@@ -14764,8 +14796,15 @@ async function boot() {
     // label, list and card in the new one instead of leaving half the UI in the
     // old language. Reloading keeps the match (it is saved/the server owns it).
     setLang(e.target.value);
+    // Only rebuild what is on screen. reload() threw away an online room and
+    // the player's place in it; translateDom walks the live DOM instead, so a
+    // language switch in Settings costs nothing.
     translateDom(document);
-    location.reload();
+    buildMenu();
+    // Watching only makes sense in English (Arabic is the source text); turn it
+    // back on when the player returns to English so live lists keep following.
+    if (getLang() === "en") watchDom(document.body);
+    else unwatchDom();
   };
   $("#set-sound").checked = profile.settings.sound !== false;
   $("#set-labels").checked = profile.settings.labels !== false;

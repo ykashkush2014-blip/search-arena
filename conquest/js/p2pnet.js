@@ -11,6 +11,7 @@
 import { NetClient } from "./net.js";
 import { Peer, pack, unpack, makeTag, p2pSupported } from "./p2p.js";
 import { HostRoom } from "./hostroom.js";
+import { t } from "./i18n.js";
 
 export class P2PClient extends NetClient {
   constructor() {
@@ -142,8 +143,8 @@ export class P2PClient extends NetClient {
       this.emit("disconnected");
       this.emit("notice", {
         text: this.role === "host"
-          ? "انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة"
-          : "انقطع الاتصال بصاحب الغرفة",
+          ? t("انقطع اتصال اللاعب الآخر — يمكنك إعادة الكود له للعودة")
+          : t("انقطع الاتصال بصاحب الغرفة"),
         bad: true,
       });
     }

@@ -2,7 +2,7 @@
 // The server sends the full world state a few times per second; the client
 // patches its local World/Game objects and sends player intents back.
 import { isEmbedded } from "./crazygames.js";
-import { getLang } from "./i18n.js";
+import { getLang, t } from "./i18n.js";
 import { World, setWorldData, rleToGrid } from "./world.js";
 import { Game } from "./state.js";
 
@@ -547,7 +547,7 @@ export class NetClient {
           if (open.length) {
             // Fullest lobby first, so players meet instead of spreading out.
             open.sort((a, b) => b.players - a.players);
-            this.emit("notice", { text: `انضممت إلى العالم ${open[0].code}`, soft: true });
+            this.emit("notice", { text: t("انضممت إلى العالم {c}", { c: open[0].code }), soft: true });
             this.joinRoom(open[0].code);
           } else {
             this.createRoom(this.quickOpts || {});
