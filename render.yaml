@@ -1,0 +1,39 @@
+# CONQUEST — نشر خادم الأونلاين على Render (خطة Hobby المجانية).
+#
+# لماذا Render؟
+#   * لا تحتاج بطاقة بنكية إطلاقًا (Fly تحتاج واحدة لتبقى الماشينة مشتعلة).
+#   * 750 ساعة مجانية شهريًا للمساحة الواحدة = خدمة واحدة مستيقظة الشهر كله
+#     (744 ساعة في شهر من 31 يومًا). خدمة ثانية دائمة تستهلك الحصة وتوقف
+#     الخدمات المجانية كلها قبل نهاية الشهر — لا تضف ثانية على نفس المساحة.
+#   * تنشر من هذا المستودع مباشرة، بلا flyctl ولا رفع يدوي.
+#
+# القيد الوحيد: الخطة المجانية تُنيم الخدمة بعد 15 دقيقة بلا زيارات، والإيقاظ
+# يستغرق 30-60 ثانية. لهذا:
+#   1) keep-fly.yml (صار keep-alive لكل الخوادم) ينبض كل 5 دقائق فلا تنام.
+#   2) js/net.js ينتظر 45 ثانية على أول اتصال ثم يعرض رسالة "يستيقظ".
+#   3) ملف الخوادم في js/net.js يحوي بديلًا، فسقوط Render لا يوقف الأونلاين.
+#
+# الخطوات (مرة واحدة):
+#   1) render.com → New → Blueprint → اختر هذا المستودع والفرع.
+#   2) Render يقرأ الملف وينشئ الخدمة. لا بطاقة، لا أسرار.
+#   3) انسخ عنوان الخدمة (https://NAME.onrender.com) وضعه أولًا في
+#      ONLINE_SERVERS داخل conquest/js/net.js إن اختلف الاسم.
+
+services:
+  - type: web
+    name: conquest-online
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: conquest
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # الغرف في ذاكرة العملية؛ نفس سقف Fly لأن الذاكرة 512MB هناك وهنا.
+      - key: MAX_ROOMS
+        value: "6"
+      - key: NODE_ENV
+        value: production
+      # Render يمرّر PORT بنفسه؛ Dockerfile وserver.js يقرآنه.

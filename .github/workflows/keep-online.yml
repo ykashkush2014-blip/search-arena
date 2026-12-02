@@ -1,0 +1,49 @@
+name: Keep the online servers awake
+
+# لماذا الفحص كل 5 دقائق؟
+#   * Render (الخطة المجانية، بلا بطاقة) تُنيم الخدمة بعد 15 دقيقة بلا زيارات،
+#     والإيقاظ 30-60 ثانية. نبضة كل 5 دقائق تعني أنها لا تنام أبدًا، وتبقى
+#     داخل 750 ساعة/الشهر المخصصة لخدمة واحدة.
+#   * Fly (احتياطي) يعطّل auto_stop_machines في fly.toml؛ النبضة تمنع أي إعادة
+#     ضبط من إعادته إلى النوم.
+#   * الغرف تعيش في ذاكرة العملية، فالنوم = مسح المباريات الجارية.
+#
+# كل عنوان يُفحص على حدة: فشل الأول (Render) لا يخفي نجاح الثاني (Fly)، لكن
+# إذا لم يستجب أيٌّ منهما يفشل المسار ويُنبّه — لأنها الحالة التي تعني أن
+# الأونلاين معطّل فعلًا.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: conquest-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: نبضة على كل خادم
+        run: |
+          ok=0
+          for host in conquest-online.onrender.com conquest-online-8129.fly.dev; do
+            echo "── $host"
+            body="$(curl -fsS -m 20 --retry 2 --retry-delay 3 "https://$host/health" 2>/dev/null || true)"
+            case "$body" in
+              *'"ok":true'*)
+                rooms="$(printf '%s' "$body" | sed -n 's/.*"rooms":\([0-9]*\).*/\1/p')"
+                build="$(printf '%s' "$body" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')"
+                echo "  ✓ مستيقظ — غرف: ${rooms:-?} — إصدار: ${build:-?}"
+                ok=$((ok+1)) ;;
+              *)
+                echo "  ✗ لا يستجيب" ;;
+            esac
+          done
+          echo "خوادم مستجيبة: $ok"
+          if [ "$ok" -eq 0 ]; then
+            echo "::error::لا خادم أونلاين يستجيب — الأونلاين معطّل. Render: لوحة التحكم ← Logs. Fly: flyctl logs -a conquest-online-8129"
+            exit 1
+          fi
