@@ -6,3 +6,10 @@ __pycache__/
 
 # one-off deploy payloads
 .deploy/
+
+# local scratch harnesses (render previews, jsdom boot checks)
+/_*.mjs
+/_crops/
+/node_modules/
+/package.json
+/package-lock.json

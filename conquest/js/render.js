@@ -393,6 +393,10 @@ export class Renderer {
       }
     }
     const sad = (a, b) => (a < b ? a + ":" + b : b + ":" + a);
+    // Your own frontier is the one line you look for all match, so it is drawn
+    // in gold over the normal border colour — the same cue the reference art
+    // uses for the player's realm.
+    const me = game.player()?.id ?? -1;
 
     for (let y = firstRow; y <= lastRow; y++) {
       for (let x = firstCol; x <= lastCol; x++) {
@@ -401,14 +405,16 @@ export class Renderer {
         const r = owner[i + 1];
         if (o !== r) {
           let color = "rgba(10,12,18,0.72)";
-          if (o >= 0 && r >= 0 && atWar.has(sad(o, r))) color = "rgba(255,96,86,0.95)";
+          if (o === me || r === me) color = "rgba(255,213,110,0.95)";
+          else if (o >= 0 && r >= 0 && atWar.has(sad(o, r))) color = "rgba(255,96,86,0.95)";
           else if (o === -2 || r === -2) color = "rgba(60,46,34,0.45)";
           push(color, x + 1, y, x + 1, y + 1);
         }
         const d = owner[i + w];
         if (o !== d) {
           let color = "rgba(10,12,18,0.72)";
-          if (o >= 0 && d >= 0 && atWar.has(sad(o, d))) color = "rgba(255,96,86,0.95)";
+          if (o === me || d === me) color = "rgba(255,213,110,0.95)";
+          else if (o >= 0 && d >= 0 && atWar.has(sad(o, d))) color = "rgba(255,96,86,0.95)";
           else if (o === -2 || d === -2) color = "rgba(60,46,34,0.45)";
           push(color, x, y + 1, x + 1, y + 1);
         }
@@ -625,14 +631,23 @@ export class Renderer {
       const y = (cell / w) | 0;
       return Math.abs(x - this.cam.x) < viewCellsX * 1.5 && Math.abs(y - this.cam.y) < viewCellsY * 1.5;
     };
+    // A marching column is far more visible than the old dots were, so only a
+    // handful of wars that are not the player's are drawn at once. Without a
+    // budget, a world war painted six columns on every border on screen.
+    let distant = 0;
     for (const a of game.attacks) {
       if (!a.active) continue;
       const involved = a.attacker.isPlayer || a.defender.isPlayer;
       if (!involved) {
         if (zoom < 0.85) continue;
+        // A column is a metre of ink compared with the old dots, so foreign wars
+        // are rationed: a handful on screen, and only while zoomed in enough for
+        // a banner to be more than a smudge.
+        if (distant >= (zoom > 4 ? 4 : 2)) continue;
         const shown = (a.fronts.length ? a.fronts : [a.landingAt || -1]).some((c) => c >= 0 && near(c));
         const home = a.attacker.capital != null && a.attacker.capital >= 0 ? near(a.attacker.capital) : false;
         if (!shown && !home) continue;
+        distant++;
       }
       const targets = a.fronts;
       if (a.naval) {
@@ -716,67 +731,268 @@ export class Renderer {
         continue;
       }
       if (!targets.length) continue;
-      // An attack used to be a scatter of static dots, which reads as "dirt" at
-      // a glance: the map looked exactly the same whether a war was raging or
-      // not. Two cues fix that — a short arrow travelling from the staging cell
-      // into the front, and a pulse on the front itself — so combat is legible
-      // without opening a panel.
-      const mine = a.attacker.isPlayer;
-      const hue = mine ? "255,235,150" : "255,120,110";
-      const n = Math.min(involved ? 26 : 6, targets.length);
-      const phase = (game.time * 14) | 0;
-      const size = Math.max(1.5, zoom * 0.4);
-      const pulse = 0.5 + 0.5 * Math.sin(game.time * 6 + a.seed);
-      for (let k = 0; k < n; k++) {
-        const pair = targets[(k * 61 + phase) % targets.length];
-        const from = pair[0];
-        const cell = pair[1];
-        const x = ((cell % w) - this.cam.x) * zoom;
-        const y = (((cell / w) | 0) - this.cam.y) * zoom;
-        if (x < -10 || y < -10 || x > this.viewW + 10 || y > this.viewH + 10) continue;
+      // Land war: a marching column per offensive, coloured by the attacker.
+      const rgb = this.nationRgb(a.attacker);
+      this.drawColumns(ctx, zoom, a, involved ? targets : targets.slice(0, 18), rgb, involved);
+      // The other half of the picture: the defender's own troops standing on
+      // their ground facing the attack, so a contested border shows two armies
+      // and not one. Only for the player's wars — foreign ones stay rationed.
+      if (involved && a.defender && a.defender.alive && targets.length) {
+        const backs = targets.map((pair) => [pair[1] ?? pair[0], pair[0] ?? pair[1]]);
+        this.drawColumns(ctx, zoom, { seed: (a.seed || 0) + 2.1 }, backs, this.nationRgb(a.defender), true, 0.5);
+      }
+    }
+  }
 
-        // Arrow: from the staging cell towards the front, animated along its
-        // length so several arrows visibly march at once.
-        const fx = ((from % w) - this.cam.x) * zoom;
-        const fy = (((from / w) | 0) - this.cam.y) * zoom;
-        if (Math.abs(x - fx) + Math.abs(y - fy) > 4) {
-          const t = ((game.time * 1.6 + (k % 7) / 7) % 1);
-          const hx = fx + (x - fx) * t;
-          const hy = fy + (y - fy) * t;
-          const ang = Math.atan2(y - fy, x - fx);
-          const len = Math.max(4, Math.min(16, Math.hypot(x - fx, y - fy) * 0.28));
-          ctx.save();
-          ctx.strokeStyle = `rgba(${hue},${0.35 + 0.45 * t})`;
-          ctx.fillStyle = `rgba(${hue},${0.45 + 0.5 * t})`;
-          ctx.lineWidth = Math.max(1, zoom * 0.22);
-          // shaft
-          ctx.beginPath();
-          ctx.moveTo(hx - Math.cos(ang) * len, hy - Math.sin(ang) * len);
-          ctx.lineTo(hx, hy);
-          ctx.stroke();
-          // head
-          ctx.beginPath();
-          ctx.moveTo(hx, hy);
-          ctx.lineTo(hx - Math.cos(ang - 0.5) * len * 0.55, hy - Math.sin(ang - 0.5) * len * 0.55);
-          ctx.lineTo(hx - Math.cos(ang + 0.5) * len * 0.55, hy - Math.sin(ang + 0.5) * len * 0.55);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
+  // --------------------------------------------------------------- armies ---
+  //
+  // Reference look: no scatter of dots. Every offensive is a column of little
+  // armies marching out of the attacker's land towards the contested border,
+  // each column ending in a banner on a pole — so whose army it is comes from
+  // the colour of the cloth. The columns step rather than glide, which is what
+  // makes them read as marching instead of drifting.
 
-        // Front flare: a soft ring that breathes, marking the contested cell.
-        const r = Math.max(2.4, zoom * 0.55) * (0.85 + pulse * 0.5);
-        ctx.save();
-        ctx.globalAlpha = 0.5 + pulse * 0.4;
-        ctx.strokeStyle = `rgba(${hue},0.95)`;
-        ctx.lineWidth = Math.max(1, zoom * 0.16);
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 0.75;
-        ctx.fillStyle = `rgba(${hue},0.95)`;
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        ctx.restore();
+  // The nation's own map colour, so two armies meeting at a border are told
+  // apart at a glance. Player armies get a warm tint so the player can always
+  // find their own columns in a busy war.
+  nationRgb(n) {
+    const c = (n?.def || this.world.countries?.[n?.id])?.color;
+    let r = 220, g = 200, b = 150;
+    if (c) {
+      if (typeof c === "string") {
+        const m = c.match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+        if (m) [r, g, b] = [+m[1], +m[2], +m[3]];
+      } else if (Array.isArray(c)) {
+        [r, g, b] = c;
+      } else if (typeof c === "object") {
+        r = c.r ?? r;
+        g = c.g ?? g;
+        b = c.b ?? b;
+      }
+    }
+    if (n?.isPlayer) {
+      r = Math.min(255, r + 45);
+      g = Math.min(255, g + 25);
+      b = Math.max(0, b - 30);
+    }
+    return `${r},${g},${b}`;
+  }
+
+  // hsl round-trip used to push a muted map colour towards banner ink.
+  static saturate([r, g, b], sat = 1.5, light = 1) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const l = Math.min(0.82, ((mx + mn) / 2) * light);
+    let h = 0;
+    let s0 = 0;
+    const d = mx - mn;
+    if (d > 1e-4) {
+      s0 = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    const s1 = Math.min(1, s0 * sat);
+    const q = l < 0.5 ? l * (1 + s1) : l + s1 - l * s1;
+    const p0 = 2 * l - q;
+    const hue = (t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p0 + (q - p0) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p0 + (q - p0) * (2 / 3 - t) * 6;
+      return p0;
+    };
+    return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)].map((v) => Math.round(v * 255));
+  }
+
+  // One army, drawn the way the reference art draws them: a heraldic stack
+  // standing on the ground — a soft shadow, a pole, a pale cloth carrying the
+  // nation's colour in a band and an emblem, and a shield below in the same
+  // colour. The cloth hangs to one side of the pole on purpose: a flag centred
+  // on a pole above a shield reads as a television. Silhouette first, colour
+  // inset, is what keeps a ten-pixel army legible instead of a smudge.
+  // (x, y) is the point it stands on; the stack is about one map cell tall.
+  drawBanner(ctx, x, y, size, color, alpha = 1) {
+    const s = Math.max(5, size);
+    // In the reference the cloth is pale and the colour lives in the marks on
+    // it, which is what lets a cream banner read on sand, grass and snow alike.
+    // So: a light tint of the nation's colour for the cloth, the nation's own
+    // colour for the band and the shield, and one dark outline around it all.
+    const base = (color.match(/\d+/g) || [200, 150, 90]).map(Number);
+    const mix = (v, k) => Math.round(v + (255 - v) * k);
+    const cloth = `rgb(${mix(base[0], 0.68)},${mix(base[1], 0.64)},${mix(base[2], 0.56)})`;
+    const band = Renderer.saturate(base, 1.35, 0.86);
+    const body = `rgb(${band[0]},${band[1]},${band[2]})`;
+    const ink = "rgba(32,24,18,0.95)";
+    const poleX = x + s * 0.12;
+    const poleW = Math.max(1, Math.round(s * 0.12));
+    const clothH = Math.max(4, s * 0.64);
+    const clothW = Math.max(5, s * 0.86);
+    const clothY = y - s * 1.34;
+    const clothX = poleX - clothW;
+    const inset = Math.max(1, Math.round(s * 0.1));
+    const shieldW = Math.max(4, s * 0.6);
+    const shieldTop = y - s * 0.68;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // ground shadow, so the army stands on the cell instead of floating
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + s * 0.06, s * 0.55, s * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // pole, from behind the flag down onto the shield
+    ctx.fillStyle = ink;
+    ctx.fillRect(poleX - poleW * 0.5, clothY - s * 0.02, poleW, shieldTop - clothY + s * 0.1);
+    // shield: square shoulders, tapering to a point on the ground
+    ctx.beginPath();
+    ctx.moveTo(x - shieldW * 0.5, shieldTop);
+    ctx.lineTo(x + shieldW * 0.5, shieldTop);
+    ctx.lineTo(x + shieldW * 0.5, y - s * 0.24);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x - shieldW * 0.5, y - s * 0.24);
+    ctx.closePath();
+    ctx.fillStyle = ink;
+    ctx.fill();
+    if (shieldW - inset * 2 >= 2 && shieldTop + inset < y - s * 0.3) {
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(x - shieldW * 0.5 + inset, shieldTop + inset);
+      ctx.lineTo(x + shieldW * 0.5 - inset, shieldTop + inset);
+      ctx.lineTo(x + shieldW * 0.5 - inset, y - s * 0.3);
+      ctx.lineTo(x, y - inset * 2);
+      ctx.lineTo(x - shieldW * 0.5 + inset, y - s * 0.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // flag: dark outline, colour fill, pale band across the top
+    ctx.fillStyle = ink;
+    ctx.fillRect(clothX - inset * 0.6, clothY - inset * 0.6, clothW + inset * 1.2, clothH + inset * 1.2);
+    if (clothW - inset * 2 >= 2 && clothH - inset * 2 >= 2) {
+      ctx.fillStyle = cloth;
+      ctx.fillRect(clothX + inset * 0.4, clothY + inset * 0.4, clothW - inset * 0.8, clothH - inset * 0.8);
+      const bandH = Math.max(1, Math.round((clothH - inset) * 0.34));
+      ctx.fillStyle = body;
+      ctx.fillRect(clothX + inset * 0.4, clothY + clothH - bandH - inset * 0.4, clothW - inset * 0.8, bandH);
+      // emblem: a small mark in the nation's colour on the upper part of the
+      // cloth, above the band
+      const chipW = Math.max(2, Math.round((clothW - inset) * 0.3));
+      const chipH = Math.max(1, Math.round(clothH * 0.2));
+      const free = clothH - bandH - inset * 1.4;
+      if (free >= chipH + 1) {
+        ctx.fillStyle = body;
+        ctx.fillRect(
+          clothX + (clothW - chipW) * 0.5,
+          clothY + inset * 0.4 + Math.max(1, Math.round((free - chipH) * 0.5)),
+          chipW,
+          chipH
+        );
+      }
+    }
+    // finial: a pale point on top of the pole
+    ctx.fillStyle = "rgba(250,244,224,0.92)";
+    ctx.beginPath();
+    ctx.moveTo(poleX, clothY - Math.max(2, s * 0.3));
+    ctx.lineTo(poleX + Math.max(1, s * 0.12), clothY - s * 0.04);
+    ctx.lineTo(poleX - Math.max(1, s * 0.12), clothY - s * 0.04);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawColumns(ctx, zoom, a, targets, rgb, involved, share = 1) {
+    const w = this.world.w;
+    const { game } = this;
+    // Below this the whole thing is a few pixels of noise on top of the border;
+    // the war is still readable from the border colour alone.
+    if (zoom < 2.6) return;
+    // How many armies are on screen: the player's own offensives are the ones
+    // they are watching, so they get the full line-up; distant AI wars get a
+    // thin skirmish line so the map does not turn into confetti.
+    const want = Math.max(4, Math.round((involved ? 40 : 16) * share));
+    // Sized in cells, not screen pixels: a banner ends up a bit under a cell,
+    // like the buildings, so the armies belong to the map instead of looking
+    // like UI laid over it — and a long border still reads as a map rather
+    // than as a hedge.
+    const size = Math.max(8, Math.min(24, zoom * 1.15));
+    // Close in, every so often a second figure stands beside the first, which
+    // is how the reference art suggests a company rather than a single guard.
+    // Further out a second figure per point would just double the ink and turn
+    // the line into a hedge.
+    const depth = zoom >= 5.5 ? 2 : 1;
+
+    // Collect the contested cells that are actually on screen, then sort them
+    // along the border so the columns form one continuous line instead of a
+    // random scatter.
+    const pts = [];
+    for (const pair of targets) {
+      const cell = pair[1] ?? pair[0];
+      const sx = (cell % w) - this.cam.x;
+      const sy = ((cell / w) | 0) - this.cam.y;
+      if (sx < -4 || sy < -4 || sx * zoom > this.viewW + 40 || sy * zoom > this.viewH + 40) continue;
+      pts.push({ cell, sx, sy, from: pair[0] ?? cell });
+      if (pts.length >= 140) break; // a border longer than this looks the same
+    }
+    if (!pts.length) return;
+    pts.sort((p, q) => p.sx - q.sx || p.sy - q.sy);
+
+    // Thin the border down to one army per cell-and-a-half *on screen*, so the
+    // line stays evenly manned at any zoom instead of bunching up when the
+    // camera moves in. Distance is measured between kept points, not between
+    // neighbours: a straight north-south front has every cell at x+0, so a
+    // neighbour test only ever kept the first banner of the line.
+    const stepPx = Math.max(6, size * 2.3);
+    const line = [];
+    for (const p of pts) {
+      const last = line[line.length - 1];
+      if (!last || Math.hypot((p.sx - last.sx) * zoom, (p.sy - last.sy) * zoom) >= stepPx) line.push(p);
+      if (line.length >= want) break;
+    }
+
+    // One whole advance every two seconds, shared by the column: the line
+    // steps forward and rests, rests and steps, which is what reads as marching
+    // rather than as icons floating on the border.
+    const march = (game.time * 0.5 + (a.seed || 0) * 0.15) % 1;
+    const advance = march < 0.25 ? march / 0.25 : 1; // 0 → 1, then hold
+    const resting = march >= 0.25;
+
+    for (let i = 0; i < line.length; i++) {
+      const p = line[i];
+      // The army stands on the attacker's own border cell — each side keeps to
+      // its own ground, so two armies facing each other are two distinct rows
+      // instead of one stack of overlapping banners.
+      const ax = (p.from % w) - this.cam.x;
+      const ay = ((p.from / w) | 0) - this.cam.y;
+      let dx = p.sx - ax;
+      let dy = p.sy - ay;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len;
+      dy /= len;
+      // Advance into the contested cell and fall back: the rank steps forward,
+      // rests, and steps again.
+      const push = advance * 0.5 - 0.42; // 0.42 cells inward, stepping to the line
+      const px = (ax + dx * push) * zoom;
+      const py = (ay + dy * push) * zoom - (resting ? 0 : Math.sin(advance * Math.PI) * size * 0.1);
+      // Alternating sizes and a hair of perpendicular wobble: a perfectly
+      // uniform row of identical banners reads as a texture, not as an army.
+      // The wobble stays small — the line still has to look like a line.
+      const lead = i % 3 === 0;
+      for (let row = 0; row < depth; row++) {
+        // The second soldier stands *beside* the first, along the border, a
+        // little further back and slightly smaller: two figures in a row read
+        // as a formation, where one behind the other just reads as one smeared
+        // figure at map scale.
+        if (row && i % 4 !== 1) continue; // only some points get a companion
+        const side = (i % 2 ? 1 : -1) * size * 0.9;
+        const back = row * zoom * 0.28;
+        const bx = px - dx * back - dy * side;
+        const by = py - dy * back + dx * side;
+        const sz = row ? size * 0.86 : lead ? size : size * 0.92;
+        const al = row ? 0.92 : 1;
+        const off = ((i + row) % 2 ? 0.1 : -0.06) * size;
+        this.drawBanner(ctx, bx - dy * off, by + dx * off, sz, `rgb(${rgb})`, al);
       }
     }
   }
