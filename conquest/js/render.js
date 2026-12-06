@@ -817,62 +817,67 @@ export class Renderer {
   // (x, y) is the point it stands on; the stack is about one map cell tall.
   drawBanner(ctx, x, y, size, color, alpha = 1) {
     const s = Math.max(5, size);
-    // In the reference the cloth is pale and the colour lives in the marks on
-    // it, which is what lets a cream banner read on sand, grass and snow alike.
-    // So: a light tint of the nation's colour for the cloth, the nation's own
-    // colour for the band and the shield, and one dark outline around it all.
+    // Reference order, which is what makes a ten-pixel figure legible: a dark
+    // banner with a pale band across the top, the nation's colour in small
+    // marks on it, and a shield below in the same colour, all inside one dark
+    // outline. The cloth is a dark tint of the colour, never a pale wash, so
+    // it stands out against terrain of the same family.
     const base = (color.match(/\d+/g) || [200, 150, 90]).map(Number);
     const mix = (v, k) => Math.round(v + (255 - v) * k);
-    const cloth = `rgb(${Math.round(base[0] * 0.34 + 90)},${Math.round(base[1] * 0.34 + 78)},${Math.round(
-      base[2] * 0.34 + 60
+    const cloth = `rgb(${Math.round(base[0] * 0.26 + 52)},${Math.round(base[1] * 0.26 + 46)},${Math.round(
+      base[2] * 0.26 + 38
     )})`;
     const band = Renderer.saturate(base, 1.35, 0.86);
     const body = `rgb(${band[0]},${band[1]},${band[2]})`;
-    const pale = `rgb(${mix(base[0], 0.86)},${mix(base[1], 0.84)},${mix(base[2], 0.76)})`;
+    const pale = `rgb(${mix(base[0], 0.9)},${mix(base[1], 0.88)},${mix(base[2], 0.82)})`;
     const ink = "rgba(32,24,18,0.95)";
-    const poleX = x + s * 0.12;
-    const poleW = Math.max(1, Math.round(s * 0.12));
-    const clothH = Math.max(4, s * 0.64);
-    const clothW = Math.max(5, s * 0.86);
-    const clothY = y - s * 1.34;
-    const clothX = poleX - clothW;
+
     const inset = Math.max(1, Math.round(s * 0.1));
-    const shieldW = Math.max(4, s * 0.6);
-    const shieldTop = y - s * 0.68;
+    // shield: shoulders square, tapering to a point on the ground
+    const shieldW = Math.max(5, s * 0.64);
+    const shieldH = Math.max(4, s * 0.62);
+    const shieldTop = y - shieldH;
+    // flag hangs above the shield, its pole at the fly-side edge
+    const clothH = Math.max(4, s * 0.62);
+    const clothW = Math.max(6, s * 1.0);
+    const clothY = shieldTop - clothH - Math.max(1, s * 0.16);
+    const poleX = x + s * 0.14;
+    const poleW = Math.max(1, Math.round(s * 0.12));
+    const clothX = poleX - clothW;
+    const cx = clothX + clothW * 0.55; // the soldier stands under the cloth
+
     ctx.save();
     ctx.globalAlpha = alpha;
     // ground shadow, so the army stands on the cell instead of floating
     ctx.fillStyle = "rgba(0,0,0,0.22)";
     ctx.beginPath();
-    ctx.ellipse(x, y + s * 0.06, s * 0.55, s * 0.17, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, y + s * 0.05, s * 0.52, s * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
-    // pole, from behind the flag down onto the shield
+    // pole, from the top of the cloth down behind the shield
     ctx.fillStyle = ink;
-    ctx.fillRect(poleX - poleW * 0.5, clothY - s * 0.02, poleW, shieldTop - clothY + s * 0.1);
-    // shield: square shoulders, tapering to a point on the ground
+    ctx.fillRect(poleX - poleW * 0.5, clothY - s * 0.04, poleW, shieldTop + s * 0.05 - clothY);
+    // shield: dark silhouette, colour inset
     ctx.beginPath();
-    ctx.moveTo(x - shieldW * 0.5, shieldTop);
-    ctx.lineTo(x + shieldW * 0.5, shieldTop);
-    ctx.lineTo(x + shieldW * 0.5, y - s * 0.24);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x - shieldW * 0.5, y - s * 0.24);
+    ctx.moveTo(cx - shieldW * 0.5, shieldTop);
+    ctx.lineTo(cx + shieldW * 0.5, shieldTop);
+    ctx.lineTo(cx + shieldW * 0.5, y - shieldH * 0.38);
+    ctx.lineTo(cx, y);
+    ctx.lineTo(cx - shieldW * 0.5, y - shieldH * 0.38);
     ctx.closePath();
     ctx.fillStyle = ink;
     ctx.fill();
-    if (shieldW - inset * 2 >= 2 && shieldTop + inset < y - s * 0.3) {
+    if (shieldW - inset * 2 >= 2 && shieldH - inset * 2 >= 2) {
       ctx.fillStyle = body;
       ctx.beginPath();
-      ctx.moveTo(x - shieldW * 0.5 + inset, shieldTop + inset);
-      ctx.lineTo(x + shieldW * 0.5 - inset, shieldTop + inset);
-      ctx.lineTo(x + shieldW * 0.5 - inset, y - s * 0.3);
-      ctx.lineTo(x, y - inset * 2);
-      ctx.lineTo(x - shieldW * 0.5 + inset, y - s * 0.3);
+      ctx.moveTo(cx - shieldW * 0.5 + inset, shieldTop + inset);
+      ctx.lineTo(cx + shieldW * 0.5 - inset, shieldTop + inset);
+      ctx.lineTo(cx + shieldW * 0.5 - inset, y - shieldH * 0.4);
+      ctx.lineTo(cx, y - inset);
+      ctx.lineTo(cx - shieldW * 0.5 + inset, y - shieldH * 0.4);
       ctx.closePath();
       ctx.fill();
     }
-    // flag: dark outline, cloth, a pale band across its top and a colour
-    // emblem below it — the same order the reference art uses, pale beside
-    // the nation's colour so the banner reads on any terrain.
+    // flag: dark outline, cloth, pale band across the top, colour marks below
     ctx.fillStyle = ink;
     ctx.fillRect(clothX - inset * 0.6, clothY - inset * 0.6, clothW + inset * 1.2, clothH + inset * 1.2);
     if (clothW - inset * 2 >= 2 && clothH - inset * 2 >= 2) {
@@ -882,21 +887,17 @@ export class Renderer {
       const fh = clothH - inset * 0.8;
       ctx.fillStyle = cloth;
       ctx.fillRect(fx, fy, fw, fh);
-      const bandH = Math.max(1, Math.round(fh * 0.3));
+      const bandH = Math.max(1, Math.round(fh * 0.34));
       ctx.fillStyle = pale;
       ctx.fillRect(fx, fy, fw, bandH);
-      const stripeH = Math.max(1, Math.round(fh * 0.16));
-      if (fh - bandH >= stripeH + 1) {
+      const chipH = Math.max(1, Math.round(fh * 0.28));
+      const chips = fw >= 12 ? 3 : 2;
+      const gap = Math.max(1, Math.round(fw * 0.08));
+      const chipW = Math.max(1, Math.floor((fw - gap * (chips + 1)) / chips));
+      const chipY = fy + bandH + Math.max(0, Math.round((fh - bandH - chipH) * 0.5));
+      if (fh - bandH >= chipH + 1 && chipW >= 1) {
         ctx.fillStyle = body;
-        ctx.fillRect(fx, fy + fh - stripeH, fw, stripeH);
-      }
-      // emblem: a small mark in the nation's colour between band and stripe
-      const chipH = Math.max(1, Math.round(fh * 0.26));
-      const chipW = Math.max(2, Math.round(fw * 0.34));
-      const free = fh - bandH - stripeH;
-      if (free >= chipH) {
-        ctx.fillStyle = body;
-        ctx.fillRect(fx + (fw - chipW) * 0.5, fy + bandH + Math.max(0, Math.round((free - chipH) * 0.5)), chipW, chipH);
+        for (let c = 0; c < chips; c++) ctx.fillRect(fx + gap + c * (chipW + gap), chipY, chipW, chipH);
       }
     }
     // finial: a pale point on top of the pole
