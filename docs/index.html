@@ -7501,9 +7501,12 @@ class Renderer {
     // colour for the band and the shield, and one dark outline around it all.
     const base = (color.match(/\d+/g) || [200, 150, 90]).map(Number);
     const mix = (v, k) => Math.round(v + (255 - v) * k);
-    const cloth = `rgb(${mix(base[0], 0.68)},${mix(base[1], 0.64)},${mix(base[2], 0.56)})`;
+    const cloth = `rgb(${Math.round(base[0] * 0.34 + 90)},${Math.round(base[1] * 0.34 + 78)},${Math.round(
+      base[2] * 0.34 + 60
+    )})`;
     const band = Renderer.saturate(base, 1.35, 0.86);
     const body = `rgb(${band[0]},${band[1]},${band[2]})`;
+    const pale = `rgb(${mix(base[0], 0.86)},${mix(base[1], 0.84)},${mix(base[2], 0.76)})`;
     const ink = "rgba(32,24,18,0.95)";
     const poleX = x + s * 0.12;
     const poleW = Math.max(1, Math.round(s * 0.12));
@@ -7545,28 +7548,33 @@ class Renderer {
       ctx.closePath();
       ctx.fill();
     }
-    // flag: dark outline, colour fill, pale band across the top
+    // flag: dark outline, cloth, a pale band across its top and a colour
+    // emblem below it — the same order the reference art uses, pale beside
+    // the nation's colour so the banner reads on any terrain.
     ctx.fillStyle = ink;
     ctx.fillRect(clothX - inset * 0.6, clothY - inset * 0.6, clothW + inset * 1.2, clothH + inset * 1.2);
     if (clothW - inset * 2 >= 2 && clothH - inset * 2 >= 2) {
+      const fx = clothX + inset * 0.4;
+      const fy = clothY + inset * 0.4;
+      const fw = clothW - inset * 0.8;
+      const fh = clothH - inset * 0.8;
       ctx.fillStyle = cloth;
-      ctx.fillRect(clothX + inset * 0.4, clothY + inset * 0.4, clothW - inset * 0.8, clothH - inset * 0.8);
-      const bandH = Math.max(1, Math.round((clothH - inset) * 0.34));
-      ctx.fillStyle = body;
-      ctx.fillRect(clothX + inset * 0.4, clothY + clothH - bandH - inset * 0.4, clothW - inset * 0.8, bandH);
-      // emblem: a small mark in the nation's colour on the upper part of the
-      // cloth, above the band
-      const chipW = Math.max(2, Math.round((clothW - inset) * 0.3));
-      const chipH = Math.max(1, Math.round(clothH * 0.2));
-      const free = clothH - bandH - inset * 1.4;
-      if (free >= chipH + 1) {
+      ctx.fillRect(fx, fy, fw, fh);
+      const bandH = Math.max(1, Math.round(fh * 0.3));
+      ctx.fillStyle = pale;
+      ctx.fillRect(fx, fy, fw, bandH);
+      const stripeH = Math.max(1, Math.round(fh * 0.16));
+      if (fh - bandH >= stripeH + 1) {
         ctx.fillStyle = body;
-        ctx.fillRect(
-          clothX + (clothW - chipW) * 0.5,
-          clothY + inset * 0.4 + Math.max(1, Math.round((free - chipH) * 0.5)),
-          chipW,
-          chipH
-        );
+        ctx.fillRect(fx, fy + fh - stripeH, fw, stripeH);
+      }
+      // emblem: a small mark in the nation's colour between band and stripe
+      const chipH = Math.max(1, Math.round(fh * 0.26));
+      const chipW = Math.max(2, Math.round(fw * 0.34));
+      const free = fh - bandH - stripeH;
+      if (free >= chipH) {
+        ctx.fillStyle = body;
+        ctx.fillRect(fx + (fw - chipW) * 0.5, fy + bandH + Math.max(0, Math.round((free - chipH) * 0.5)), chipW, chipH);
       }
     }
     // finial: a pale point on top of the pole
@@ -7594,7 +7602,7 @@ class Renderer {
     // like the buildings, so the armies belong to the map instead of looking
     // like UI laid over it — and a long border still reads as a map rather
     // than as a hedge.
-    const size = Math.max(8, Math.min(24, zoom * 1.15));
+    const size = Math.max(9, Math.min(26, zoom * 1.3));
     // Close in, every so often a second figure stands beside the first, which
     // is how the reference art suggests a company rather than a single guard.
     // Further out a second figure per point would just double the ink and turn
@@ -7621,7 +7629,7 @@ class Renderer {
     // camera moves in. Distance is measured between kept points, not between
     // neighbours: a straight north-south front has every cell at x+0, so a
     // neighbour test only ever kept the first banner of the line.
-    const stepPx = Math.max(6, size * 2.3);
+    const stepPx = Math.max(7, size * 2.15);
     const line = [];
     for (const p of pts) {
       const last = line[line.length - 1];
