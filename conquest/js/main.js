@@ -58,6 +58,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // whichever they know.
 const nationName = (c) => (getLang() === "en" ? c && (c.name || c.ar) : c && (c.ar || c.name)) || "—";
 const campName = (c) => (getLang() === "en" ? c.en || c.ar : c.ar || c.en);
+// The era's own name in the active language, for cards and HUD read-outs.
+const eraLabel = (id) => {
+  const e = ERAS[id];
+  if (!e) return "—";
+  return getLang() === "en" ? e.en : e.arText || e.ar;
+};
 const matchName = (c, q) => {
   if (!q) return true;
   const needle = q.toLowerCase();
@@ -851,6 +857,61 @@ function openCountrySelect(daily) {
   });
 }
 
+// Dropdowns hold translated text baked into <option>s, so a language switch
+// has to rebuild them rather than re-walk the DOM: by the time the walker sees
+// the text it is already English and the dictionary has nothing to match.
+function refillPickerLabels() {
+  const eraSel = $("#era-select");
+  if (eraSel) {
+    eraSel.innerHTML = Object.values(ERAS)
+      .map(eraOption)
+      .join("");
+  }
+  const aiSel = $("#ai-select");
+  if (aiSel) {
+    aiSel.innerHTML = Object.entries(AI_LEVELS)
+      // The level name lives in the table as Arabic; t() translates it in the
+      // active language, so this rebuild is correct either way round.
+      .map(([k, v]) => `<option value="${k}" ${k === app.aiLevel ? "selected" : ""}>${t("الخصوم:")} ${aiLabel(v)}</option>`)
+      .join("");
+  }
+  const goalSel = $("#goal-select");
+  if (goalSel) {
+    goalSel.innerHTML = [0.3, 0.5, 0.75]
+      .map((g) => `<option value="${g}" ${g === app.goal ? "selected" : ""}>${goalLabel(g)}</option>`)
+      .join("");
+  }
+}
+
+// An era's label in the active language. The table translated itself once, at
+// module load, so e.ar holds whichever language was active then; e.arText and
+// e.en hold both spellings and are what a live switch must read.
+// The three conquest goals, in the active language. Called at build time and
+// again on a language switch, so it must read the language, never a table that
+// translated itself once.
+// A building's one-line description, in the active language. The table holds
+// both spellings; .descAr translated itself at load time, which is why a
+// language switch used to leave English text in an Arabic card.
+function buildingDesc(def) {
+  return getLang() === "en" ? def.descEn || t(def.descAr) : def.descArRaw || def.descAr;
+}
+
+function goalLabel(g) {
+  const key =
+    g === 0.3 ? "الهدف: 30% — حملة سريعة" : g === 0.75 ? "الهدف: 75% — سيطرة كاملة" : "الهدف: 50% — فتح العالم";
+  return t(key);
+}
+
+function eraOption(e) {
+  const name = getLang() === "en" ? e.en : e.arText || e.ar;
+  const years = getLang() === "en" ? e.yearsEn : e.years;
+  return `<option value="${e.id}" ${e.id === app.era ? "selected" : ""}>${name} (${years})</option>`;
+}
+
+function aiLabel(v) {
+  return getLang() === "en" ? v.en : v.arText || v.ar;
+}
+
 function fillFilters() {
   const eraSel = $("#era-select");
   eraSel.innerHTML = Object.values(ERAS)
@@ -862,12 +923,11 @@ function fillFilters() {
   ).join("");
   const aiSel = $("#ai-select");
   aiSel.innerHTML = Object.entries(AI_LEVELS)
-    .map(([k, v]) => `<option value="${k}" ${k === app.aiLevel ? "selected" : ""}>${t("الخصوم:")} ${getLang() === "en" ? v.en || v.ar : v.ar}</option>`)
+    .map(([k, v]) => `<option value="${k}" ${k === app.aiLevel ? "selected" : ""}>${t("الخصوم:")} ${aiLabel(v)}</option>`)
     .join("");
   const goalSel = $("#goal-select");
-  const goalLabels = { 0.3: t("الهدف: 30% — حملة سريعة"), 0.5: t("الهدف: 50% — فتح العالم"), 0.75: t("الهدف: 75% — سيطرة كاملة") };
   goalSel.innerHTML = [0.3, 0.5, 0.75]
-    .map((g) => `<option value="${g}" ${g === app.goal ? "selected" : ""}>${goalLabels[g]}</option>`)
+    .map((g) => `<option value="${g}" ${g === app.goal ? "selected" : ""}>${goalLabel(g)}</option>`)
     .join("");
   eraSel.onchange = () => {
     app.era = eraSel.value;
@@ -965,20 +1025,20 @@ function renderCountryCard(id) {
     <button class="card-close" id="card-close">✕</button>
     <div class="cc-head">
       <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"></div>
-      <div><h3>${escapeHtml(nationName(c))}</h3><small>${c.iso || "—"} • ${c.cells.toLocaleString("en")} cells</small></div>
+      <div><h3>${escapeHtml(nationName(c))}</h3><small>${c.iso || "—"} • ${t("{n} خلية", { n: arNum(c.cells.toLocaleString("en")) })}</small></div>
     </div>
     <div class="diff-row"><span>الصعوبة</span><span class="stars">${"★".repeat(c.difficulty)}${"☆".repeat(5 - c.difficulty)}</span></div>
     <div class="stat-grid">
       <div class="stat"><b>${arNum(c.cells)}</b><small>مساحة (خلية)</small></div>
       <div class="stat"><b>${arNum(neigh.length)}</b><small>حدود برية</small></div>
       <div class="stat"><b>${arNum(Math.round(c.area / 1000))}k</b><small>كم² تقريبًا</small></div>
-      <div class="stat"><b>${ERAS[app.era].ar}</b><small>العصر</small></div>
+      <div class="stat"><b>${eraLabel(app.era)}</b><small>العصر</small></div>
     </div>
     <div class="cc-sub" style="font-size:11.5px;color:var(--muted);margin-bottom:4px">الجيران:</div>
     <div class="neigh-list">${
-      neigh.length ? neigh.map((n) => `<span class="chip">${escapeHtml(nationName(n))}</span>`).join("") : '<span class="chip">جزيرة — لا حدود برية</span>'
+      neigh.length ? neigh.map((n) => `<span class="chip">${escapeHtml(nationName(n))}</span>`).join("") : `<span class="chip">${t("جزيرة — لا حدود برية")}</span>`
     }</div>
-    ${sea.length ? `<div class="neigh-list">${sea.map((n) => `<span class="chip">⛵ ${escapeHtml(nationName(n))}</span>`).join("")}</div>` : ""}
+    ${sea.length ? `<div class="neigh-list">${sea.map((n) => `<span class="chip">⛵ ${escapeHtml(getLang() === "en" ? n.name || n.ar : n.ar || n.name)}</span>`).join("")}</div>` : ""}
     ${daily ? `<p class="hint">${app.daily.arBlurb}</p>` : ""}
     <div class="card-actions">
       <button class="btn gold" id="btn-start-game">${daily ? t("ابدأ الحملة") : t("العب")}</button>
@@ -2207,8 +2267,8 @@ function updateHud(force) {
     const ready = RESEARCH.some((r) => (p.tech[r.key] || 0) < 5 && p.research >= game.researchCost(r.key, p));
     techBadge.hidden = !ready;
   }
-  $("#nation-name").textContent = p.ar;
-  $("#rank-name").textContent = game.rankName(p) + (game.xpTotal > 1 ? ` • ${Math.round(game.xpTotal)} XP` : "");
+  $("#nation-name").textContent = nationName(p.def || p);
+  $("#rank-name").textContent = game.rankName(p) + (game.xpTotal > 1 ? ` • ${arNum(Math.round(game.xpTotal))} XP` : "");
   const col = p.def.color;
   const flag = $("#flag");
   flag.style.background = `rgb(${col.r},${col.g},${col.b})`;
@@ -2216,12 +2276,20 @@ function updateHud(force) {
   const share = game.playerShare ? game.playerShare() : 0;
   $("#goal-pct").textContent = pct(share);
   $("#goal-bar").style.width = clamp((share / game.goal) * 100, 0, 100) + "%";
-  $("#goal-label").textContent = `${t("الهدف:")} ${game.goal * 100}% ${t("من الأرض")}`;
-  $("#obj-text").textContent = `سيطر على ${game.goal * 100}% من الأرض`;
+  $("#goal-label").textContent = t("الهدف: {pct}% من الأرض", { pct: game.goal * 100 });
+  // Interpolated Arabic goes through t() with variables, not a template
+  // literal: a template is one opaque string and the translator can only
+  // rewrite it by pattern, which is exactly where "Control ٥٠% of the world"
+  // came from. With {pct} the frame is translated once and the number is
+  // formatted by t() itself.
+  $("#obj-text").textContent = t("سيطر على {pct}% من الأرض", { pct: game.goal * 100 });
   $("#obj-val").textContent = pct(share);
   $("#obj-bar").style.width = clamp((share / game.goal) * 100, 0, 100) + "%";
   const neighbors = p.def.neighbors.map((id) => game.byId[id]).filter((n) => n && n.alive);
-  $("#obj-sub").textContent = `أرضك: ${arNum(p.cells)} خلية • جيران: ${arNum(neighbors.length)}`;
+  $("#obj-sub").textContent = t("أرضك: {cells} خلية • جيران: {n}", {
+    cells: arNum(p.cells),
+    n: arNum(neighbors.length),
+  });
   const wars = [...p.war].map((id) => game.byId[id]).filter((n) => n && n.alive);
   const allies = [...p.ally].map((id) => game.byId[id]).filter((n) => n && n.alive);
   $("#obj-extra").innerHTML = `
@@ -2438,7 +2506,7 @@ function updateTab() {
         <span class="hk">${i + 1}</span>
         <div class="bh"><i class="bi" style="background:${def.color}">${ICONS[def.key] || "★"}</i>${eraName(def.key)}</div>
         <div class="cost">${fmt(cost)} ◈ <span>${owned} ${t("مبنى")}</span>${infl ? `<em class="infl">+${infl}%</em>` : ""}</div>
-        <div class="desc">${def.descAr}</div>
+        <div class="desc">${buildingDesc(def)}</div>
         <button class="pick">${cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
       </div>`;
     }).join("");
@@ -2607,16 +2675,21 @@ function updateTab() {
   }
 }
 
+// Era-specific building names. The table is written in Arabic and translated
+// on every call, not once at load: a card drawn after a language switch has to
+// read in the language the player chose.
+const ERA_SLOT_NAMES = {
+  ancient: ["قرية", "منجم", "معبد الكهنة", "مرسى", "معسكر", "حصن", "منجنيق", "أبراج"],
+  medieval: ["مدينة", "ورشة", "مكتبة", "ميناء", "ثكنة", "قلعة", "مدفع", "حراسة"],
+  sail: ["مدينة", "مصنع", "أكاديمية", "حوض", "ثكنة", "حصن", "مدفعية", "بطاريات"],
+  imperial: ["مدينة", "مصنع", "جامعة", "ميناء", "ثكنة", "حصن", "مدفعية", "دفاعات"],
+  modern: ["مدينة", "مصنع", "مختبر", "ميناء", "قاعدة", "مخبأ", "منصة صواريخ", "دفاع جوي"],
+};
+
 function eraName(key) {
-  const names = {
-    ancient: [t("قرية"), t("منجم"), t("معبد الكهنة"), t("مرسى"), t("معسكر"), t("حصن"), t("منجنيق"), t("أبراج")],
-    medieval: [t("مدينة"), t("ورشة"), t("مكتبة"), t("ميناء"), t("ثكنة"), t("قلعة"), t("مدفع"), t("حراسة")],
-    sail: [t("مدينة"), t("مصنع"), t("أكاديمية"), t("حوض"), t("ثكنة"), t("حصن"), t("مدفعية"), t("بطاريات")],
-    imperial: [t("مدينة"), t("مصنع"), t("جامعة"), t("ميناء"), t("ثكنة"), t("حصن"), t("مدفعية"), t("دفاعات")],
-    modern: [t("مدينة"), t("مصنع"), t("مختبر"), t("ميناء"), t("قاعدة"), t("مخبأ"), t("منصة صواريخ"), t("دفاع جوي")],
-  };
   const idx = BUILDINGS.findIndex((b) => b.key === key);
-  return (names[app.era] || names.modern)[idx] || key;
+  const row = ERA_SLOT_NAMES[app.era] || ERA_SLOT_NAMES.modern;
+  return t(row[idx] || key);
 }
 
 const ICONS = { city: "▦", factory: "⚙", lab: "⚗", port: "⚓", base: "⌂", bunker: "⛨", silo: "▲", aa: "✦" };
@@ -3811,8 +3884,26 @@ async function boot() {
     // Only rebuild what is on screen. reload() threw away an online room and
     // the player's place in it; translateDom walks the live DOM instead, so a
     // language switch in Settings costs nothing.
-    translateDom(document);
     buildMenu();
+    // The picker's dropdowns carry text baked into their <option>s when the
+    // data tables were built, so re-walking the DOM cannot fix them: the era
+    // list stayed Arabic in English mode until the page was reloaded. Rebuild
+    // the lists that hold translated copy.
+    refillPickerLabels();
+    if (app.game) {
+      // HUD text is rebuilt every tick, but a switch that happens while the
+      // game is paused would otherwise leave the old language on screen until
+      // the next tick. Rebuild it, then redraw the map: nation names and place
+      // names are painted on the canvas, in whatever language they read then.
+      updateHud(true);
+      app.game.renderer?.renderBase?.();
+      app.game.renderer?.render?.();
+    }
+    // The walk goes last, after every rebuild above has written its markup:
+    // strings the game composes by hand (Arabic inside a template literal) are
+    // only visible to the translator once they are in the DOM, and a walk
+    // before the rebuild would translate the old content and then be replaced.
+    translateDom(document);
     // Watching only makes sense in English (Arabic is the source text); turn it
     // back on when the player returns to English so live lists keep following.
     if (getLang() === "en") watchDom(document.body);

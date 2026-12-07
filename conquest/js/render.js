@@ -3,7 +3,7 @@
 // explosions, attack fronts and labels. Deliberately avoids per-cell fillRect
 // calls so a 1.8M-cell map stays smooth.
 import { BUILDING_BY_KEY } from "./data.js";
-import { getLang } from "./i18n.js";
+import { getLang, t, arabicDigits } from "./i18n.js";
 
 const OCEAN_DEEP = [13, 24, 39];
 const OCEAN_SHALLOW = [26, 50, 76];
@@ -463,7 +463,12 @@ export class Renderer {
     this.drawStrikes(ctx, zoom);
     if (this.brush && this.hoverCell >= 0) this.drawBrush(ctx, zoom);
     if (this.area) this.drawArea(ctx, zoom);
-    if (this.labels && zoom > 1.5) this.drawLabels(ctx, zoom);
+    if (this.labels && zoom > 1.5) {
+      // Nation names first, settlements after: a town belongs to its country,
+      // so the country's name keeps the position and the town steps aside.
+      const taken = this.drawLabels(ctx, zoom);
+      this.drawTownLabels(ctx, zoom, taken);
+    }
   }
 
   drawBuildings(ctx, zoom) {
@@ -471,115 +476,471 @@ export class Renderer {
     const { game } = this;
     const lod = zoom >= 2.4;
     const w = this.world.w;
+    // Collected first, then drawn back to front: a tall temple must not be
+    // painted over by a short factory standing in front of it.
+    const onScreen = [];
     for (const n of game.nations.values()) {
       if (!n.alive) continue;
       for (const b of n.buildings) {
         const x = ((b.cell % w) - this.cam.x) * zoom;
         const y = (((b.cell / w) | 0) - this.cam.y) * zoom;
-        if (x < -30 || y < -30 || x > this.viewW + 30 || y > this.viewH + 30) continue;
-        this.drawIcon(ctx, b, x, y, zoom, lod);
+        if (x < -40 || y < -60 || x > this.viewW + 40 || y > this.viewH + 40) continue;
+        onScreen.push({ b, n, x, y });
       }
     }
+    onScreen.sort((p, q) => p.y - q.y);
+    for (const { b, x, y } of onScreen) this.drawIcon(ctx, b, x, y, zoom, lod);
+
   }
 
+  // Settlement labels. Drawn after the nation names so a town is never hidden
+  // under its own country's name, and every label reserves the width it really
+  // occupies, population part included — measuring is the only way to stop
+  // "Abim 30k" from printing through "Karia".
+  drawTownLabels(ctx, zoom, reserved = []) {
+    if (zoom < 2.8) return;
+    const { game } = this;
+    const w = this.world.w;
+    const onScreen = [];
+    // every building on screen, towns or not: a label printed across the
+    // factory next door is just as unreadable as one across a temple
+    const obstacles = [];
+    for (const n of game.nations.values()) {
+      if (!n.alive) continue;
+      for (const b of n.buildings) {
+        const bx = ((b.cell % w) - this.cam.x) * zoom;
+        const by = (((b.cell / w) | 0) - this.cam.y) * zoom;
+        if (bx < -20 || by < -40 || bx > this.viewW + 20 || by > this.viewH + 20) continue;
+        obstacles.push({ x0: bx - zoom * 1.05, y0: by - zoom * 2.05, x1: bx + zoom * 1.05, y1: by + zoom * 0.15 });
+        if (b.key !== "city") continue;
+        // the capital already carries the nation's name and its number badge
+        if (n.capital >= 0) {
+          const dx = Math.abs((b.cell % w) - (n.capital % w));
+          const dy = Math.abs(((b.cell / w) | 0) - ((n.capital / w) | 0));
+          if (dx <= 1 && dy <= 1) continue;
+        }
+        const x = ((b.cell % w) - this.cam.x) * zoom;
+        const y = (((b.cell / w) | 0) - this.cam.y) * zoom;
+        if (x < 10 || x > this.viewW - 10 || y < 44 || y > this.viewH - 6) continue;
+        onScreen.push({ b, n, x, y });
+      }
+    }
+    if (!onScreen.length) return;
+    // Arabic glyphs are wide; at the same nominal size an Arabic name takes
+    // roughly a third more room and the cluster stops being readable, so it is
+    // set a notch smaller
+    const size = Math.round(Math.max(11, Math.min(15, zoom * 1.5)) * (getLang() === "ar" ? 0.88 : 1));
+    const popSize = Math.round(size * 0.84);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const nameFont = `700 ${size}px "Cairo", "Tajawal", system-ui, sans-serif`;
+    const popFont = `600 ${popSize}px "Cairo", "Tajawal", system-ui, sans-serif`;
+    // Biggest settlements first: when two labels fight for a slot the larger
+    // town keeps it, which is what the reference map looks like.
+    onScreen.sort((a, b) => (b.b.level || 1) - (a.b.level || 1) || b.n.cells - a.n.cells);
+    // Buildings are obstacles too: a name printed across the temple next door
+    // is unreadable, so each icon's body is reserved before any label. Only the
+    // body, not the whole cell: a dense cluster otherwise has no free pixel and
+    // every town goes unnamed.
+    const boxes = reserved.slice();
+    // a label may ignore the one building it belongs to, no other
+    onScreen.forEach((o) => {
+      o.own = { x0: o.x - zoom * 1.05, y0: o.y - zoom * 2.05, x1: o.x + zoom * 1.05, y1: o.y + zoom * 0.15 };
+    });
+    const iconBoxes = obstacles;
+    // A town is about two cells tall on screen; offsets are in screen pixels
+    // derived from the zoom so the same layout holds at every scale.
+    const iconTop = zoom * 1.9;
+    const slots = [
+      (y) => [y + Math.max(5, zoom * 0.55), 0],                 // under the temple
+      (y) => [y - iconTop - size * 0.1, 0],                      // above it
+      (y) => [y + Math.max(5, zoom * 0.55), zoom * 1.5],         // nudged right
+      (y) => [y + Math.max(5, zoom * 0.55), -zoom * 1.5],        // nudged left
+      (y) => [y + Math.max(5, zoom * 0.55) + size * 1.15, 0],    // one row lower
+      (y) => [y - iconTop - size * 1.2, 0],                      // one row higher
+    ];
+    let drawn = 0;
+    for (const { b, n, x, y, own } of onScreen) {
+      if (drawn >= 26) break;
+      const name = this.placeName(b, n);
+      if (!name) continue;
+      const pop = this.townPop(b, n);
+      ctx.font = nameFont;
+      const nw = ctx.measureText(name).width;
+      ctx.font = popFont;
+      const pw = ctx.measureText(pop).width;
+      // the outline eats into a tight gap, so the two parts of the label are
+      // kept clearly apart
+      const gap = size * 0.46;
+      const total = nw + gap + pw;
+      // In Arabic the name comes first and the number trails to its left, the
+      // way it reads in a right-to-left line; in English the number sits right.
+      const rtl = getLang() === "ar";
+      let at = null;
+      for (const slot of slots) {
+        const [ly, dx] = slot(y);
+        const box = { x0: x + dx - total / 2 - 3, y0: ly - 1, x1: x + dx + total / 2 + 3, y1: ly + size + 1 };
+        if (box.x0 < 2 || box.x1 > this.viewW - 2 || box.y0 < 2 || box.y1 > this.viewH - 2) continue;
+        const hit = (o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0;
+        // a label never covers another label; a nation name is a hard no too
+        if (boxes.some(hit)) continue;
+        // its own temple is not an obstacle: the name belongs to that building.
+        // Other buildings are soft: in a dense town cluster no slot is ever
+        // perfectly free, so the least-covered slot wins and the name is kept.
+        const cover = iconBoxes.filter((o) => o !== own && hit(o)).length;
+        if (!at || cover < at.cover) at = { box, ly, dx, cover };
+        if (cover === 0) break;
+      }
+      // every slot is taken: a missing name beats two names printed through
+      // each other, so the label is simply skipped
+      if (!at) continue;
+      boxes.push(at.box);
+      const { ly, dx } = at;
+      const left = x + dx - total / 2;
+      const nameX = rtl ? left + pw + gap + nw / 2 : left + nw / 2;
+      const popX = rtl ? left + pw / 2 : left + nw + gap + pw / 2;
+      const ink = n.isPlayer ? "#ffe9a8" : "#fdf6e3";
+      ctx.font = nameFont;
+      ctx.lineWidth = Math.max(2.5, size * 0.34);
+      ctx.strokeStyle = "rgba(8,10,16,0.9)";
+      ctx.strokeText(name, nameX, ly);
+      ctx.fillStyle = ink;
+      ctx.fillText(name, nameX, ly);
+      // population: same silhouette, one notch smaller and lighter, tucked
+      // beside the name so it never competes with it
+      ctx.font = popFont;
+      ctx.lineWidth = Math.max(2, size * 0.28);
+      ctx.strokeText(pop, popX, ly + size * 0.1);
+      ctx.fillStyle = n.isPlayer ? "rgba(255,233,168,0.85)" : "rgba(253,246,227,0.8)";
+      ctx.fillText(pop, popX, ly + size * 0.1);
+      drawn++;
+    }
+    ctx.restore();
+    // the boxes this pass occupied, kept for tests and for a future minimap
+    // that wants to know where names are
+    this.townLabelBoxes = boxes;
+    return boxes;
+  }
+
+  // A capital's rank among the living nations, by land. Cached per draw pass
+  // because every capital asks for it and sorting 200 nations per star would
+  // be work for nothing.
+  capitalRank(n) {
+    const { game } = this;
+    if (!this._rankCache || this._rankCache.version !== game.ownerVersion) {
+      const alive = [...game.nations.values()].filter((p) => p.alive).sort((a, b) => b.cells - a.cells);
+      const map = new Map();
+      alive.forEach((p, i) => map.set(p.id, i + 1));
+      this._rankCache = { version: game.ownerVersion, map };
+    }
+    return this._rankCache.map.get(n.id) || 0;
+  }
+
+  // A town's population, in thousands or millions. Derived, never stored: the
+  // same town always reads the same number, and it grows with the town's level
+  // the way a city does.
+  townPop(b, n) {
+    const lvl = Math.max(1, Math.min(5, b.level || 1));
+    // the host nation's size sets the scale, the building level the rank
+    const nation = this.world.countries[n.id] || {};
+    const base = 22 + Math.round(Math.sqrt(Math.max(1, nation.area || 100000)) / 26);
+    // Two towns in one empire are never the same size, so a stable hash of the
+    // town's own cell spreads them over a realistic range.
+    let h = (b.cell * 2654435761) >>> 0;
+    h = (h ^ (h >>> 15)) >>> 0;
+    const vary = 0.55 + ((h % 1000) / 1000) * 0.8;
+    const k = Math.round(base * vary * (1 + (lvl - 1) * 0.62));
+    // the map is bilingual: digits and the unit both follow the UI language,
+    // so an Arabic map reads "٨٦ ألف" and an English one "86k"
+    if (getLang() === "ar") {
+      return k >= 1000 ? `${arabicDigits((k / 1000).toFixed(1))} مليون` : `${arabicDigits(String(k))} ألف`;
+    }
+    return k >= 1000 ? (k / 1000).toFixed(1) + "M" : k + "k";
+  }
+
+  // A town's name. The world data has no per-settlement table, so the name is
+  // derived from the town's own cell: stable across clients and reloads, the
+  // same town is called the same thing every time, and nothing extra is sent
+  // over the wire. Each language gets its own syllable stock, so an English
+  // map never shows an Arabic place name and vice versa.
+  placeName(b, n) {
+    if (b.name) return b.name;
+    const en = {
+      stem: ["Kar", "Mar", "Sar", "Tam", "Qas", "Sur", "Zaf", "Ab", "Nab", "Rub", "Ad", "Mel",
+        "Gan", "Dar", "Ish", "Tir", "Hal", "Mal", "Bar", "Sam", "Waz", "Yan", "Kad", "Ruh"],
+      tail: ["", "a", "an", "im", "ar", "is", "eth", "u", "at", "un", "ia", "or", "el"],
+    };
+    const ar = {
+      stem: ["قر", "مأر", "صرو", "تم", "حض", "ظف", "شب", "أب", "نبط", "رد", "عد", "مل",
+        "جن", "در", "إش", "تير", "حل", "بر", "سم", "وز", "ين", "كد", "روح"],
+      tail: ["ة", "ان", "يم", "ار", "يس", "ات", "ون", "ا", "يا", "ور"],
+    };
+    const { stem, tail } = getLang() === "en" ? en : ar;
+    let h = (b.cell ^ ((n.id + 1) * 2654435761)) >>> 0;
+    const next = () => {
+      h = (h * 1664525 + 1013904223) >>> 0;
+      return h >>> 8;
+    };
+    return stem[next() % stem.length] + tail[next() % tail.length];
+  }
+
+  // Every building is a little pixel-art silhouette, not a coloured square:
+  // on this map a temple has to read as a temple from a glance and a full
+  // cell away, which is what the reference map does. Sprites are drawn in a
+  // 16-unit grid with the origin at the bottom centre of the footprint, so the
+  // same art scales cleanly from zoom 2 to zoom 16.
   drawIcon(ctx, b, x, y, size, lod) {
     const def = BUILDING_BY_KEY[b.key];
     if (!def) return;
-    const s = Math.max(4, size * 0.92);
-    const h = s / 2;
+    // About two cells tall at high zoom — the size the reference map gives a
+    // town — and never taller than that, so a big city does not swallow the
+    // border next to it.
+    // A higher-level town is visibly grander, not just the same sprite with
+    // more pips under it.
+    const grow = 1 + Math.min(3, Math.max(0, (b.level || 1) - 1)) * 0.09;
+    const s = Math.max(8, Math.min(48, size * 2.5)) * grow;
+    const u = s / 16;
+    // grid → screen: (gx, gy) is the bottom-left of a block, y measured upward
+    const px = (gx, gy, gw, gh, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(gx * u, -(gy + gh) * u, gw * u, gh * u);
+    };
+    const INK = "#241a12";
+    const MARBLE = "#f6efdd";
+    const MARBLE2 = "#ddd3b8";
+    const MARBLE3 = "#b3a78a";
+    const GOLD = "#eab73f";
+    const GOLD2 = "#a97d18";
+    const STONE = "#9aa1ab";
+    const STONE2 = "#6b727c";
+    const WOOD = "#8b5a33";
+    const WOOD2 = "#5f3c22";
+    const KHAKI = "#c9b183";
+    const RED = "#c95a3c";
+
     ctx.save();
     ctx.translate(x, y);
-    ctx.fillStyle = "rgba(8,10,16,0.55)";
-    ctx.fillRect(-h - 0.5, -h - 0.5, s + 1, s + 1);
-    ctx.fillStyle = def.color;
+    // soft ground shadow, so the building stands on the cell
+    ctx.fillStyle = "rgba(10,8,6,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(0, u * 0.35, s * 0.46, s * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     if (!lod) {
-      ctx.fillRect(-h * 0.55, -h * 0.55, s * 0.55, s * 0.55);
+      // Far out: one recognisable block in the building's own colour, still
+      // outlined so it does not melt into the terrain.
+      ctx.fillStyle = INK;
+      ctx.fillRect(-s * 0.3, -s * 0.62, s * 0.6, s * 0.62);
+      ctx.fillStyle = def.color;
+      ctx.fillRect(-s * 0.24, -s * 0.55, s * 0.48, s * 0.48);
       ctx.restore();
       return;
     }
-    const u = s / 8;
+
     switch (b.key) {
-      case "city":
-        ctx.fillRect(-h, -h * 0.3, s * 0.42, s * 0.8);
-        ctx.fillRect(-h * 0.1, -h * 0.8, s * 0.34, s * 0.8);
-        ctx.fillRect(h * 0.4, -h * 0.1, s * 0.34, s * 0.6);
-        break;
-      case "factory":
-        ctx.fillRect(-h, -h * 0.15, s, s * 0.65);
+      case "city": {
+        // marble temple: stepped stylobate, five columns, gold-trimmed
+        // entablature and a pediment with a rosette
+        px(-8, 0, 16, 1.3, MARBLE3);
+        px(-7.2, 1.2, 14.4, 1.2, MARBLE2);
+        px(-6.6, 2.3, 13.2, 0.8, INK);
+        for (let i = 0; i < 5; i++) {
+          const cx = -6 + i * 3;
+          px(cx - 0.55, 3, 1.1, 5, MARBLE);
+          px(cx - 0.55, 3, 0.35, 5, MARBLE2);
+        }
+        px(-7, 8, 14, 1.5, MARBLE);
+        px(-7, 8, 14, 0.45, INK);
+        px(-7, 8.9, 14, 0.4, GOLD);
+        // pediment
+        ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.moveTo(-h, -h * 0.15);
-        ctx.lineTo(-h * 0.1, -h * 0.8);
-        ctx.lineTo(-h * 0.1, -h * 0.15);
+        ctx.moveTo(-7.8 * u, -9.5 * u);
+        ctx.lineTo(0, -13.6 * u);
+        ctx.lineTo(7.8 * u, -9.5 * u);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#d8d8d8";
-        ctx.fillRect(h * 0.45, -h * 1.05, u, s * 0.42);
-        break;
-      case "lab":
-        ctx.fillRect(-h, -h * 0.25, s, s * 0.7);
+        ctx.fillStyle = MARBLE;
         ctx.beginPath();
-        ctx.arc(0, -h * 0.4, s * 0.3, Math.PI, 0);
-        ctx.fill();
-        ctx.fillStyle = "#e6fbff";
-        ctx.fillRect(-u * 0.6, -h * 0.75, u * 1.2, u * 1.2);
-        break;
-      case "port":
-        ctx.fillRect(-h, -h * 0.05, s * 0.3, s * 0.65);
-        ctx.fillRect(-h * 0.7, -h * 0.05, s * 0.85, u);
-        ctx.fillStyle = "#eef4ff";
-        ctx.beginPath();
-        ctx.moveTo(h * 0.05, -h * 0.1);
-        ctx.lineTo(h * 0.05, -h * 1.0);
-        ctx.lineTo(h * 0.85, -h * 0.35);
+        ctx.moveTo(-6.9 * u, -9.9 * u);
+        ctx.lineTo(0, -13 * u);
+        ctx.lineTo(6.9 * u, -9.9 * u);
         ctx.closePath();
         ctx.fill();
+        px(-1.1, 10.4, 2.2, 1.4, GOLD);
+        px(-0.5, 10.3, 1, 0.5, GOLD2);
         break;
-      case "base":
+      }
+      case "factory": {
+        px(-7.5, 0, 15, 1.2, WOOD2);
+        px(-7, 1, 14, 5.5, WOOD);
+        px(-7, 4.2, 14, 2.3, "#a4703f");
+        // sawtooth roof
+        for (let i = 0; i < 3; i++) {
+          const bx = -7 + i * 4.6;
+          ctx.fillStyle = INK;
+          ctx.beginPath();
+          ctx.moveTo(bx * u, -6.5 * u);
+          ctx.lineTo((bx + 2.3) * u, -8.4 * u);
+          ctx.lineTo((bx + 4.6) * u, -6.5 * u);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = STONE;
+          ctx.beginPath();
+          ctx.moveTo((bx + 0.4) * u, -6.6 * u);
+          ctx.lineTo((bx + 2.3) * u, -8.1 * u);
+          ctx.lineTo((bx + 4.2) * u, -6.6 * u);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // chimneys
+        px(3.4, 8, 1.8, 5.5, STONE2);
+        px(3.4, 12.6, 1.8, 0.8, INK);
+        px(-6.2, 8, 1.6, 4.6, STONE2);
+        // gold windows
+        px(-5, 2.2, 2, 1.5, GOLD);
+        px(-1.5, 2.2, 2, 1.5, GOLD);
+        px(2, 2.2, 2, 1.5, GOLD);
+        break;
+      }
+      case "lab": {
+        px(-7, 0, 14, 1.3, STONE2);
+        px(-6.2, 1.2, 12.4, 3.4, MARBLE2);
+        px(-6.2, 1.2, 12.4, 0.5, MARBLE3);
+        // dome
+        ctx.fillStyle = INK;
         ctx.beginPath();
-        ctx.moveTo(0, -h);
-        ctx.lineTo(h, h * 0.6);
-        ctx.lineTo(-h, h * 0.6);
+        ctx.arc(0, -4.6 * u, 5.4 * u, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = MARBLE;
+        ctx.beginPath();
+        ctx.arc(0, -4.7 * u, 4.6 * u, Math.PI, 0);
+        ctx.fill();
+        px(-0.8, 9.4, 1.6, 2.4, STONE);
+        px(-1.6, 11.2, 3.2, 0.9, GOLD);
+        // telescope barrel on the roof
+        ctx.save();
+        ctx.translate(3.4 * u, -7.4 * u);
+        ctx.rotate(-0.5);
+        ctx.fillStyle = INK;
+        ctx.fillRect(-1.6 * u, -0.9 * u, 4.4 * u, 1.8 * u);
+        ctx.fillStyle = STONE;
+        ctx.fillRect(-1.2 * u, -0.5 * u, 3.6 * u, 1 * u);
+        ctx.restore();
+        px(-5, 2, 1.8, 1.6, GOLD);
+        px(0, 2, 1.8, 1.6, GOLD);
+        break;
+      }
+      case "port": {
+        // dock on the water, a moored ship with a sail, crates
+        px(-8, 0, 16, 1.1, WOOD2);
+        for (let i = 0; i < 6; i++) px(-7.4 + i * 2.6, 0, 0.7, 2.6, WOOD);
+        px(-3.5, 2.2, 7, 1.6, WOOD2);
+        px(-1, 3.6, 1.2, 6.4, WOOD2);
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.moveTo(0.4 * u, -4 * u);
+        ctx.lineTo(5.4 * u, -4 * u);
+        ctx.lineTo(0.4 * u, -9.2 * u);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#243320";
-        ctx.fillRect(-u * 0.6, -h * 0.05, u * 1.2, u * 1.2);
-        break;
-      case "bunker":
+        ctx.fillStyle = MARBLE;
         ctx.beginPath();
-        ctx.arc(0, h * 0.15, h * 0.95, Math.PI, 0);
-        ctx.fill();
-        ctx.fillStyle = "#333a44";
-        ctx.fillRect(-u * 1.3, h * 0.1, u * 2.6, u);
-        break;
-      case "silo":
-        ctx.beginPath();
-        ctx.ellipse(0, h * 0.15, h * 0.9, h * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#f0e6d0";
-        ctx.beginPath();
-        ctx.moveTo(-u, h * 0.15);
-        ctx.lineTo(0, -h * 1.1);
-        ctx.lineTo(u, h * 0.15);
+        ctx.moveTo(1 * u, -4.3 * u);
+        ctx.lineTo(4.7 * u, -4.3 * u);
+        ctx.lineTo(1 * u, -8.5 * u);
         ctx.closePath();
         ctx.fill();
+        px(5.4, 2.2, 2.4, 2.4, WOOD);
+        px(5.4, 2.2, 2.4, 0.6, WOOD2);
+        px(-6.4, 2.2, 2, 2, WOOD);
         break;
-      case "aa":
-        ctx.fillRect(-h, h * 0.15, s, u * 1.6);
-        ctx.fillRect(-u * 0.7, -h * 0.4, u * 1.4, s * 0.6);
-        ctx.fillStyle = "#f8f4ff";
-        ctx.fillRect(-u * 1.3, -h * 0.5, u * 2.6, u);
+      }
+      case "base": {
+        // army camp: palisade, two tents, a flag
+        px(-8, 0, 16, 1.1, WOOD2);
+        for (let i = 0; i < 9; i++) px(-7.6 + i * 1.9, 0.6, 0.8, 2.6, WOOD);
+        const tent = (cx, w, hgt, fill) => {
+          ctx.fillStyle = INK;
+          ctx.beginPath();
+          ctx.moveTo(cx * u, -(2.6 + hgt) * u);
+          ctx.lineTo((cx + w) * u, -2.6 * u);
+          ctx.lineTo((cx - w) * u, -2.6 * u);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.moveTo(cx * u, -(2.9 + hgt * 0.86) * u);
+          ctx.lineTo((cx + w * 0.82) * u, -2.9 * u);
+          ctx.lineTo((cx - w * 0.82) * u, -2.9 * u);
+          ctx.closePath();
+          ctx.fill();
+        };
+        tent(-3.4, 4.2, 5.4, KHAKI);
+        tent(3.2, 3.4, 4.2, "#b9a273");
+        px(-0.3, 9.6, 0.7, 5.4, WOOD2);
+        px(0.4, 12.4, 3.4, 2.2, RED);
         break;
-      default:
-        ctx.fillRect(-h * 0.55, -h * 0.55, s * 0.55, s * 0.55);
+      }
+      case "bunker": {
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(0, -1.6 * u, 6.6 * u, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = STONE;
+        ctx.beginPath();
+        ctx.arc(0, -1.9 * u, 5.8 * u, Math.PI, 0);
+        ctx.fill();
+        px(-6.4, 0, 12.8, 2.2, INK);
+        px(-5.8, 0.4, 11.6, 1.6, STONE2);
+        px(-3.4, 3.4, 6.8, 1, INK);
+        px(-2.6, 3.4, 5.2, 0.5, "#1a1a1a");
+        break;
+      }
+      case "silo": {
+        px(-7, 0, 14, 1.4, STONE2);
+        px(-6, 1.2, 1.6, 6, STONE);
+        px(4.4, 1.2, 1.6, 6, STONE);
+        px(-4.6, 6.4, 9.2, 1.2, STONE);
+        // missile
+        px(-1, 2.6, 2, 8.6, MARBLE);
+        ctx.fillStyle = RED;
+        ctx.beginPath();
+        ctx.moveTo(0, -14.4 * u);
+        ctx.lineTo(1.2 * u, -11.2 * u);
+        ctx.lineTo(-1.2 * u, -11.2 * u);
+        ctx.closePath();
+        ctx.fill();
+        px(-0.9, 3.2, 1.8, 1, INK);
+        px(-2, 1.4, 4, 1.2, "#4a4f57");
+        break;
+      }
+      default: {
+        // air defence and anything else: a turret with twin barrels
+        px(-7, 0, 14, 1.2, STONE2);
+        px(-5, 1.1, 10, 1.6, INK);
+        px(-4.4, 1.4, 8.8, 1, STONE2);
+        ctx.save();
+        ctx.translate(0, -3.6 * u);
+        ctx.rotate(-0.62);
+        ctx.fillStyle = INK;
+        ctx.fillRect(-0.6 * u, -1.9 * u, 8.4 * u, 3.8 * u);
+        ctx.fillStyle = STONE;
+        ctx.fillRect(-0.3 * u, -1.4 * u, 7.4 * u, 1.1 * u);
+        ctx.fillRect(-0.3 * u, 0.3 * u, 7.4 * u, 1.1 * u);
+        ctx.restore();
+        px(-2.6, 1.8, 5.2, 2.6, STONE);
+        px(-2, 2.4, 4, 1.4, GOLD);
+        break;
+      }
     }
+
     if (b.cd > 0) {
-      ctx.fillStyle = "rgba(255,255,255,0.8)";
-      ctx.fillRect(-h, h * 0.8, s, u * 0.7);
-      ctx.fillStyle = "#ffb85c";
-      ctx.fillRect(-h, h * 0.8, s * (1 - Math.min(1, b.cd / 26)), u * 0.7);
+      px(-8, 13.8, 16, 1.1, "rgba(255,255,255,0.8)");
+      px(-8, 13.8, 16 * (1 - Math.min(1, b.cd / 26)), 1.1, "#ffb85c");
     } else if (b.level > 1) {
-      ctx.fillStyle = "#ffd97a";
-      for (let i = 0; i < b.level; i++) ctx.fillRect(-h + i * (u * 1.15), h * 0.75, u * 0.85, u * 0.85);
+      for (let i = 0; i < Math.min(b.level, 5); i++) px(-8 + i * 1.6, 13.9, 1.2, 1.2, GOLD);
     }
     ctx.restore();
   }
@@ -588,6 +949,7 @@ export class Renderer {
     if (zoom < 0.9) return;
     const { game } = this;
     const w = this.world.w;
+    this._badges = [];
     for (const n of game.nations.values()) {
       if (!n.alive || n.capital < 0) continue;
       const x = ((n.capital % w) - this.cam.x) * zoom;
@@ -596,6 +958,45 @@ export class Renderer {
       const size = Math.max(3.5, Math.min(9, zoom * 1.9));
       ctx.save();
       ctx.translate(x, y - size * 0.7);
+      // Zoomed in, a capital shows its rank in a small gold badge instead of a
+      // star — the reference map numbers its capitals — so the biggest empires
+      // read as numbered powers. Far out the badge would be a smudge, and the
+      // star carries the same "this is a capital" meaning at a glance.
+      const rank = zoom >= 2.4 ? this.capitalRank(n) : 0;
+      if (rank) {
+        const num = getLang() === "ar" ? arabicDigits(String(rank)) : String(rank);
+        const bs = Math.max(11, Math.min(19, zoom * 2.5));
+        ctx.font = `800 ${Math.round(bs * 0.78)}px "Cairo", "Tajawal", system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const bw = Math.max(bs, ctx.measureText(num).width + bs * 0.34);
+        ctx.fillStyle = n.isPlayer ? "#ffe9a8" : "rgba(12,14,20,0.9)";
+        ctx.strokeStyle = n.isPlayer ? "#7a5410" : "#e6c268";
+        ctx.lineWidth = Math.max(1, bs * 0.09);
+        const r = Math.min(bs * 0.24, bw / 2);
+        // plain rect with cut corners: a badge has to survive every canvas
+        // implementation, and arcTo fallbacks are where this kind of shape
+        // quietly breaks
+        ctx.beginPath();
+        ctx.moveTo(-bw / 2 + r, -bs / 2);
+        ctx.lineTo(bw / 2 - r, -bs / 2);
+        ctx.lineTo(bw / 2, -bs / 2 + r);
+        ctx.lineTo(bw / 2, bs / 2 - r);
+        ctx.lineTo(bw / 2 - r, bs / 2);
+        ctx.lineTo(-bw / 2 + r, bs / 2);
+        ctx.lineTo(-bw / 2, bs / 2 - r);
+        ctx.lineTo(-bw / 2, -bs / 2 + r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = n.isPlayer ? "#3b2a08" : "#f6e3ab";
+        ctx.fillText(num, 0, 0.5);
+        // the nation name is drawn later and sits to the right of this number,
+        // the way the reference map writes "2  Hadramawt  59k"
+        (this._badges || (this._badges = [])).push({ x, y: y - size * 0.7, half: bw / 2 + bs * 0.3, h: bs });
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = n.isPlayer ? "#ffe9a8" : "rgba(14,16,22,0.85)";
       ctx.strokeStyle = n.isPlayer ? "#7a5410" : "#f2e6c4";
       ctx.lineWidth = 1;
@@ -1134,6 +1535,8 @@ export class Renderer {
     const list = [...game.nations.values()].sort((a, b) => b.cells - a.cells);
     const budget = zoom > 3 ? 40 : zoom > 2 ? 22 : 10;
     let drawn = 0;
+    // every name the caller must not paint a settlement label on top of
+    const taken = [];
     for (const n of list) {
       if (!n.alive) continue;
       if (drawn >= budget) break;
@@ -1141,21 +1544,33 @@ export class Renderer {
       // Threshold scales with the zoom: below it the name is smaller than its
       // own territory and would just overlap its neighbours.
       if (n.cells * zoom * zoom < 2400) continue;
-      const x = (c.x - this.cam.x) * zoom;
+      const x0 = (c.x - this.cam.x) * zoom;
+      const y = (c.y - this.cam.y) * zoom;
+      // A capital badge is drawn on this spot; the name belongs beside it, not
+      // on top of it. The badge was placed by drawCapitals, which runs first.
+      const badge = (this._badges || []).find((b) => Math.abs(b.x - x0) < b.half * 1.6 && Math.abs(b.y - y) < size * 1.2);
       // Nation names are data, not copy: the map bundle carries both spellings.
       // Canvas text is invisible to the DOM translator, so this is the one
       // place that has to pick the field itself.
       const label = getLang() === "en" ? c.name || n.ar : n.ar || c.name;
-      const y = (c.y - this.cam.y) * zoom;
+      let x = x0;
       if (x < -60 || y < -30 || x > this.viewW + 60 || y > this.viewH + 30) continue;
+      const half = ctx.measureText(label).width / 2;
+      // sit the name beside the number, not on it: the reference writes
+      // "2  Hadramawt", number first, then the name with a small gap. In Arabic
+      // that line starts on the right, so the number keeps the right side and
+      // the name hangs to its left.
+      if (badge) x = getLang() === "ar" ? x0 - badge.half - size * 0.5 - half : x0 + badge.half + size * 0.5 + half;
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(8,10,16,0.75)";
       ctx.strokeText(label, x, y);
       ctx.fillStyle = n.isPlayer ? "#ffe9a8" : "rgba(255,255,255,0.9)";
       ctx.fillText(label, x, y);
+      taken.push({ x0: x - half - 4, y0: y - size * 0.75, x1: x + half + 4, y1: y + size * 0.75 });
       drawn++;
     }
     ctx.restore();
+    return taken;
   }
 
   // ------------------------------------------------------------- minimap ---
@@ -1259,7 +1674,10 @@ export class Renderer {
     // static markers (buildings, capitals, labels) are cached too
     this.drawBuildings(b, this.cam.zoom);
     this.drawCapitals(b, this.cam.zoom);
-    if (this.labels && this.cam.zoom > 1.5) this.drawLabels(b, this.cam.zoom);
+    if (this.labels && this.cam.zoom > 1.5) {
+      const taken = this.drawLabels(b, this.cam.zoom);
+      this.drawTownLabels(b, this.cam.zoom, taken);
+    }
     this.dirty = false;
   }
 

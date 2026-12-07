@@ -1925,7 +1925,12 @@ export class Game {
   }
 
   rankName(n) {
-    return RANKS[this.rankIndex()].ar;
+    // RANKS translated itself once, at module load, so .ar holds whichever
+    // language was active then. Read the active language here instead, or an
+    // Arabic rank shows up in the English build after a switch.
+    const rank = RANKS[this.rankIndex()];
+    const en = getLang() === "en";
+    return (en ? rank.nameEn || rank.en : rank.nameAr) || rank.ar;
   }
 
   unlockMedal(id) {

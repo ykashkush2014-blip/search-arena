@@ -7,6 +7,13 @@
 //   • Numbers never appear in a key; those use swapPatterns() in i18n.js.
 //   • A key that is only a JS/HTML fragment is intentionally absent.
 export const EN = {
+  "السرعة (مفتاح المسافة للإيقاف)": "Speed (Space to pause)",
+  "wss://عنوان-الخادم/ws": "wss://host/ws",
+
+  "عوالم مفتوحة — عبر الخادم": "Open worlds — over the server",
+  "جارٍ البحث عن عوالم مفتوحة…": "Searching for open worlds…",
+  "الخصوم: 50% من الأرض": "Opponents: 50% of the world",
+
   "كونكوست": "Conquest",
   "كونكوست — فتح العالم": "Conquest.io — World Domination",
   "ابدأ من حدود دولة حقيقية… واحتلّ العالم": "Start from a real country's borders… and take the world",

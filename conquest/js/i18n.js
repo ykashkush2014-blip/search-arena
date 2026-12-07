@@ -93,9 +93,27 @@ initLang();
 // the value substituted, and the pattern table translates it if it matches.
 export function t(ar, vars) {
   const key = String(ar ?? "");
-  let out = lang === "en" ? translateCore(key) : key;
+  // Arabic mode is the source language, but it still receives English data:
+  // nation names are stored in both spellings and every caller may pass either
+  // one. Translate a bare nations-table hit before returning the string.
+  if (lang === "ar" && !vars) {
+    const back = nationsBack.get(key);
+    if (back) return back;
+  }
+  // Arabic is the source language, so in Arabic mode the string is returned as
+  // written and never passed through the fold — except for its digits, which
+  // must be Arabic-Indic whatever the caller typed.
+  if (lang !== "en") {
+    let out = key;
+    if (vars) {
+      out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+    }
+    return arabicDigits(out);
+  }
+  let out = translateCore(key);
   if (vars) {
     out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+    out = foldDigits(out); // a placeholder can carry an Arabic-formatted number
   }
   return out;
 }
@@ -111,6 +129,17 @@ export function tnum(n) {
 // Translate a value that may already be English: used for fields that come
 // from game data in both languages (nations) and for labels we get from the
 // server. Anything unknown passes straight through.
+// Arabic-Indic digits are copy: an English screen must read "1200", never
+// "١٢٠٠", and a number formatted for Arabic must not survive a switch back.
+export function foldDigits(text) {
+  return String(text ?? "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+// 0-9 → ٠-٩. The mirror of foldDigits, for Arabic mode.
+export function arabicDigits(text) {
+  return String(text ?? "").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+}
+
 export function tBack(text) {
   if (lang !== "en" || !text) return text;
   buildReverse();
@@ -137,6 +166,18 @@ const PATTERNS = [
   // --- dates: "3000 ق.م" → "3000 BCE", "1200 م" → "1200 CE" (whole node only)
   [/^(.+) ق\.م$/, (m) => `${m[1]} BCE`],
   [/^(.+) م$/, (m) => `${m[1]} CE`],
+  // An era label with its date in brackets: the head is translated by the
+  // dictionary, the tail by the two rules above, and the brackets re-joined.
+  // Without this the era picker stayed Arabic in English mode because the
+  // label never matched as a whole.
+  [
+    /^(.+?) \((\d[\d\s,.]*)\s*(ق\.م|م)\)$/,
+    (m) => {
+      const head = EN[m[1]] || translateWhole(m[1]);
+      const era = m[3] === "م" ? "CE" : "BCE";
+      return `${head} (${m[2].trim()} ${era})`;
+    },
+  ],
 
   // --- country picker / HUD
   [/^أرضك: (.+) خلية • جيران: (.+)$/, (m) => `Your land: ${m[1]} cells • Neighbours: ${m[2]}`],
@@ -325,6 +366,18 @@ export function swapPatterns(text) {
 function translateCore(text) {
   const core = String(text);
   if (!core) return core;
+  // One exit path for the digit rule: whatever produced the English — the
+  // dictionary, a sentence pattern, a run-by-run pass — an English string must
+  // not carry Arabic-Indic digits ("Your land: ١٢٠٠ cells" is the same bug as
+  // an Arabic word in English mode).
+  const out = translateCoreRaw(core);
+  // English copy never shows Arabic-Indic digits: "Your land: ٣٠٠ cells" is
+  // the same bug as an Arabic word in English mode, and this is the single
+  // exit point where every path out of the translator can be caught.
+  return lang === "en" ? foldDigits(out) : out;
+}
+
+function translateCoreRaw(core) {
   const whole = translateWhole(core);
   if (whole !== core) return whole;
   // Nothing matched the string as a whole. Text built by concatenating a
@@ -337,6 +390,10 @@ function translateCore(text) {
 function translateWhole(core) {
   const hit = EN[core]; // exact dictionary entry wins
   if (hit !== undefined) return hit;
+  // The same sentence with ASCII digits may be in the table: Arabic mode
+  // formats numbers as ١٢٠٠, the English table only holds 1200.
+  const folded = foldDigits(core);
+  if (folded !== core && EN[folded] !== undefined) return EN[folded];
   // Trailing punctuation is copy too, and the dictionary cannot hold every
   // colon the markup happens to carry: "…(WhatsApp, Telegram…):" must still
   // find the entry for the sentence without it.
@@ -363,9 +420,51 @@ function translateWhole(core) {
   return out;
 }
 
+// English → Arabic for sentences the game builds itself. The forward table
+// cannot be inverted mechanically (word order differs, and the same frame can
+// produce several sentences), so the handful of frames that get composed at
+// runtime are written out here. Anything not listed simply stays as it is.
+const REVERSE_PATTERNS = [
+  [/^Your land: (.+) cells • Neighbours: (.+)$/, (m) => `أرضك: ${m[1]} خلية • جيران: ${m[2]}`],
+  [/^Control (.+)% of the world$/, (m) => `سيطر على ${m[1]}% من الأرض`],
+  [/^Goal: (.+)% of the world$/, (m) => `الهدف: ${m[1]}% من الأرض`],
+  [/^Goal: (.+)% — world domination$/, (m) => `الهدف: ${m[1]}% — فتح العالم`],
+  [/^Match start: (.+)$/, (m) => `بدء المباراة: ${m[1]}`],
+  [/^Build a factory and a city in the first (.+) seconds\.$/, (m) => `ابنِ مصنعًا ومدينة في أول ${m[1]} ثانية.`],
+  [/^(.+) cells$/, (m) => `${m[1]} خلية`],
+  [/^(.+) buildings$/, (m) => `${m[1]} مبنى`],
+  [/^(.+) soldiers$/, (m) => `${m[1]} جندي`],
+];
+
+function reversePatterns(text) {
+  for (const [re, fn] of REVERSE_PATTERNS) {
+    const m = text.match(re);
+    if (m) {
+      try {
+        const out = fn(m);
+        // nation names inside the captured parts go back to Arabic too
+        return out.replace(/[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)*/g, (w) => nationsBack.get(w) || w);
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
 // A maximal run of Arabic characters, with the punctuation those runs actually
 // carry (a label ending in a colon, a quote inside a sentence).
-const RUN = /[\u0600-\u06FF][\u0600-\u06FF\s\u060C\u061B\u061F«»…:؛،!?()\-–—]*/g;
+// A run also swallows a bracketed date tail — "العصور القديمة (3000 ق.م)" is
+// one label, and translating only the words around the brackets left the era
+// names Arabic in English mode.
+const AR = "[\\u0600-\\u06FF]";
+const RUN = new RegExp(
+  AR +
+    "[\\u0600-\\u06FF\\s\\u060C\\u061B\\u061F«»…:؛،!?\\-–—]*" +
+    // an optional bracketed tail, which may start with digits: "(3000 ق.م)"
+    "(\\([\\s\\d\\u0660-\\u0669.,\\u0600-\\u06FF\\u060C\\u061B\\u061F.\\-–—]*\\))?",
+  "g"
+);
 
 function translateRuns(text) {
   return text.replace(RUN, (run) => {
@@ -387,9 +486,16 @@ function translateRuns(text) {
 // country, so main.js hands that table over once at boot. That is what lets a
 // bare "روسيا" — a nametag, a feed line, a tooltip — come out as "Russia".
 let nations = new Map(); // Arabic name → English name
+let nationsBack = new Map(); // English name → Arabic name
 let nationRe = null; // cached alternation, rebuilt when the table changes
 
 export function registerNationNames(pairs) {
+  nationsBack = new Map();
+  for (const [ar, en] of pairs) {
+    if (ar && en && String(ar) !== String(en) && !nationsBack.has(String(en))) {
+      nationsBack.set(String(en), String(ar));
+    }
+  }
   nations = new Map(pairs.filter(([ar, en]) => {
     // NB: filter() passes three arguments, so with a tuple destructure the
     // third would arrive as `en` if this were not a plain two-element check.
@@ -429,12 +535,34 @@ function translateNodeText(node, reverseMode) {
     const lead = raw.match(/^(\s*)/)[1];
     const trail = raw.match(/\s*$/)[0];
     const core = raw.trim();
-    const ar = reverse.get(core);
-    if (ar && ar !== core) node.textContent = lead + ar + trail;
+    // Country names are data, not copy: a nametag reading "Russia" in an
+    // Arabic game is the same bug as "روسيا" in an English one, and the
+    // dictionary never held them.
+    const ar = reverse.get(core) ?? reverse.get(foldDigits(core)) ?? nationsBack.get(core);
+    if (ar && ar !== core) {
+      node.textContent = lead + ar + trail;
+      return;
+    }
+    // No dictionary entry. The game composes plenty of sentences itself (HUD
+    // read-outs, plan cards, tooltips), and an exact-match reverse dictionary
+    // can never cover those — this is where "Your land: 105401 cells" used to
+    // stay English in an Arabic game.
+    const rebuilt = /[A-Za-z]{3,}/.test(core) ? reversePatterns(core) : null;
+    if (rebuilt && rebuilt !== core) {
+      node.textContent = lead + arabicDigits(rebuilt) + trail;
+      return;
+    }
+    // Nothing structural: still localise the digits, so a number built in
+    // English does not sit inside an Arabic sentence as 105401.
+    const local = arabicDigits(core);
+    if (local !== raw) node.textContent = lead + local + trail;
     return;
   }
   const next = translateText(raw);
-  if (next !== null && next !== raw) node.textContent = next;
+  if (next !== null && next !== raw) {
+    node.textContent = next;
+    return;
+  }
 }
 
 function translateAttrs(el, reverseMode) {
@@ -444,7 +572,7 @@ function translateAttrs(el, reverseMode) {
     if (!v) continue;
     if (reverseMode) {
       buildReverse();
-      const ar = reverse.get(v);
+      const ar = reverse.get(v) ?? reverse.get(foldDigits(v)) ?? nationsBack.get(v);
       if (ar) el.setAttribute(attr, ar);
     } else {
       // Attributes go through the same pipeline as text: placeholders and
@@ -466,7 +594,11 @@ function replaceNations(text) {
   return text.replace(nationRe, (m) => nations.get(m) || m);
 }
 
-const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "PRE"]);
+// CODE and PRE are not skipped: the only <code> in this game is a keycap in
+// the how-to-play list ("<code>انسحاب</code>"), which is copy a player reads,
+// not a source listing. SCRIPT/STYLE are markup, and TEXTAREA is the player's
+// own typing — those must never be rewritten.
+const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA"]);
 
 function translateTree(root, reverseMode) {
   if (!root) return;
