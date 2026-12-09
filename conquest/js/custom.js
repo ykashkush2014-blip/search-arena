@@ -410,6 +410,120 @@ export function interiorCells(mask) {
   return out;
 }
 
+// --------------------------------------------------------------- outline ---
+//
+// The mask is a grid, so drawing it cell by cell is a staircase. The editor
+// wants a *border*, which is a smooth curve — so the silhouette is traced from
+// the mask and then smoothed, exactly the way a vector map draws a coastline.
+//
+// Trace: walk the cell corners that touch the outside, in one consistent
+// direction, and chain them into closed loops. Simplify: a straight run only
+// needs its two ends. Smooth: Chaikin corner-cutting twice, which rounds every
+// step of the staircase without ever crossing the area it came from (unlike a
+// spline through the points, which bulges outside the country).
+
+// Bounding box of a mask, or null when it is empty. One pass; the editor calls
+// it per stroke and the renderer per draft.
+export function maskRect(mask, w) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  return x0 === Infinity ? null : { x0, x1, y0, y1 };
+}
+
+export function traceContours(world, mask) {
+  const { w, h } = world;
+  // Directed edge per cell side that faces the outside, clockwise in screen
+  // coordinates (y down), so the loops come out consistently wound.
+  const next = new Map();
+  const key = (x, y) => y * (w + 1) + x;
+  // Only cells with an outside neighbour contribute an edge, and those always sit
+  // next to the outline. Scanning the 1.8M-cell map for them costs 7 ms per
+  // stroke; scanning a band around the country costs a fraction of that.
+  const rect = maskRect(mask, w);
+  if (!rect) return [];
+  const { x0, x1, y0, y1 } = rect;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+    const i = y * w + x;
+    if (!mask[i]) continue;
+    const above = y === 0 || !mask[i - w];
+    const below = y === h - 1 || !mask[i + w];
+    const left = x === 0 || !mask[i - 1];
+    const right = x === w - 1 || !mask[i + 1];
+    if (above) next.set(key(x + 1, y), key(x, y));
+    if (right) next.set(key(x + 1, y + 1), key(x + 1, y));
+    if (below) next.set(key(x, y + 1), key(x + 1, y + 1));
+    if (left) next.set(key(x, y), key(x, y + 1));
+    }
+  }
+  const loops = [];
+  const used = new Set();
+  for (const start of next.keys()) {
+    if (used.has(start)) continue;
+    const loop = [];
+    let at = start;
+    for (let guard = 0; guard < 200000; guard++) {
+      if (used.has(at)) break;
+      used.add(at);
+      loop.push([at % (w + 1), Math.floor(at / (w + 1))]);
+      const nx = next.get(at);
+      if (nx == null) break;
+      at = nx;
+      if (at === start) break;
+    }
+    if (loop.length >= 4) loops.push(loop);
+  }
+  return loops;
+}
+
+// Drop points that sit on a straight run: only corners matter.
+export function simplifyContour(points, minTurn = 0) {
+  const out = [];
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a = points[(i - 1 + n) % n];
+    const b = points[i];
+    const c = points[(i + 1) % n];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
+    if (Math.abs(cross) > minTurn || dot < 0) out.push(b);
+  }
+  return out.length >= 3 ? out : points;
+}
+
+// Chaikin: replace every corner with two points a quarter along each side. Two
+// passes turn a cell staircase into a curve that still hugs the original shape.
+export function smoothContour(points, passes = 2) {
+  let pts = points;
+  for (let p = 0; p < passes; p++) {
+    const out = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    pts = out;
+  }
+  return pts;
+}
+
+// Contours of a mask, simplified and smoothed, ready to stroke or fill.
+export function smoothOutline(world, mask, passes = 2) {
+  return traceContours(world, mask)
+    .map((loop) => smoothContour(simplifyContour(loop), passes))
+    .filter((loop) => loop.length >= 3);
+}
+
 // ------------------------------------------------------------------ shapes ---
 
 // A territory blob grown from a seed cell. `shape` decides how the growth

@@ -1632,7 +1632,7 @@ function renderCustomPreview() {
   if (!world || !app.customRenderer) return;
   pushFlagIdentity();
   const cells = customPreviewCells();
-  app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
+  app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
   app.customRenderer.renderBase(true);
   app.customRenderer.render();
   renderCustomCard(cells);
@@ -1802,9 +1802,13 @@ function attachCustomInput() {
         if (app.custom.undo.length > 40) app.custom.undo.shift();
         // Closing the border is what makes a drawn line into a country: fill
         // whatever the stroke just enclosed.
+        app.custom.version = (app.custom.version || 0) + 1;
         if (app.custom.fillMode !== "brush") {
           const res = refreshCustomArea();
           if (res.filled) renderCustomPreview();
+          else paintStrokeFeedback();
+        } else {
+          paintStrokeFeedback();
         }
       }
     }
@@ -1837,15 +1841,25 @@ function sameMask(a, b) {
 // Repaint during a stroke: throttled to one frame, because a 1.8M-cell buffer
 // rebuild per pointermove event would make the brush feel like glue.
 let strokeQueued = false;
+// How often the smooth border is re-traced while the player is dragging. The cell
+// fill follows the pointer every frame; the curve is what is expensive, and it
+// only needs to keep up with the eye, not the mouse.
+const TRACE_MS = 90;
+let lastTraceAt = 0;
 function paintStrokeFeedback() {
+  // The outline is retraced on a timer, not per frame: the cells the player just
+  // painted show immediately, the curve catches up a few times a second.
+  if (performance.now() - lastTraceAt > TRACE_MS) {
+    lastTraceAt = performance.now();
+    app.custom.version = (app.custom.version || 0) + 1;
+  }
   if (strokeQueued) return;
   strokeQueued = true;
   requestAnimationFrame(() => {
     strokeQueued = false;
     if (!app.custom) return;
-    app.customRenderer.draft = null; // the draft is drawn from the mask directly
     const cells = customPreviewCells();
-    app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
+    app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
     app.customRenderer.render();
     const area = $("#custom-area");
     if (area) area.innerHTML = `<b>${arNum(cells.length.toLocaleString("en"))}</b> ${t("خلية")} • ~${fmt(cells.length * 269)} km²`;

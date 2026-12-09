@@ -5,6 +5,7 @@
 import { BUILDING_BY_KEY } from "./data.js";
 import { getLang, t, arabicDigits } from "./i18n.js";
 import { FLAG_SHEET, FLAG_SHEET_SIZE, FLAG_TILE, FLAG_INDEX, unpackFlags } from "./flags.js";
+import { smoothOutline } from "./custom.js";
 
 const OCEAN_DEEP = [13, 24, 39];
 const OCEAN_SHALLOW = [26, 50, 76];
@@ -2131,9 +2132,10 @@ export class Renderer {
     const { x0, x1, y0, y1 } = this._draftBox;
     // The bands are recoloured to whatever the flag actually is: a real flag
     // picked from the sheet, an uploaded picture, or the generated stripes.
-    const bands = def.flagSwatch
-      ? [def.flagSwatch[0], def.flagSwatch[1], def.flagSwatch[2]]
-      : [colors.base, colors.dark, colors.light];
+    // Three shades of the nation's own colour, not the flag's own hues: on a war
+    // map the country has to read as one colour (see flagToneAt), and a pale flag
+    // band next to a pale sea would blur the border the player is drawing.
+    const bands = [colors.light, colors.base, colors.dark];
     // Draw each band as one rectangle per row instead of one per cell: a 40k-cell
     // country is ~600 horizontal runs, not 40k fillRect calls (and no per-cell
     // rgba() string building, which was most of the cost).
@@ -2149,6 +2151,38 @@ export class Renderer {
     const bandOf = (y) => {
       const t = (y - y0) / Math.max(1, y1 - y0 + 1);
       return t < 0.33 ? 0 : t < 0.66 ? 1 : 2;
+    };
+    // The border itself: a smooth curve traced from the mask and cached per
+    // draft, because tracing 40k cells is not something to do every frame.
+    // While the player is drawing, the cell list changes on every pointermove and
+    // re-tracing the whole silhouette would cost ~4 ms per frame. The editor
+    // bumps `version` at a far lower rate (a few times a second), so the curve
+    // the player sees is the last settled one — visually identical during a
+    // stroke, and a full smooth border the moment they pause.
+    const loopsVersion = this.draft.version ?? 0;
+    const needTrace = !this._draftLoops || this._draftLoopsVersion !== loopsVersion ||
+      (loopsVersion === undefined && this._draftLoopsFor !== cells);
+    if (needTrace) {
+      this._draftLoopsVersion = loopsVersion;
+      // The mask is the source of the silhouette; the cell list is only what is
+      // convenient to pass around.
+      const mask = new Uint8Array(this.world.size);
+      for (let k = 0; k < cells.length; k++) mask[cells[k]] = 1;
+      this._draftMask = mask;
+      this._draftLoops = smoothOutline(this.world, mask);
+      this._draftLoopsFor = cells;
+    }
+    const loops = this._draftLoops;
+    const path = () => {
+      ctx.beginPath();
+      for (const loop of loops) {
+        if (loop.length < 3) continue;
+        ctx.moveTo((loop[0][0] - 0.5 - camX) * zoom, (loop[0][1] - 0.5 - camY) * zoom);
+        for (let k = 1; k < loop.length; k++) {
+          ctx.lineTo((loop[k][0] - 0.5 - camX) * zoom, (loop[k][1] - 0.5 - camY) * zoom);
+        }
+        ctx.closePath();
+      }
     };
     const minPx = Math.floor(camX) - 2;
     const maxPx = Math.ceil(camX + this.viewW / zoom) + 2;
@@ -2167,40 +2201,49 @@ export class Renderer {
         rowStart.set(y, { start: x, end: x + 1, b });
       }
     }
-    for (const [y, run] of rowStart) {
-      const px = (run.start - camX) * zoom;
-      const pw = (run.end - run.start) * zoom;
-      const py = (y - camY) * zoom;
-      const band = bands[run.b];
-      ctx.fillStyle = `rgba(${band.r},${band.g},${band.b},0.85)`;
-      ctx.fillRect(px, py, pw + 0.5, size + 0.5);
+    // Everything inside the curve, in the flag's bands: the clip is the smooth
+    // border, so the fill ends on the curve instead of on cell edges.
+    // The clip must not outlive the fills: the capital ring and the flag are
+    // drawn below and are centred on the country, so a stale clip silently ate
+    // the flag whenever the capital sat near the border.
+    if (loops.length) {
+      path();
+      ctx.clip();
     }
-    // outline: only the cells with an outside-of-draft neighbour. A typed mask
-    // (rebuilt only when the draft changes) answers "inside?" in a lookup, where
-    // a Set of 40k integers made every frame pay for hashing.
-    if (this._draftMaskFor !== cells) {
-      const m = new Uint8Array(this.world.size);
-      for (let k = 0; k < cells.length; k++) m[cells[k]] = 1;
-      this._draftMaskFor = cells;
-      this._draftMask = m;
+    // The fill is one solid colour under three wide bands. Painting a rectangle
+    // per cell row left a seam at every row once the border became a curve (the
+    // rows are exact cells, the curve is not), so the rows only supply the
+    // outline here; the colour comes from the curve itself.
+    if (loops.length) {
+      ctx.fillStyle = `rgba(${bands[1].r},${bands[1].g},${bands[1].b},0.88)`;
+      ctx.fill();
+      // Three bands, positioned on the country's own height: top, middle, base.
+      const total = (y1 - y0 + 1) * zoom;
+      const bandH = total / 3;
+      const bpx = (x0 - camX) * zoom;
+      const bpw = (x1 - x0 + 1) * zoom;
+      for (const [k, band] of [bands[0], bands[1], bands[2]].entries()) {
+        ctx.fillStyle = `rgba(${band.r},${band.g},${band.b},0.9)`;
+        const top = (y0 - camY) * zoom + bandH * k;
+        ctx.fillRect(bpx - zoom, top, bpw + zoom * 2, bandH + 0.5);
+      }
     }
-    const inDraft = { has: (j) => !!this._draftMask[j] };
-    ctx.strokeStyle = "#ffe9a8";
-    ctx.lineWidth = Math.max(1.5, zoom * 0.28);
-    ctx.beginPath();
-    for (const i of cells) {
-      const x = i % w;
-      const y = (i / w) | 0;
-      const px = (x - camX) * zoom;
-      const py = (y - camY) * zoom;
-      if (px < -4 || py < -4 || px > this.viewW + 4 || py > this.viewH + 4) continue;
-      const edge = (j) => !inDraft.has(j);
-      if (x === 0 || edge(i - 1)) { ctx.moveTo(px, py); ctx.lineTo(px, py + zoom); }
-      if (x === w - 1 || edge(i + 1)) { ctx.moveTo(px + zoom, py); ctx.lineTo(px + zoom, py + zoom); }
-      if (y === 0 || edge(i - w)) { ctx.moveTo(px, py); ctx.lineTo(px + zoom, py); }
-      if (y === this.world.h - 1 || edge(i + w)) { ctx.moveTo(px, py + zoom); ctx.lineTo(px + zoom, py + zoom); }
+    ctx.restore();
+    ctx.save();
+    // The border line: a soft dark edge under a bright one, so it reads on both
+    // pale deserts and dark water.
+    if (loops.length) {
+      path();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(24,20,10,0.55)";
+      ctx.lineWidth = Math.max(3, zoom * 0.42);
+      ctx.stroke();
+      path();
+      ctx.strokeStyle = "#ffe9a8";
+      ctx.lineWidth = Math.max(1.6, zoom * 0.24);
+      ctx.stroke();
     }
-    ctx.stroke();
     // the capital the nation will get: the cell nearest its own middle. This is
     // a pure function of the cell list, so it is computed when the list changes
     // rather than on every frame.
