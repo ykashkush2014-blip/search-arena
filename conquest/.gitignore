@@ -7,3 +7,9 @@ __harness_*.mjs
 node_modules/
 package.json
 package-lock.json
+
+# dev-only render previews
+_crops-*.png
+_shot-*.mjs
+/_t-*.mjs
+/_check-*.mjs

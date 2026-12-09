@@ -107,6 +107,26 @@ async function inMatch(from, to) {
   return { errors, bad };
 }
 
+// The custom-nation editor is a screen of its own, with its own copy: it gets
+// the same wrong-script walk as the picker.
+async function editor(lang) {
+  const { doc, win, errors } = await boot(lang);
+  const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
+  (cards.find((c) => /دولتك الخاصة|Your own nation/i.test(c.textContent)) || cards[1]).click();
+  await sleep(200);
+  doc.getElementById("btn-play").click();
+  await sleep(1400);
+  const canvas = doc.getElementById("custom-canvas");
+  const r = canvas.getBoundingClientRect();
+  const ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, bubbles: true };
+  canvas.dispatchEvent(new win.MouseEvent("pointerdown", ev));
+  canvas.dispatchEvent(new win.MouseEvent("pointerup", ev));
+  await sleep(400);
+  const bad = offences(doc, doc.getElementById("screen-custom"), lang);
+  win.close();
+  return { errors, bad };
+}
+
 const only = process.argv[2];
 const modes = only ? [only] : ["en", "ar"];
 let failed = false;
@@ -118,6 +138,7 @@ const say = (label, r) => {
     (r.bad.length ? `\n     ${r.bad.map((b) => "\n     - " + b).join("")}` : ""));
 };
 for (const lang of modes) say(`picker in ${lang.toUpperCase()}`, await picker(lang));
+for (const lang of modes) say(`nation editor in ${lang.toUpperCase()}`, await editor(lang));
 if (!only || only === "en") say("match: English, then switch to Arabic", await inMatch("en", "ar"));
 if (!only || only === "ar") say("match: Arabic, then switch to English", await inMatch("ar", "en"));
 console.log(failed ? "\nlanguage audit FAILED" : "\nlanguage audit clean: no text in the wrong script on either screen");

@@ -11,6 +11,103 @@ const OFFMAP_LAND = [40, 45, 54];
 const RUIN_COLOR = [104, 88, 68];
 const DEAD_LAND = [40, 40, 46];
 
+// ---------------------------------------------------------------- banners ---
+// A nation's flag is generated, never fetched: the nation's own colour plus a
+// lighter field and an emblem. Drawing it here (instead of shipping images)
+// keeps a 236-nation map light and lets a custom nation have a flag the moment
+// the player types a name.
+
+// The two colours of a flag: the nation colour, and partner tones shifted just
+// far enough to read as a second stripe.
+export function flagColors(color) {
+  const { r, g, b } = color;
+  const dark = { r: Math.round(r * 0.55), g: Math.round(g * 0.55), b: Math.round(b * 0.6) };
+  const light = {
+    r: Math.round(r + (255 - r) * 0.55),
+    g: Math.round(g + (255 - g) * 0.55),
+    b: Math.round(b + (255 - b) * 0.55),
+  };
+  return { base: { r, g, b }, dark, light };
+}
+
+// Flags come from a stable hash of the nation id, so a nation keeps the same
+// banner for the whole match — and the same one on every client.
+const FLAG_PATTERNS = ["stripes", "cross", "chevron", "canton", "diamond", "halves"];
+
+export function flagPattern(id) {
+  return FLAG_PATTERNS[Math.abs(id * 2654435761) % FLAG_PATTERNS.length];
+}
+
+// Paint a flag into a rectangle. Coordinates are in the caller's units, so the
+// same function draws a 12 px map marker and a 64 px picker preview.
+export function drawFlag(ctx, x, y, w, h, nation, opts = {}) {
+  const color = nation.color || { r: 120, g: 130, b: 150 };
+  const { dark, light } = flagColors(color);
+  const rgb = (c) => `rgb(${c.r},${c.g},${c.b})`;
+  const pattern = opts.pattern || flagPattern(nation.id ?? 0);
+  const emblem = nation.emblem || null;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = rgb(color);
+  ctx.fillRect(x, y, w, h);
+  const band = h / 3;
+  if (pattern === "stripes") {
+    ctx.fillStyle = rgb(dark);
+    ctx.fillRect(x, y + band, w, band);
+    ctx.fillStyle = rgb(light);
+    ctx.fillRect(x, y + band * 2, w, band);
+  } else if (pattern === "halves") {
+    ctx.fillStyle = rgb(dark);
+    ctx.fillRect(x, y + h / 2, w, h / 2);
+  } else if (pattern === "cross") {
+    ctx.fillStyle = rgb(light);
+    ctx.fillRect(x + w * 0.4, y, w * 0.2, h);
+    ctx.fillRect(x, y + h * 0.4, w, h * 0.2);
+  } else if (pattern === "canton") {
+    ctx.fillStyle = rgb(dark);
+    ctx.fillRect(x, y, w * 0.45, h * 0.5);
+  } else if (pattern === "chevron") {
+    ctx.fillStyle = rgb(light);
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w * 0.5, y + h * 0.45);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+    ctx.fill();
+  } else if (pattern === "diamond") {
+    ctx.fillStyle = rgb(light);
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y + h * 0.18);
+    ctx.lineTo(x + w * 0.82, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h * 0.82);
+    ctx.lineTo(x + w * 0.18, y + h / 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (emblem && h >= 9) {
+    // The emblem sits on a disc so it stays legible over any stripe behind it.
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const rad = Math.min(w, h) * 0.3;
+    ctx.fillStyle = "rgba(12,14,20,0.55)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffe9a8";
+    ctx.font = `700 ${Math.round(Math.min(w, h) * 0.52)}px "Cairo", system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(emblem, cx, cy + Math.min(w, h) * 0.03);
+  }
+  ctx.restore();
+  // The frame is drawn unclipped and last, so it stays a crisp pixel line.
+  ctx.strokeStyle = "rgba(10,12,18,0.7)";
+  ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.06);
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
 export class Renderer {
   constructor(canvas, world, game) {
     this.canvas = canvas;
@@ -33,6 +130,9 @@ export class Renderer {
     this.dirty = true;
     this.highlight = null;
     this.selected = null;
+    // Custom-nation editor preview: {cells, def} painted on top of the real
+    // map without touching the ownership grid.
+    this.draft = null;
     this.hoverCell = -1;
     this.brush = null;
     this.brushOk = true;
@@ -188,6 +288,48 @@ export class Renderer {
     void owner;
   }
 
+  // The flag band covering a cell of a custom nation. Bands run across the
+  // territory's own bounding box, so the flag reads as a flag on the map
+  // instead of as noise: three horizontal stripes, light / base / dark.
+  flagToneAt(def, i) {
+    if (!def.flagBox) return null;
+    const { x0, y0, x1, y1 } = def.flagBox;
+    const x = i % this.world.w;
+    const y = (i / this.world.w) | 0;
+    const t = (y - y0) / Math.max(1, y1 - y0 + 1);
+    const cx = (x - x0) / Math.max(1, x1 - x0 + 1);
+    // On the map the flag is a tint, not a poster: the bands stay inside the
+    // nation's own colour range, so the country still reads as one colour at a
+    // glance while its pattern shows through. (The flag artwork itself, in the
+    // HUD and the picker, uses the high-contrast version.)
+    const base = def.color;
+    const shade = (k) => ({
+      r: Math.max(0, Math.min(255, Math.round(base.r * k))),
+      g: Math.max(0, Math.min(255, Math.round(base.g * k))),
+      b: Math.max(0, Math.min(255, Math.round(base.b * k))),
+    });
+    const colors = { base: shade(1), dark: shade(0.8), light: shade(1.22) };
+    switch (def.flagPattern) {
+      case "halves":
+        return t < 0.5 ? colors.base : colors.dark;
+      case "cross": {
+        const inCross = cx > 0.4 && cx < 0.6 || t > 0.4 && t < 0.6;
+        return inCross ? colors.light : colors.base;
+      }
+      case "canton":
+        return cx < 0.45 && t < 0.5 ? colors.dark : colors.base;
+      case "diamond": {
+        const d = Math.abs(cx - 0.5) + Math.abs(t - 0.5);
+        return d < 0.34 ? colors.light : colors.base;
+      }
+      case "chevron":
+        return Math.abs(t - 0.55) < cx * 0.6 ? colors.light : colors.base;
+      default:
+        // stripes: three horizontal bands
+        return t < 0.33 ? colors.base : t < 0.66 ? colors.dark : colors.light;
+    }
+  }
+
   // Colour a single cell into the buffer (shared by full & incremental paths).
   paintCell(i) {
     const { world, game } = this;
@@ -220,11 +362,21 @@ export class Renderer {
       buf[b + 2] = DEAD_LAND[2];
       return;
     }
-    const col = (n.def || world.countries[o]).color;
+    const def = n.def || world.countries[o];
+    const col = def.color;
     const sh = world.shade[i] * 0.01;
     let r = col.r * sh;
     let g = col.g * sh;
     let bl = col.b * sh;
+    // A player-made nation wears its flag on its territory: the same bands the
+    // banner uses, painted across the land so the country is recognisable from
+    // its shape *and* its colours at any zoom.
+    const flagTone = def.custom ? this.flagToneAt(def, i) : null;
+    if (flagTone) {
+      r = flagTone.r * sh;
+      g = flagTone.g * sh;
+      bl = flagTone.b * sh;
+    }
     // Bake the border into the pixels: cells that touch another nation (or the
     // sea) get a darker rim, and war fronts glow red. This keeps the map
     // crunchy and pixel-perfect at every zoom level with zero line artefacts.
@@ -958,6 +1110,22 @@ export class Renderer {
       const size = Math.max(3.5, Math.min(9, zoom * 1.9));
       ctx.save();
       ctx.translate(x, y - size * 0.7);
+      // A player-made nation flies its flag over its capital, in the match and
+      // not just in the editor: the whole point of designing one is seeing it
+      // on the map. The territory already carries the flag's bands; this is the
+      // banner on the pole.
+      if (n.def && n.def.custom && n.isPlayer) {
+        const fw = Math.max(26, Math.min(64, zoom * 7));
+        const fh = fw * 0.66;
+        drawFlag(ctx, -fw / 2, -size * 0.7 - fh * 1.05, fw, fh, n.def, {});
+        // The name is drawn later, centred on the capital: this reserves the
+        // banner's box so the label sits *above* it instead of through it.
+        (this._badges || (this._badges = [])).push({
+          x, y: y - size * 0.7 - fh * 1.05, half: fw / 2, h: fh, above: true,
+        });
+        ctx.restore();
+        continue;
+      }
       // Zoomed in, a capital shows its rank in a small gold badge instead of a
       // star — the reference map numbers its capitals — so the biggest empires
       // read as numbered powers. Far out the badge would be a smudge, and the
@@ -1554,19 +1722,24 @@ export class Renderer {
       // place that has to pick the field itself.
       const label = getLang() === "en" ? c.name || n.ar : n.ar || c.name;
       let x = x0;
-      if (x < -60 || y < -30 || x > this.viewW + 60 || y > this.viewH + 30) continue;
+      // A banner marker means the name goes above it, centred on the capital.
+      let labelY = y;
+      if (badge && badge.above) labelY = badge.y + badge.h * 0.5 + size * 0.55;
+      if (x < -60 || labelY < -30 || x > this.viewW + 60 || labelY > this.viewH + 30) continue;
       const half = ctx.measureText(label).width / 2;
       // sit the name beside the number, not on it: the reference writes
       // "2  Hadramawt", number first, then the name with a small gap. In Arabic
       // that line starts on the right, so the number keeps the right side and
       // the name hangs to its left.
-      if (badge) x = getLang() === "ar" ? x0 - badge.half - size * 0.5 - half : x0 + badge.half + size * 0.5 + half;
+      if (badge && !badge.above) {
+        x = getLang() === "ar" ? x0 - badge.half - size * 0.5 - half : x0 + badge.half + size * 0.5 + half;
+      }
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(8,10,16,0.75)";
-      ctx.strokeText(label, x, y);
+      ctx.strokeText(label, x, labelY);
       ctx.fillStyle = n.isPlayer ? "#ffe9a8" : "rgba(255,255,255,0.9)";
-      ctx.fillText(label, x, y);
-      taken.push({ x0: x - half - 4, y0: y - size * 0.75, x1: x + half + 4, y1: y + size * 0.75 });
+      ctx.fillText(label, x, labelY);
+      taken.push({ x0: x - half - 4, y0: labelY - size * 0.75, x1: x + half + 4, y1: labelY + size * 0.75 });
       drawn++;
     }
     ctx.restore();
@@ -1767,6 +1940,90 @@ export class Renderer {
     ctx.restore();
   }
 
+  // The custom-nation draft: a translucent territory in the player's own
+  // colours, its outline, a pulsing ring where the capital will be, and the
+  // flag caption. Drawn on top of the real map so the player sees exactly which
+  // land their country will take (and from whom).
+  drawDraftTerritory(ctx, zoom) {
+    const { cells, def } = this.draft;
+    if (!cells || !cells.length) return;
+    const w = this.world.w;
+    const camX = this.cam.x;
+    const camY = this.cam.y;
+    const size = Math.max(2, Math.ceil(zoom));
+    const colors = flagColors(def.color);
+    const rgb = (c, a = 1) => `rgba(${c.r},${c.g},${c.b},${a})`;
+    // Bands: the same three stripes as the flag, so the preview already looks
+    // like the nation the player is about to found.
+    const xs = [];
+    const ys = [];
+    for (const i of cells) {
+      xs.push(i % w);
+      ys.push((i / w) | 0);
+    }
+    const x0 = Math.min(...xs);
+    const x1 = Math.max(...xs);
+    const y0 = Math.min(...ys);
+    const y1 = Math.max(...ys);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    for (const i of cells) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      const px = (x - camX) * zoom;
+      const py = (y - camY) * zoom;
+      if (px < -size || py < -size || px > this.viewW + size || py > this.viewH + size) continue;
+      const t = (y - y0) / Math.max(1, y1 - y0 + 1);
+      ctx.fillStyle = rgb(t < 0.33 ? colors.base : t < 0.66 ? colors.dark : colors.light, 0.85);
+      ctx.fillRect(px, py, size + 0.5, size + 0.5);
+    }
+    // outline: only the cells with an outside-of-draft neighbour
+    const inDraft = new Set(cells);
+    ctx.strokeStyle = "#ffe9a8";
+    ctx.lineWidth = Math.max(1.5, zoom * 0.28);
+    ctx.beginPath();
+    for (const i of cells) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      const px = (x - camX) * zoom;
+      const py = (y - camY) * zoom;
+      if (px < -4 || py < -4 || px > this.viewW + 4 || py > this.viewH + 4) continue;
+      const edge = (j) => !inDraft.has(j);
+      if (x === 0 || edge(i - 1)) { ctx.moveTo(px, py); ctx.lineTo(px, py + zoom); }
+      if (x === w - 1 || edge(i + 1)) { ctx.moveTo(px + zoom, py); ctx.lineTo(px + zoom, py + zoom); }
+      if (y === 0 || edge(i - w)) { ctx.moveTo(px, py); ctx.lineTo(px + zoom, py); }
+      if (y === this.world.h - 1 || edge(i + w)) { ctx.moveTo(px, py + zoom); ctx.lineTo(px + zoom, py + zoom); }
+    }
+    ctx.stroke();
+    // the capital the nation will get: the cell nearest its own middle
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    let cap = -1;
+    let best = Infinity;
+    for (const i of cells) {
+      const dx = (i % w) - cx;
+      const dy = ((i / w) | 0) - cy;
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; cap = i; }
+    }
+    if (cap >= 0) {
+      const s = this.cellToScreen(cap);
+      const r = Math.max(9, Math.min(20, zoom * 3));
+      ctx.globalAlpha = 0.5 + Math.sin(this.game.time * 3.2) * 0.16;
+      ctx.strokeStyle = "#ffe9a8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      // The flag itself, scaled with the zoom: big enough to read the stripes
+      // and the emblem, small enough not to bury the capital it marks.
+      const fw = Math.max(22, Math.min(54, zoom * 6));
+      drawFlag(ctx, s.x - fw / 2, s.y - r - fw * 0.98, fw, fw * 0.66, def, {});
+    }
+    ctx.restore();
+  }
+
   drawDynamic(ctx, zoom) {
     const game = this.game;
     const id = this.selected != null ? this.selected : this.highlight;
@@ -1784,6 +2041,7 @@ export class Renderer {
         ctx.restore();
       }
     }
+    if (this.draft) this.drawDraftTerritory(ctx, zoom);
     if (this.campaign) this.drawCampaignOverlay(ctx, zoom);
     this.drawAttacks(ctx, zoom);
     this.drawStrikes(ctx, zoom);

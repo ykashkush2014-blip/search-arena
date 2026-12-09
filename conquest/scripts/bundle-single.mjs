@@ -27,6 +27,7 @@ const MODULES = [
   "js/i18n.js",
   "js/data.js",
   "js/world.js",
+  "js/custom.js",
   "js/state.js",
   "js/render.js",
   "js/campaigns.js",

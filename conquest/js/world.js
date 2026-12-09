@@ -142,7 +142,9 @@ export class World {
 
     this.preset = preset;
     this.active = this.countries.map(() => true);
-    if (preset !== "world") {
+    // "custom" means the whole real world stays active: the player's nation is
+    // an extra country painted on top of it, not a different map.
+    if (preset !== "world" && preset !== "custom") {
       const keep = new Set();
       for (const c of this.countries) if (c.region === preset) keep.add(c.id);
       this.active = this.countries.map((c) => keep.has(c.id));

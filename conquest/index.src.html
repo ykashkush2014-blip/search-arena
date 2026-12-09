@@ -100,6 +100,64 @@
     </div>
   </section>
 
+  <!-- ========================== CUSTOM NATION ========================== -->
+  <!-- Draw your own country on the real map: a spot, a size, a shape, a name,
+       a flag and a strength. Everything here is local; the result is one extra
+       nation on the world map, played like any other. -->
+  <section class="screen" id="screen-custom" hidden>
+    <div class="select-head">
+      <button class="icon-btn" id="btn-custom-back">→</button>
+      <div>
+        <h2 id="custom-title">أنشئ دولتك</h2>
+        <p id="custom-sub">اختر مكانها على الخريطة، ارسم حدودها، وسمّها وارفع علمها</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn gold play-now" id="btn-custom-play"><i class="ico">▶</i><span>العب بدولتي</span></button>
+    </div>
+    <div class="select-body custom-body">
+      <aside class="custom-panel">
+        <div class="cp-group">
+          <label class="cp-label" for="custom-name">اسم الدولة</label>
+          <input id="custom-name" class="search" maxlength="22" placeholder="مملكة الصحراء" autocomplete="off" />
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">العلم</span>
+          <div class="flag-preview"><canvas id="custom-flag" width="150" height="96"></canvas></div>
+          <div class="emblem-row" id="custom-emblems"></div>
+          <div class="hue-row" id="custom-hues"></div>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">الحجم</span>
+          <input id="custom-size" class="range" type="range" min="24" max="26000" step="1" value="1200" />
+          <div class="cp-value" id="custom-size-label">—</div>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">الشكل</span>
+          <div class="seg-row" id="custom-shapes">
+            <button class="seg" data-shape="round">دائري</button>
+            <button class="seg" data-shape="long">ممتد</button>
+            <button class="seg" data-shape="wild">وعر</button>
+          </div>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">القوة</span>
+          <div class="seg-row strength-row" id="custom-strength"></div>
+          <p class="cp-hint" id="custom-strength-hint">القوة ترفع سقف جيشك وذهبك وتجنيدك طوال المباراة — والأرض تُحسب من المساحة التي رسمتها.</p>
+        </div>
+        <div class="cp-group">
+          <button class="btn ghost" id="btn-custom-reroll">شكل آخر 🎲</button>
+        </div>
+      </aside>
+      <div class="map-pick custom-map">
+        <canvas id="custom-canvas"></canvas>
+        <div class="pick-hint" id="custom-hint">اضغط على اليابسة لتضع دولتك هناك</div>
+      </div>
+      <aside class="country-card" id="custom-card">
+        <div class="card-empty">لم تُحدَّد الأرض بعد</div>
+      </aside>
+    </div>
+  </section>
+
   <!-- ============================= ONLINE ============================= -->
   <section class="screen" id="screen-online" hidden>
     <div class="online-bg"></div>

@@ -3,6 +3,7 @@
 import { BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MAX_TECH, OPENING_TRUCE, RANKS, RESEARCH } from "./data.js";
 import { t, tnum, getLang } from "./i18n.js";
 import { gridToRle, rleToGrid } from "./world.js";
+import { restoreCustomNation } from "./custom.js";
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
@@ -65,6 +66,8 @@ export class Nation {
     this.ai = null;
     this.cooldown = 0;
     this.agg = null;
+    // Custom nations: their strength as a permanent multiplier (1 = normal).
+    this.power = def.power || 1;
     this.lastAttackAt = -99;
     this.pendingOffers = new Map(); // nation id -> {type:'ceasefire'|'alliance', at}
     this.relationsDirty = true;
@@ -319,7 +322,12 @@ export class Game {
     // follows land more than building spam.
     const cityCap = cities <= 10 ? cities * B.capPerCity : 10 * B.capPerCity + (cities - 10) * B.capPerCity * 0.4;
     const land = Math.sqrt(n.cells) * B.capPerSqrt + n.cells * B.capPerCell;
-    return Math.floor((B.baseCap + cityCap + land) *
+    // A player-made nation's strength is a standing advantage, not just a
+    // starting bonus: the whole point of setting it is to play a strong or a
+    // scrappy country, and a slider that stops mattering after a minute would
+    // be a lie. 0.85× at "very weak" to 1.5× at "very strong".
+    const power = n.power || 1;
+    return Math.floor((B.baseCap + cityCap + land) * power *
       (1 + n.tech.logistics * 0.12) * (1 + n.tech.population * 0.1));
   }
 
@@ -377,7 +385,7 @@ export class Game {
     const agg = n.agg || { factory: 0, port: 0, lab: 0 };
     const economy = n.tech.economy || 0;
     const gold = (B.baseGoldRate + agg.factory * B.goldPerFactory + (agg.port || 0) * B.portGold +
-      n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12);
+      n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1);
     const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1);
     return { gold, research };
   }
@@ -389,7 +397,7 @@ export class Game {
     const eraMult = (ERAS[this.era] || ERAS.modern).armyMult;
     const base = (B.baseTroopRate + (agg.base || 0) * B.troopRatePerBase) * (0.35 + 0.85 * fill);
     const skill = n.ai ? n.ai.skill : 1;
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18);
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1);
   }
 
   attackMult(n) {
@@ -2733,6 +2741,10 @@ export class Game {
       preset: this.world.preset,
       time: this.time,
       playerId: this.player()?.id ?? null,
+      // A player-made nation is not in the world data, so the save carries its
+      // descriptor; without it "continue" would rebuild a world where the
+      // player's own country does not exist.
+      custom: [...this.nations.values()].filter((n) => n.def && n.def.custom).map((n) => ({ ...n.def })),
       owners: Array.from(gridToRle(this.owners)),
       nations,
       attacks: this.attacks.map((a) => ({
@@ -2753,6 +2765,9 @@ export class Game {
   }
 
   static restore(save, world) {
+    // The custom nation has to exist in the country table before the ownership
+    // grid is applied, or every id in the save would point one country off.
+    for (const def of save.custom || []) restoreCustomNation(world, def, null);
     const game = new Game({
       world,
       era: save.era,
