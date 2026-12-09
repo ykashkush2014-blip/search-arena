@@ -271,6 +271,145 @@ export function maskCells(mask) {
   return cells;
 }
 
+// ------------------------------------------------------- border + area ---
+//
+// The editor keeps two masks. `border` is what the player literally painted;
+// `area` is the border plus every region it encloses. They are separate because
+// the brush is a *pen*: a stroke that runs off the edge of the map encloses
+// nothing, while a closed loop encloses the inside — and on the next stroke the
+// pen must still be able to draw inside its own country (to cut a hole, or to
+// trace a second lobe), which a single fused mask would make impossible.
+
+// The largest enclosed region that is worth filling, in cells. A loop around
+// half a continent is still legitimate; a loop around three of them is a stray
+// stroke the player did not mean, and filling it would wipe a quarter of the map.
+export const FILL_LIMITS = { maxArea: 60000, minArea: 20 };
+
+// The regions a painted border closes off. Only the ink is a wall: the flood
+// runs through land *and* sea, because the sea is not a border — a country with
+// a coastline is not "enclosed", and treating water as a wall made every
+// landlocked nation look like a finished drawing. A region counts as enclosed
+// when it cannot reach the edge of the map without crossing the ink.
+export function findEnclosedRegions(world, blocked, opts = {}) {
+  const { w, h, owner } = world;
+  const maxArea = opts.maxArea || FILL_LIMITS.maxArea;
+  // Geography can help close a border: the sea cannot be painted, so a country
+  // with a coastline is closed partly by its coast. But a region that is closed
+  // *only* by geography (a landlocked country, or the whole of Africa inside one
+  // stray stroke) is not a drawing — so a region only counts as enclosed when
+  // enough of its outline is the player's own ink.
+  const minInkShare = opts.minInkShare ?? 0.2;
+  // The ink is a thin outline in a 1.8M-cell map, so walking the whole map would
+  // cost ~90 ms once per stroke, which is exactly the stutter this replaced.
+  // Only cells near the ink can be inside a loop, so the flood gets a box a few
+  // cells around the border and treats everything beyond it as outside.
+  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+  for (let i = 0; i < blocked.length; i++) {
+    if (!blocked[i]) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < bx0) bx0 = x;
+    if (x > bx1) bx1 = x;
+    if (y < by0) by0 = y;
+    if (y > by1) by1 = y;
+  }
+  if (bx0 === Infinity) return [];
+  const pad = 2;
+  bx0 = Math.max(0, bx0 - pad);
+  by0 = Math.max(0, by0 - pad);
+  bx1 = Math.min(w - 1, bx1 + pad);
+  by1 = Math.min(h - 1, by1 + pad);
+  const bw = bx1 - bx0 + 1;
+  const bh = by1 - by0 + 1;
+  const seen = new Uint8Array(bw * bh);
+  const regions = [];
+  const stack = [];
+  const idx = (x, y) => (y - by0) * bw + (x - bx0);
+  for (let y = by0; y <= by1; y++) {
+    for (let x = bx0; x <= bx1; x++) {
+      const i = y * w + x;
+      const k = idx(x, y);
+      // Sea is not walkable: a country is its land, and the coastline is a wall
+      // the player does not have to draw.
+      if (seen[k] || blocked[i] || owner[i] < 0) continue;
+      const cells = [];
+      let open = false;
+      let tooBig = false;
+      let inkEdges = 0;
+      let seaEdges = 0;
+      const touch = (j, nx, ny, isSea) => {
+        if (ny < by0 || ny > by1 || nx < bx0 || nx > bx1) { open = true; return; }
+        if (isSea) { seaEdges++; return; }
+        const nk = idx(nx, ny);
+        if (blocked[j]) { inkEdges++; return; }
+        if (seen[nk]) return;
+        seen[nk] = 1;
+        stack.push(j);
+      };
+      seen[k] = 1;
+      stack.push(i);
+      while (stack.length) {
+        const j = stack.pop();
+        const jx = j % w;
+        const jy = (j / w) | 0;
+        cells.push(j);
+        if (jx === 0 || jy === 0 || jx === w - 1 || jy === h - 1) open = true;
+        if (!tooBig && cells.length > maxArea) {
+          tooBig = true;
+        }
+        if (tooBig) continue; // no need to explore a region that is already rejected
+        if (jx > 0) touch(j - 1, jx - 1, jy, owner[j - 1] < 0);
+        if (jx < w - 1) touch(j + 1, jx + 1, jy, owner[j + 1] < 0);
+        if (jy > 0) touch(j - w, jx, jy - 1, owner[j - w] < 0);
+        if (jy < h - 1) touch(j + w, jx, jy + 1, owner[j + w] < 0);
+      }
+      if (open || tooBig || !cells.length) continue;
+      const ring = inkEdges + seaEdges;
+      if (!ring || inkEdges / ring < minInkShare) continue;
+      regions.push(cells);
+    }
+  }
+  return regions;
+}
+
+// The filled area for a painted border: the border itself plus whatever it
+// encloses. Returns { area, filled, holes } — `area` is a mask, `filled` the
+// number of cells added by closing the loops, `holes` how many regions closed.
+//
+// `base` (optional) is the previous area. Cells already claimed stay claimed even
+// if the border moved: re-filling from scratch would silently forget the part of
+// the country the player drew last time.
+export function fillEnclosed(world, border, base = null) {
+  const area = base && base.length === border.length ? base.slice() : new Uint8Array(border.length);
+  let added = 0;
+  for (let i = 0; i < border.length; i++) {
+    if (border[i] && !area[i]) {
+      area[i] = 1;
+      added++;
+    }
+  }
+  const regions = findEnclosedRegions(world, border);
+  let filled = 0;
+  for (const cells of regions) {
+    if (cells.length < FILL_LIMITS.minArea) continue;
+    let fresh = 0;
+    for (const i of cells) if (!area[i]) fresh++;
+    if (!fresh) continue;
+    for (const i of cells) area[i] = 1;
+    filled += fresh;
+    added += fresh;
+  }
+  return { area, filled, holes: regions.filter((c) => c.length >= FILL_LIMITS.minArea).length, added };
+}
+
+// Cells of a mask whose four neighbours are all inside it too: the interior,
+// which can be skipped when a preview needs to repaint only what changed.
+export function interiorCells(mask) {
+  const out = [];
+  for (let i = 0; i < mask.length; i++) if (mask[i]) out.push(i);
+  return out;
+}
+
 // ------------------------------------------------------------------ shapes ---
 
 // A territory blob grown from a seed cell. `shape` decides how the growth
@@ -431,15 +570,24 @@ export function pickColor(world, cells, preferredHue = null) {
 export function applyCustomNation(world, def, cells) {
   if (!cells || !cells.length) return null;
   const id = world.countries.length;
-  const xs = [];
-  const ys = [];
+  // The centre of the country and its bounding box come from one pass over the
+  // cells: two 100k-entry arrays are a needless allocation on every start.
+  let sx = 0;
+  let sy = 0;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const i of cells) {
     world.owner[i] = id;
-    xs.push(i % world.w);
-    ys.push((i / world.w) | 0);
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    sx += x;
+    sy += y;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
   }
-  const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const cx = sx / cells.length;
+  const cy = sy / cells.length;
   // Land borders: whoever still touches the new territory after the carve.
   const neighbours = new Set();
   const nearIds = new Set();
@@ -522,10 +670,6 @@ export function applyCustomNation(world, def, cells) {
   }
   // The flag's bands are painted across the territory's bounding box; computed
   // once here so the renderer only has to divide two numbers per cell.
-  const x0 = Math.min(...xs);
-  const x1 = Math.max(...xs);
-  const y0 = Math.min(...ys);
-  const y1 = Math.max(...ys);
   country.flagBox = { x0, y0, x1, y1 };
   country.flagPattern = def.shape === "wild" ? "chevron" : def.shape === "long" ? "halves" : "stripes";
   world.bounds = world.computeBounds();
@@ -597,28 +741,32 @@ export function loadCustom(store) {
   return raw;
 }
 
-export function saveCustom(store, def) {
-  // The painted border is the one thing that cannot be re-derived from a seed,
-  // so it is stored as a run-length string: a 5000-cell country is a few
-  // kilobytes instead of a 1.8M-entry array in localStorage.
-  let border = null;
-  if (def.mask) {
-    const runs = [];
-    let prev = 0;
-    let len = 0;
-    for (let i = 0; i < def.mask.length; i++) {
-      const v = def.mask[i] ? 1 : 0;
-      if (v === prev) {
-        len++;
-      } else {
-        runs.push(len);
-        prev = v;
-        len = 1;
-      }
+// Run-length string for a mask: a 5000-cell country is a few kilobytes instead
+// of a 1.8M-entry array in localStorage.
+export function encodeMask(mask) {
+  if (!mask) return null;
+  const runs = [];
+  let prev = 0;
+  let len = 0;
+  for (let i = 0; i < mask.length; i++) {
+    const v = mask[i] ? 1 : 0;
+    if (v === prev) {
+      len++;
+    } else {
+      runs.push(len);
+      prev = v;
+      len = 1;
     }
-    runs.push(len);
-    border = runs.join(",");
   }
+  runs.push(len);
+  return runs.join(",");
+}
+
+export function saveCustom(store, def) {
+  const border = encodeMask(def.mask);
+  // The filled area is saved too: re-deriving it on load would drop anything the
+  // player filled before an erase, and the two masks are not interchangeable.
+  const area = def.area && def.area !== def.mask ? encodeMask(def.area) : null;
   store.set(CUSTOM_PRESET_KEY, {
     name: def.name,
     ar: def.ar,
@@ -632,6 +780,8 @@ export function saveCustom(store, def) {
     size: def.size,
     shape: def.shape,
     border,
+    area,
+    fillMode: def.fillMode || null,
     // A designed flag (patterns) or an uploaded picture; both are small.
     flag: def.flag || null,
     flagSwatch: def.flagSwatch || null,

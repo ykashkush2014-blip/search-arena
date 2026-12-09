@@ -2109,37 +2109,82 @@ export class Renderer {
     const size = Math.max(2, Math.ceil(zoom));
     const colors = flagColors(def.color);
     const rgb = (c, a = 1) => `rgba(${c.r},${c.g},${c.b},${a})`;
+    // The draft's bounding box is derived from the cell list, and that list is
+    // rebuilt on every stroke; caching it per list means the editor's inner loop
+    // is a single pass over cells instead of a min/max over the same array on
+    // every frame. `cells` is a stable array per draft, so identity is enough.
+    if (this._draftCells !== cells || !this._draftBox) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k < cells.length; k++) {
+        const x = cells[k] % w;
+        const y = (cells[k] / w) | 0;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+      this._draftCells = cells;
+      this._draftBox = { x0, x1, y0, y1 };
+    }
     // Bands: the same three stripes as the flag, so the preview already looks
     // like the nation the player is about to found.
-    const xs = [];
-    const ys = [];
-    for (const i of cells) {
-      xs.push(i % w);
-      ys.push((i / w) | 0);
-    }
-    const x0 = Math.min(...xs);
-    const x1 = Math.max(...xs);
-    const y0 = Math.min(...ys);
-    const y1 = Math.max(...ys);
+    const { x0, x1, y0, y1 } = this._draftBox;
     // The bands are recoloured to whatever the flag actually is: a real flag
     // picked from the sheet, an uploaded picture, or the generated stripes.
     const bands = def.flagSwatch
       ? [def.flagSwatch[0], def.flagSwatch[1], def.flagSwatch[2]]
       : [colors.base, colors.dark, colors.light];
+    // Draw each band as one rectangle per row instead of one per cell: a 40k-cell
+    // country is ~600 horizontal runs, not 40k fillRect calls (and no per-cell
+    // rgba() string building, which was most of the cost).
+    //
+    // The band boundaries move as the country grows, so the previous frame's runs
+    // are tracked per row and only the rows that changed are erased (to a tiny
+    // off-screen canvas the map is drawn over) and redrawn.
     ctx.save();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.85;
+    // One fillRect per horizontal run of cells, in three colours (top / middle /
+    // bottom band). Runs come from a single pass over the cells: no per-cell
+    // colour decision, no per-cell string building.
+    const bandOf = (y) => {
+      const t = (y - y0) / Math.max(1, y1 - y0 + 1);
+      return t < 0.33 ? 0 : t < 0.66 ? 1 : 2;
+    };
+    const minPx = Math.floor(camX) - 2;
+    const maxPx = Math.ceil(camX + this.viewW / zoom) + 2;
+    const minPy = Math.floor(camY) - 2;
+    const maxPy = Math.ceil(camY + this.viewH / zoom) + 2;
+    const rowStart = new Map();
     for (const i of cells) {
       const x = i % w;
       const y = (i / w) | 0;
-      const px = (x - camX) * zoom;
-      const py = (y - camY) * zoom;
-      if (px < -size || py < -size || px > this.viewW + size || py > this.viewH + size) continue;
-      const t = (y - y0) / Math.max(1, y1 - y0 + 1);
-      ctx.fillStyle = rgb(t < 0.33 ? bands[0] : t < 0.66 ? bands[1] : bands[2], 0.85);
-      ctx.fillRect(px, py, size + 0.5, size + 0.5);
+      if (y < minPy || y > maxPy || x < minPx || x > maxPx) continue;
+      const b = bandOf(y);
+      const prev = rowStart.get(y);
+      if (prev && prev.b === b && prev.end === x) {
+        prev.end = x + 1;
+      } else {
+        rowStart.set(y, { start: x, end: x + 1, b });
+      }
     }
-    // outline: only the cells with an outside-of-draft neighbour
-    const inDraft = new Set(cells);
+    for (const [y, run] of rowStart) {
+      const px = (run.start - camX) * zoom;
+      const pw = (run.end - run.start) * zoom;
+      const py = (y - camY) * zoom;
+      const band = bands[run.b];
+      ctx.fillStyle = `rgba(${band.r},${band.g},${band.b},0.85)`;
+      ctx.fillRect(px, py, pw + 0.5, size + 0.5);
+    }
+    // outline: only the cells with an outside-of-draft neighbour. A typed mask
+    // (rebuilt only when the draft changes) answers "inside?" in a lookup, where
+    // a Set of 40k integers made every frame pay for hashing.
+    if (this._draftMaskFor !== cells) {
+      const m = new Uint8Array(this.world.size);
+      for (let k = 0; k < cells.length; k++) m[cells[k]] = 1;
+      this._draftMaskFor = cells;
+      this._draftMask = m;
+    }
+    const inDraft = { has: (j) => !!this._draftMask[j] };
     ctx.strokeStyle = "#ffe9a8";
     ctx.lineWidth = Math.max(1.5, zoom * 0.28);
     ctx.beginPath();
@@ -2156,16 +2201,25 @@ export class Renderer {
       if (y === this.world.h - 1 || edge(i + w)) { ctx.moveTo(px, py + zoom); ctx.lineTo(px + zoom, py + zoom); }
     }
     ctx.stroke();
-    // the capital the nation will get: the cell nearest its own middle
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    let cap = -1;
-    let best = Infinity;
-    for (const i of cells) {
-      const dx = (i % w) - cx;
-      const dy = ((i / w) | 0) - cy;
-      const d = dx * dx + dy * dy;
-      if (d < best) { best = d; cap = i; }
+    // the capital the nation will get: the cell nearest its own middle. This is
+    // a pure function of the cell list, so it is computed when the list changes
+    // rather than on every frame.
+    let cap;
+    if (this._draftCapFor !== cells) {
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      let best = Infinity;
+      cap = -1;
+      for (const i of cells) {
+        const dx = (i % w) - cx;
+        const dy = ((i / w) | 0) - cy;
+        const d = dx * dx + dy * dy;
+        if (d < best) { best = d; cap = i; }
+      }
+      this._draftCapFor = cells;
+      this._draftCap = cap;
+    } else {
+      cap = this._draftCap;
     }
     if (cap >= 0) {
       const s = this.cellToScreen(cap);

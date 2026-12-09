@@ -7,6 +7,13 @@
 //   • Numbers never appear in a key; those use swapPatterns() in i18n.js.
 //   • A key that is only a JS/HTML fragment is intentionally absent.
 export const EN = {
+  "إغلاق وملء المنطقة": "Close and fill the area",
+  "فرشاة فقط": "Brush only",
+  "املأ المنطقة المحاطة الآن": "Fill the enclosed area now",
+  "أُغلقت الحدود — مُلئت {n} خلية": "Border closed — filled {n} cells",
+  "مُلئت {n} خلية داخل الحدود": "Filled {n} cells inside the border",
+  "لا توجد منطقة مغلقة بعد — أكمل رسم الحدود حولها": "No closed area yet — finish the border around it",
+  "ارسم حدود دولتك بالفرشاة على الخريطة. عندما تُغلق الحدود حول منطقة، تُملأ تلقائيًا. 🖱️ اسحب بالزر الأيمن للتحريك، وعجلة الفأرة للتكبير.": "Draw your country's border with the brush. When the border closes around an area, it fills in automatically. 🖱️ Right-drag to move, wheel to zoom.",
   "حجم تلقائي (ملء أو حوصلة)": "Automatic size (fill or grow)",
   "كبّر الرسم": "Grow the drawing",
   "⤢ كبّر الرسم بنفس الشكل": "⤢ Grow the drawing, same shape",
