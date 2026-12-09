@@ -822,6 +822,32 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .seg.active { border-color: var(--gold); color: var(--gold); background: rgba(244,210,122,0.12); }
 .strength-row .seg { font-size: 11px; }
 .range { width: 100%; accent-color: var(--gold); }
+/* --- flag sources: design / upload / a real country's flag --- */
+.flag-src-row .seg { font-size: 11.5px; padding: 6px 3px; }
+.flag-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px;
+  max-height: 168px; overflow-y: auto; padding: 6px;
+  background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 9px;
+}
+.flag-cell {
+  padding: 0; border: 2px solid transparent; border-radius: 5px; overflow: hidden;
+  background: #0b1220; cursor: pointer; line-height: 0;
+}
+.flag-cell canvas { width: 100%; height: auto; display: block; }
+.flag-cell:hover { border-color: var(--line-2); }
+.flag-cell.active { border-color: var(--gold); }
+.power-input {
+  font-size: 17px; font-weight: 800; letter-spacing: 1px; text-align: center;
+  color: var(--gold); font-variant-numeric: tabular-nums;
+}
+.power-presets .seg { font-size: 10.5px; padding: 5px 2px; }
+#custom-area { font-size: 13px; color: var(--text); }
+#custom-area b { color: var(--gold); }
+/* The border is painted, so the canvas is a brush, not a map to click twice. */
+.custom-map canvas { touch-action: none; }
+.custom-map canvas.painting { cursor: crosshair; }
+.flag-preview canvas { border-radius: 4px; }
+.custom-map .pick-hint { pointer-events: none; }
 .custom-map { position: relative; }
 .custom-map canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 /* the live preview of what will be carved out */

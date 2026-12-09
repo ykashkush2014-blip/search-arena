@@ -4,12 +4,79 @@
 // calls so a 1.8M-cell map stays smooth.
 import { BUILDING_BY_KEY } from "./data.js";
 import { getLang, t, arabicDigits } from "./i18n.js";
+import { FLAG_SHEET, FLAG_SHEET_SIZE, FLAG_TILE, FLAG_INDEX, unpackFlags } from "./flags.js";
 
 const OCEAN_DEEP = [13, 24, 39];
 const OCEAN_SHALLOW = [26, 50, 76];
 const OFFMAP_LAND = [40, 45, 54];
 const RUIN_COLOR = [104, 88, 68];
 const DEAD_LAND = [40, 40, 46];
+
+// -------------------------------------------------------------- flag atlas ---
+// Real country flags, baked into one sprite sheet at build time
+// (scripts/gen-flags.mjs) instead of fetched per country: 233 requests and 233
+// decoders on a 236-nation map is exactly the kind of thing that makes a map
+// take a second to paint. The sheet is a data URL, so it works from file://,
+// offline, and inside the single-file build.
+let flagSheet = null;
+let flagSheetReady = false;
+
+export function loadFlags() {
+  if (flagSheetReady) return Promise.resolve(flagSheet);
+  // DecompressionStream is the one browser API this needs; a very old browser
+  // simply keeps the generated banners, which every screen already falls back to.
+  if (typeof DecompressionStream === "undefined") return Promise.resolve(null);
+  return unpackFlags(FLAG_SHEET, FLAG_SHEET_SIZE)
+    .then((canvas) => {
+      // A canvas is a valid drawImage() source everywhere, and it is what
+      // unpacking produced: the sheet never exists as an image element.
+      flagSheet = canvas;
+      flagSheetReady = true;
+      return canvas;
+    })
+    .catch(() => null);
+}
+
+// Test seam: some checks (and the shot harnesses) already hold an unpacked
+// sheet and want the renderer to use it without a DecompressionStream.
+export function useFlagSheet(canvas) {
+  flagSheet = canvas || null;
+  flagSheetReady = !!canvas;
+  return flagSheet;
+}
+
+export function flagsReady() {
+  return flagSheetReady;
+}
+
+// The sheet rectangle for a country, or null when it has no artwork (the
+// custom nation does not: the player brings or designs its flag).
+export function flagRect(iso) {
+  const box = FLAG_INDEX[String(iso || "").toUpperCase()];
+  if (!box || !flagSheet) return null;
+  return { sx: box[0], sy: box[1], sw: FLAG_TILE.w, sh: FLAG_TILE.h };
+}
+
+// Paint a real flag into a rectangle. `fit` is "stretch" (fill the box, used by
+// the HUD chip and the capital banner) or "contain" (keep the flag's aspect,
+// used where the box is not the flag's shape).
+export function drawCountryFlag(ctx, iso, x, y, w, h, opts = {}) {
+  const r = flagRect(iso);
+  if (!r) return false;
+  const smooth = opts.smooth ?? (w > FLAG_TILE.w * 0.5);
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = smooth;
+  if (opts.contain) {
+    const k = Math.min(w / r.sw, h / r.sh);
+    const dw = r.sw * k;
+    const dh = r.sh * k;
+    ctx.drawImage(flagSheet, r.sx, r.sy, r.sw, r.sh, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  } else {
+    ctx.drawImage(flagSheet, r.sx, r.sy, r.sw, r.sh, x, y, w, h);
+  }
+  ctx.imageSmoothingEnabled = prev;
+  return true;
+}
 
 // ---------------------------------------------------------------- banners ---
 // A nation's flag is generated, never fetched: the nation's own colour plus a
@@ -41,6 +108,32 @@ export function flagPattern(id) {
 // Paint a flag into a rectangle. Coordinates are in the caller's units, so the
 // same function draws a 12 px map marker and a 64 px picker preview.
 export function drawFlag(ctx, x, y, w, h, nation, opts = {}) {
+  // A player-made nation's flag can come from an uploaded image; a real
+  // country's is a tile in the baked sheet. Both win over the procedural
+  // banner, which stays as the fallback for a draft that has neither yet.
+  if (nation.flag && flagSheet) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.drawImage(nation.flag, x, y, w, h);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(10,12,18,0.7)";
+    ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.06);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    return;
+  }
+  // A real country, or a player-made one that chose a real flag: straight from
+  // the sheet. The ISO code is the key — a custom nation keeps its own initials
+  // in `iso` for the HUD text, so it points at the sheet with `flagIso`.
+  const artIso = (nation.custom ? nation.flagIso : nation.iso) || null;
+  if (artIso && flagSheet && FLAG_INDEX[String(artIso).toUpperCase()]) {
+    drawCountryFlag(ctx, artIso, x, y, w, h, { smooth: h >= 18 });
+    ctx.strokeStyle = "rgba(10,12,18,0.7)";
+    ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.06);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    return;
+  }
   const color = nation.color || { r: 120, g: 130, b: 150 };
   const { dark, light } = flagColors(color);
   const rgb = (c) => `rgb(${c.r},${c.g},${c.b})`;
@@ -288,6 +381,25 @@ export class Renderer {
     void owner;
   }
 
+  // A flag swatch is worth painting only if it has some colour in it: three
+  // tones that are all near-white, or all the same, carry no information and
+  // would just paint the country pale.
+  swatchIsReadable(sw) {
+    let lo = 255;
+    let hi = 0;
+    let chroma = 0;
+    for (const c of sw) {
+      const mx = Math.max(c.r, c.g, c.b);
+      const mn = Math.min(c.r, c.g, c.b);
+      chroma = Math.max(chroma, mx - mn);
+      const l = (mx + mn) / 2;
+      lo = Math.min(lo, l);
+      hi = Math.max(hi, l);
+    }
+    if (hi < 96) return true; // a dark flag is still a colour on the map
+    return hi - lo >= 42 || chroma >= 48;
+  }
+
   // The flag band covering a cell of a custom nation. Bands run across the
   // territory's own bounding box, so the flag reads as a flag on the map
   // instead of as noise: three horizontal stripes, light / base / dark.
@@ -309,6 +421,23 @@ export class Renderer {
       b: Math.max(0, Math.min(255, Math.round(base.b * k))),
     });
     const colors = { base: shade(1), dark: shade(0.8), light: shade(1.22) };
+    // A flag picked from the sheet, or an uploaded picture, echoes onto the
+    // land as *light and shade* of the nation's own colour — never as the flag's
+    // own hues. Painting the real red/white/black bands of Egypt across a
+    // player's territory a few hundred kilometres away reads as a second Egypt;
+    // brightness alone keeps the country one colour on a war map (which is how
+    // you find your own land) while the flag still shows through. The flag
+    // artwork itself, on the capital's pole, says whose it is.
+    const sw = def.flagSwatch;
+    if (sw && this.swatchIsReadable(sw)) {
+      const lum = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+      const l = sw.map(lum);
+      const mean = Math.max(1, (l[0] + l[1] + l[2]) / 3);
+      const r = (t < 0.5 ? l[0] : t < 0.8 ? l[1] : l[2]) / mean;
+      // A third of the difference is enough to see the flag's shape; the rest
+      // of the range would turn the country into a poster of it.
+      return shade(Math.max(0.84, Math.min(1.16, 1 + (r - 1) * 0.36)));
+    }
     switch (def.flagPattern) {
       case "halves":
         return t < 0.5 ? colors.base : colors.dark;
@@ -1131,6 +1260,27 @@ export class Renderer {
       // read as numbered powers. Far out the badge would be a smudge, and the
       // star carries the same "this is a capital" meaning at a glance.
       const rank = zoom >= 2.4 ? this.capitalRank(n) : 0;
+      // Zoomed in, a real country's capital also flies its flag on a short pole,
+      // under the rank badge: the map itself carries the flags, not just the
+      // HUD and the lists. Small, because 236 flags at full size would bury the
+      // borders the player is fighting over.
+      const fiso = n.def ? (n.def.custom ? n.def.flagIso : n.def.iso) : null;
+      if (zoom >= 3.2 && fiso && flagSheet && FLAG_INDEX[String(fiso).toUpperCase()]) {
+        const fw = Math.max(16, Math.min(34, zoom * 3.4));
+        const fh = fw * 0.65;
+        const fy = -size * 0.7 - fh - (rank ? Math.max(12, Math.min(19, zoom * 2.5)) * 0.62 : 0);
+        ctx.strokeStyle = "rgba(12,14,20,0.85)";
+        ctx.lineWidth = Math.max(1, fw * 0.045);
+        ctx.beginPath();
+        ctx.moveTo(-fw / 2, fy);
+        ctx.lineTo(-fw / 2, fy + fh + 2);
+        ctx.stroke();
+        drawCountryFlag(ctx, fiso, -fw / 2, fy, fw, fh, { smooth: fh >= 18 });
+        ctx.strokeStyle = "rgba(10,12,18,0.75)";
+        ctx.lineWidth = Math.max(1, fw * 0.04);
+        ctx.strokeRect(-fw / 2, fy, fw, fh);
+        (this._badges || (this._badges = [])).push({ x, y: y + fy, half: fw / 2, h: fh, above: true });
+      }
       if (rank) {
         const num = getLang() === "ar" ? arabicDigits(String(rank)) : String(rank);
         const bs = Math.max(11, Math.min(19, zoom * 2.5));
@@ -1723,8 +1873,14 @@ export class Renderer {
       const label = getLang() === "en" ? c.name || n.ar : n.ar || c.name;
       let x = x0;
       // A banner marker means the name goes above it, centred on the capital.
+      // Above the *banner*, not below: the banner sits over the capital, so a
+      // label placed under it lands on the star. When there is no room left at
+      // the top of the screen the name drops below the banner instead.
       let labelY = y;
-      if (badge && badge.above) labelY = badge.y + badge.h * 0.5 + size * 0.55;
+      if (badge && badge.above) {
+        const up = badge.y - badge.h * 0.5 - size * 0.45;
+        labelY = up > size ? up : badge.y + badge.h * 0.5 + size * 1.35;
+      }
       if (x < -60 || labelY < -30 || x > this.viewW + 60 || labelY > this.viewH + 30) continue;
       const half = ctx.measureText(label).width / 2;
       // sit the name beside the number, not on it: the reference writes
@@ -1965,6 +2121,11 @@ export class Renderer {
     const x1 = Math.max(...xs);
     const y0 = Math.min(...ys);
     const y1 = Math.max(...ys);
+    // The bands are recoloured to whatever the flag actually is: a real flag
+    // picked from the sheet, an uploaded picture, or the generated stripes.
+    const bands = def.flagSwatch
+      ? [def.flagSwatch[0], def.flagSwatch[1], def.flagSwatch[2]]
+      : [colors.base, colors.dark, colors.light];
     ctx.save();
     ctx.globalAlpha = 1;
     for (const i of cells) {
@@ -1974,7 +2135,7 @@ export class Renderer {
       const py = (y - camY) * zoom;
       if (px < -size || py < -size || px > this.viewW + size || py > this.viewH + size) continue;
       const t = (y - y0) / Math.max(1, y1 - y0 + 1);
-      ctx.fillStyle = rgb(t < 0.33 ? colors.base : t < 0.66 ? colors.dark : colors.light, 0.85);
+      ctx.fillStyle = rgb(t < 0.33 ? bands[0] : t < 0.66 ? bands[1] : bands[2], 0.85);
       ctx.fillRect(px, py, size + 0.5, size + 0.5);
     }
     // outline: only the cells with an outside-of-draft neighbour

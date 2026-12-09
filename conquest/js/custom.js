@@ -9,32 +9,90 @@
 // written into the ownership grid. Nothing else in the game needs to know it is
 // custom: it has an id, a colour, a capital and a home territory like any other.
 import { countryColor, gridToRle } from "./world.js";
+import { BALANCE } from "./data.js";
 
 // A nation needs a few cells to be worth playing, and the map runs out of
 // contiguous land long before a player is satisfied; these bound the brush.
 export const CUSTOM_LIMITS = {
-  minCells: 24,
-  maxCells: 26000,
-  minStrength: 1,
-  maxStrength: 5,
+  minCells: 12,
+  // The map has 553k land cells; past a fifth of the world the "conquest" is
+  // already won, and the growth passes get slow enough to feel like a bug.
+  maxCells: 120000,
+  // Power is a number the player types, so these bound it rather than pick it.
+  minPower: 100,
+  maxPower: 100000000,
 };
 
-// Strength is a multiplier on the starting army and treasury, on top of what
-// the territory itself provides. 3 (the middle) is an even start.
-// `power` is a standing multiplier (army cap, regeneration, gold, attack) and
-// `army` / `gold` only scale the first minute. 1 = an ordinary nation.
-export const STRENGTH_LABELS = [
-  { id: 1, ar: "ضعيف جدًا", en: "Very weak", army: 0.55, gold: 0.7, power: 0.85 },
-  { id: 2, ar: "ضعيف", en: "Weak", army: 0.8, gold: 0.9, power: 0.93 },
-  { id: 3, ar: "متوازن", en: "Balanced", army: 1, gold: 1, power: 1 },
-  { id: 4, ar: "قوي", en: "Strong", army: 1.5, gold: 1.4, power: 1.22 },
-  { id: 5, ar: "قوي جدًا", en: "Very strong", army: 2.2, gold: 1.9, power: 1.5 },
+// --- power ---------------------------------------------------------------
+// The player types a number: that is the army ceiling at the start of the
+// match, and the multiplier applies to gold and recruitment too. Internally a
+// nation's `power` stays a multiplier (the simulation, the AI and the saves all
+// multiply by it), so the number is converted against the nation's own natural
+// capacity — the country then starts with exactly the army cap it was given.
+export const POWER_REFERENCE = 4000;
+export const POWER_REFERENCE_CELLS = 1200;
+
+// The army ceiling a country of `cells` cells would have with no special power:
+// the simulation's own formula, so the number a player types means what the HUD
+// will show. Kept in step with Game.capacityOf (BALANCE.baseCap + sqrt·capPerSqrt
+// + cells·capPerCell).
+export function naturalCapacity(cells) {
+  const n = Math.max(1, cells | 0);
+  return BALANCE.baseCap + Math.sqrt(n) * BALANCE.capPerSqrt + n * BALANCE.capPerCell;
+}
+
+// A typed power becomes a *multiplier* relative to this nation's own natural
+// capacity, so typing 1,000,000 for a 1,200-cell country really does start it
+// with a one-million army cap — and the multiplier then carries into every
+// later turn, so the country keeps growing proportionally.
+export function powerFromNumber(n, cells = POWER_REFERENCE_CELLS) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return 1;
+  const ratio = v / naturalCapacity(cells);
+  return Math.max(0.002, Math.min(5000, ratio));
+}
+
+export function powerToNumber(power, cells = POWER_REFERENCE_CELLS) {
+  return Math.round(naturalCapacity(cells) * (power || 1));
+}
+
+// Suggested figures, weakest to strongest, so the field is not a blank box.
+export const POWER_PRESETS = [2000, 4000, 10000, 50000, 250000, 1000000];
+
+// Strength tiers are gone as a control, but the country card still describes a
+// power in words: a nation whose ceiling is a million does deserve "legendary".
+export const POWER_TIERS = [
+  { upTo: 2500, ar: "ضعيف", en: "Weak" },
+  { upTo: 6000, ar: "متوازن", en: "Balanced" },
+  { upTo: 20000, ar: "قوي", en: "Strong" },
+  { upTo: 100000, ar: "قوي جدًا", en: "Very strong" },
+  { upTo: 400000, ar: "جبار", en: "Titanic" },
+  { upTo: Infinity, ar: "أسطوري", en: "Legendary" },
 ];
 
-// The power multiplier a strength id means, for the simulation.
-export function powerOf(strength) {
-  const s = STRENGTH_LABELS.find((x) => x.id === strength) || STRENGTH_LABELS[2];
-  return s.power;
+export function powerTier(n) {
+  const v = Number(n) || 0;
+  return POWER_TIERS.find((x) => v <= x.upTo) || POWER_TIERS[POWER_TIERS.length - 1];
+}
+
+// Parse what a player typed ("1,000,000", "١٠٠٠٠٠٠", "1.5m", "500k") into a
+// number. Returns null for something that is not a number at all.
+export function parsePower(raw) {
+  if (raw == null) return null;
+  let str = String(raw).trim().toLowerCase();
+  if (!str) return null;
+  // Arabic-Indic digits, so a player typing on an Arabic keyboard is not told
+  // their number is invalid.
+  str = str.replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  let mult = 1;
+  if (/[km]$/.test(str)) {
+    mult = str.endsWith("m") ? 1000000 : 1000;
+    str = str.slice(0, -1);
+  }
+  str = str.replace(/[,٬\s_]/g, "");
+  const v = Number(str);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  return Math.round(Math.min(CUSTOM_LIMITS.maxPower, Math.max(CUSTOM_LIMITS.minPower, v * mult)));
 }
 
 // Flag emblems, drawn by the renderer in the nation's own colours. Text, not
@@ -62,6 +120,155 @@ export function hslTriple(h, s, l) {
   else [r, g, b] = [c, 0, x];
   const m = l - c / 2;
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+// ------------------------------------------------------------ free painting ---
+// The editor's brush. Everything here works on a Uint8Array mask of the map
+// (1 = land the player has painted), so the map's ownership grid is never
+// touched while drawing: the draft is a picture until "play" turns it into a
+// nation.
+export function brushCells(world, mask, cx, cy, radius, paint) {
+  const { w, h, owner } = world;
+  const r = Math.max(0, radius | 0);
+  const r2 = r * r;
+  let changed = 0;
+  for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      if (dx * dx + dy * dy > r2) continue;
+      const i = y * w + x;
+      if (owner[i] < 0) continue; // sea is not paintable, ever
+      if (paint) {
+        if (!mask[i]) {
+          mask[i] = 1;
+          changed++;
+        }
+      } else if (mask[i]) {
+        mask[i] = 0;
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+// Paint or erase a straight line between two cells: pointer events arrive every
+// few pixels, and a fast drag must not leave a dotted border.
+export function brushLine(world, mask, x0, y0, x1, y1, radius, paint) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+  let changed = 0;
+  for (let s = 0; s <= steps; s++) {
+    const x = Math.round(x0 + (dx * s) / steps);
+    const y = Math.round(y0 + (dy * s) / steps);
+    changed += brushCells(world, mask, x, y, radius, paint);
+  }
+  return changed;
+}
+
+// Fill the whole region the player probably meant when they typed a size: a
+// contiguous blob of land grown from the seed, capped at `target` cells.
+export function paintArea(world, seedCell, target) {
+  const mask = growTerritory(world, seedCell, target, { shape: "round" });
+  return mask;
+}
+
+// Grow or shrink a painted mask to an exact cell count, keeping its shape.
+// Growing is a multi-source flood from every painted cell (so a border painted
+// in two strokes keeps both lobes); shrinking erodes from the outline inwards,
+// which rounds a ragged edge off instead of slicing a piece away.
+export function growMaskTo(world, mask, target, opts = {}) {
+  const { w, h, owner } = world;
+  const shape = opts.shape || "round";
+  let count = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) count++;
+  target = Math.max(1, Math.min(CUSTOM_LIMITS.maxCells, target | 0));
+  if (count === target) return count;
+  let rnd = 0x2545f491 ^ (count * 2654435761);
+  const next = () => {
+    rnd ^= rnd << 13;
+    rnd ^= rnd >>> 17;
+    rnd ^= rnd << 5;
+    return (rnd >>> 0) / 4294967296;
+  };
+  if (count < target) {
+    // Frontier = every unpainted land cell that touches a painted one.
+    const inFrontier = new Uint8Array(mask.length);
+    const frontier = [];
+    const pushIf = (i) => {
+      if (i < 0 || i >= mask.length || mask[i] || inFrontier[i] || owner[i] < 0) return;
+      inFrontier[i] = 1;
+      frontier.push(i);
+    };
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      const x = i % w;
+      if (x > 0) pushIf(i - 1);
+      if (x < w - 1) pushIf(i + 1);
+      if (i - w >= 0) pushIf(i - w);
+      if (i + w < mask.length) pushIf(i + w);
+    }
+    while (count < target && frontier.length) {
+      // "round" takes the oldest frontier cells (a clean edge), "wild" takes
+      // random ones (a ragged coast), "long" favours horizontal neighbours.
+      let k;
+      if (shape === "wild") k = (next() * frontier.length) | 0;
+      else if (shape === "long") k = (next() * Math.min(frontier.length, 96)) | 0;
+      else k = (next() * Math.min(frontier.length, 16)) | 0;
+      const cell = frontier[k];
+      frontier[k] = frontier[frontier.length - 1];
+      frontier.pop();
+      if (mask[cell]) continue;
+      mask[cell] = 1;
+      count++;
+      const x = cell % w;
+      if (x > 0) pushIf(cell - 1);
+      if (x < w - 1) pushIf(cell + 1);
+      if (cell - w >= 0) pushIf(cell - w);
+      if (cell + w < mask.length) pushIf(cell + w);
+    }
+    return count;
+  }
+  // Shrink: peel one layer at a time, dropping a random share of each layer so
+  // the result keeps the original silhouette instead of becoming a blob.
+  while (count > target) {
+    const edge = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x === 0 || (i - 1 >= 0 && !mask[i - 1]) || x === w - 1 || (i + 1 < mask.length && !mask[i + 1]) ||
+          y === 0 || (i - w >= 0 && !mask[i - w]) || y === h - 1 || (i + w < mask.length && !mask[i + w])) {
+        edge.push(i);
+      }
+    }
+    if (!edge.length) break;
+    const need = count - target;
+    // Remove at most one in three of the edge per pass, so a big shrink still
+    // eats evenly from all sides rather than from whichever side is scanned first.
+    const take = Math.min(need, Math.max(1, Math.ceil(edge.length / 3)));
+    for (let t = 0; t < take; t++) {
+      const k = (next() * edge.length) | 0;
+      const cell = edge[k];
+      edge[k] = edge[edge.length - 1];
+      edge.pop();
+      if (!mask[cell]) continue;
+      mask[cell] = 0;
+      count--;
+    }
+  }
+  return count;
+}
+
+// Turn a mask into one nation's territory. A mask can paint over several
+// countries at once, which is the whole point ("I want the land on both sides
+// of this border"); empty masks are rejected by the caller.
+export function maskCells(mask) {
+  const cells = [];
+  for (let i = 0; i < mask.length; i++) if (mask[i]) cells.push(i);
+  return cells;
 }
 
 // ------------------------------------------------------------------ shapes ---
@@ -276,13 +483,23 @@ export function applyCustomNation(world, def, cells) {
     // real countries in the country card.
     area: Math.max(1, Math.round(cells.length * 269)),
     region: "custom",
-    difficulty: Math.max(1, Math.min(5, def.strength || 3)),
+    difficulty: Math.max(1, Math.min(5, def.difficulty || 3)),
     neighbors: [...neighbours],
     sea,
     color: { r: color.r, g: color.g, b: color.b },
     emblem: def.emblem || "★",
     custom: true,
-    power: powerOf(def.strength || 3),
+    // The number the player typed, and the multiplier the simulation uses.
+    power: def.power != null ? powerFromNumber(def.power, cells.length) : 1,
+    powerNumber: def.power != null ? def.power : Math.round(naturalCapacity(cells.length)),
+    // Flag artwork: an uploaded picture (a data URL) or a plain real-world flag
+    // chosen from the sheet. Both are stored on the descriptor so the flag
+    // survives the save file.
+    flag: def.flag || null,
+    flagSwatch: def.flagSwatch || null,
+    // A custom nation points at the flag sheet with this, keeping `iso` for its
+    // own label, so "the flag of Egypt" and "MH" can both be true.
+    flagIso: def.flagIso || null,
     makePlayer: def.makePlayer !== false,
   };
   world.countries.push(country);
@@ -372,7 +589,7 @@ export function encodeOwners(owner) {
 // Saved custom nations, so a player can come back to their country tomorrow.
 export function loadCustom(store) {
   const raw = store.get(CUSTOM_PRESET_KEY, null);
-  if (!raw || !raw.name) return null;
+  if (!raw) return null;
   // The seed is a cell index into a specific map build: if the map is ever
   // regenerated the number would point at the sea, so it is accepted only when
   // it is still a land cell.
@@ -381,17 +598,61 @@ export function loadCustom(store) {
 }
 
 export function saveCustom(store, def) {
+  // The painted border is the one thing that cannot be re-derived from a seed,
+  // so it is stored as a run-length string: a 5000-cell country is a few
+  // kilobytes instead of a 1.8M-entry array in localStorage.
+  let border = null;
+  if (def.mask) {
+    const runs = [];
+    let prev = 0;
+    let len = 0;
+    for (let i = 0; i < def.mask.length; i++) {
+      const v = def.mask[i] ? 1 : 0;
+      if (v === prev) {
+        len++;
+      } else {
+        runs.push(len);
+        prev = v;
+        len = 1;
+      }
+    }
+    runs.push(len);
+    border = runs.join(",");
+  }
   store.set(CUSTOM_PRESET_KEY, {
     name: def.name,
     ar: def.ar,
     iso: def.iso,
     emblem: def.emblem,
     hue: def.hue,
-    strength: def.strength,
+    power: def.power,
     color: def.color,
     seed: def.seed,
     seedCell: def.seedCell,
     size: def.size,
     shape: def.shape,
+    border,
+    // A designed flag (patterns) or an uploaded picture; both are small.
+    flag: def.flag || null,
+    flagSwatch: def.flagSwatch || null,
+    flagIso: def.flagIso || null,
+    flagSrc: def.flagSrc || null,
+    flagName: def.flagName || null,
   });
+}
+
+// The stored run-length string back into a mask of `size` cells.
+export function decodeBorder(border, size) {
+  if (!border) return null;
+  const mask = new Uint8Array(size);
+  let i = 0;
+  let v = 0;
+  for (const part of String(border).split(",")) {
+    const n = Number(part);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    if (v) mask.fill(1, i, Math.min(size, i + n));
+    i += n;
+    v ^= 1;
+  }
+  return mask;
 }

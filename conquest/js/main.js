@@ -3,11 +3,14 @@
 // simulation in state.js and the canvas renderer in render.js.
 import { World, PRESETS, initWorld, difficultyOf } from "./world.js";
 import {
-  CUSTOM_LIMITS, STRENGTH_LABELS, FLAG_EMBLEMS, growTerritory, cellsOfMask,
+  CUSTOM_LIMITS, FLAG_EMBLEMS, growTerritory, cellsOfMask,
   cleanName, initialsOf, pickColor, applyCustomNation, loadCustom, saveCustom,
-  hslTriple,
+  hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo,
+  parsePower, powerTier, powerToNumber, POWER_REFERENCE, POWER_PRESETS,
+  decodeBorder,
 } from "./custom.js";
-import { drawFlag } from "./render.js";
+import { drawFlag, drawCountryFlag, loadFlags, flagsReady, flagRect } from "./render.js";
+import { FLAG_TILE, FLAG_INDEX, isFlagDataUrl, readFlagFile } from "./flags.js";
 import { Game } from "./state.js";
 import { Renderer } from "./render.js";
 import {
@@ -730,7 +733,7 @@ function renderLobby(view) {
     .map((s) => {
       const st = s.eliminated ? t("خرج") : s.ready ? t("جاهز") : t("بانتظار");
       return `<div class="seat-row ${s.seat === mySeatNow ? "you" : ""} ${s.connected ? "" : "off"}">
-        <i class="swatch" style="background:${s.color ? `rgb(${s.color.r},${s.color.g},${s.color.b})` : "#333"}"></i>
+        <i class="swatch" style="background:${s.color ? `rgb(${s.color.r},${s.color.g},${s.color.b})` : "#333"}">${s.iso ? `<canvas width="40" height="26" data-flag="${escapeHtml(s.iso)}"></canvas>` : ""}</i>
         <span class="nm">${escapeHtml(tBack(nationName({ ar: s.nation, name: s.name })))}${s.seat === mySeatNow ? " (you)" : ""}<br>
           <small style="color:var(--muted)">${s.nation || t("لم يختر دولة")}${s.iso ? " · " + s.iso : ""}</small></span>
         ${s.seat === view.hostSeat ? '<span class="st host">مضيف</span>' : ""}
@@ -739,6 +742,7 @@ function renderLobby(view) {
     })
     .join("");
 
+  paintFlagCanvases(seatsEl);
   renderChatLog($("#lobby-chat"), view.chat);
   setupLobbyRenderer(view);
   bindNationSearch();
@@ -1020,18 +1024,33 @@ function buildCountryList() {
     .map((c) => {
       const col = c.color;
       return `<button class="list-item ${app.selectedId === c.id ? "active" : ""}" data-id="${c.id}">
-        <i class="swatch" style="background:rgb(${col.r},${col.g},${col.b})"></i>
+        <i class="swatch" style="background:rgb(${col.r},${col.g},${col.b})">${c.iso ? `<canvas width="40" height="26" data-flag="${escapeHtml(c.iso)}"></canvas>` : ""}</i>
         <span class="nm">${escapeHtml(nationName(c))}</span>
         <span class="stars">${"★".repeat(c.difficulty)}</span>
       </button>`;
     })
     .join("");
+  paintFlagCanvases(list);
   list.querySelectorAll(".list-item").forEach((el) => {
     el.onclick = () => selectCountry(+el.dataset.id);
   });
   onPickHandlers();
   $("#country-search").oninput = () => buildCountryList();
   if (app.selectedId != null) renderCountryCard(app.selectedId);
+}
+
+// Give every canvas in `root` that carries a data-flag attribute the real flag
+// for its ISO code. One helper for the country card, the picker and the lobby,
+// so a flag looks the same everywhere and no screen has to know about the sheet.
+function paintFlagCanvases(root) {
+  if (!root) return;
+  for (const cv of root.querySelectorAll("canvas[data-flag]")) {
+    const iso = cv.dataset.flag;
+    if (!iso) continue;
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    drawCountryFlag(ctx, iso, 0, 0, cv.width, cv.height, { smooth: true });
+  }
 }
 
 function renderCountryCard(id) {
@@ -1046,7 +1065,7 @@ function renderCountryCard(id) {
   card.innerHTML = `
     <button class="card-close" id="card-close">✕</button>
     <div class="cc-head">
-      <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"></div>
+      <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"><canvas width="84" height="56" data-flag="${escapeHtml(c.iso || "")}"></canvas></div>
       <div><h3>${escapeHtml(nationName(c))}</h3><small>${c.iso || "—"} • ${t("{n} خلية", { n: arNum(c.cells.toLocaleString("en")) })}</small></div>
     </div>
     <div class="diff-row"><span>الصعوبة</span><span class="stars">${"★".repeat(c.difficulty)}${"☆".repeat(5 - c.difficulty)}</span></div>
@@ -1067,6 +1086,7 @@ function renderCountryCard(id) {
       <button class="btn ghost" id="btn-pick-random">دولة أخرى 🎲</button>
     </div>
   `;
+  paintFlagCanvases(card);
   card.querySelector("#card-close").onclick = () => card.classList.add("collapsed");
   card.querySelector("#btn-start-game").onclick = () => startGame(id);
   card.querySelector("#btn-pick-random").onclick = daily ? () => pickDailyNation(true) : randomCountry;
@@ -1266,10 +1286,17 @@ function highlightCampaign(camp) {
 }
 
 // -------------------------------------------------------- custom nation ---
-// The editor: pick a spot, size, shape, name, flag and strength, and watch the
-// country you are about to play appear on the real map beside it. Nothing is
-// committed to the world until "play" — the draft lives in app.custom, so the
-// player can drag the size slider back and forth without touching the map data.
+// The editor: paint the country's border on the real map with a brush, name it,
+// raise its flag and type its power, and watch the country you are about to
+// play appear on the map beside it. Nothing is committed to the world until
+// "play" — the draft lives in app.custom, so a stroke can be undone and the map
+// data is never disturbed by drawing.
+
+// The draft mask is a Uint8Array of the whole map. It is derived data: the
+// saved form is a run-length string, rebuilt once when the editor opens.
+function blankMask() {
+  return new Uint8Array(app.customWorld ? app.customWorld.size : 0);
+}
 
 function customDraft() {
   const saved = loadCustom(store) || {};
@@ -1280,50 +1307,88 @@ function customDraft() {
     ar: saved.ar || "",
     emblem: saved.emblem || FLAG_EMBLEMS[0],
     hue: saved.hue ?? null,
-    strength: saved.strength || 3,
-    size: saved.size || 1200,
+    // Power is a number now, not a tier: whatever the player typed.
+    power: saved.power ?? POWER_REFERENCE,
+    // Brush radius in cells, and the size the "fill area" button grows to.
+    brush: saved.brush ?? 2,
+    fillSize: saved.size || 1200,
     shape: saved.shape || "round",
-    // A saved spot is reused only if it is still land on this map build.
+    // Where a fill/reroll starts from.
     seedCell: saved.seedCell ?? null,
     color: saved.color || null,
     iso: saved.iso || "",
+    // Flag: an uploaded data URL, or a country's real flag (an ISO code).
+    flag: saved.flag || null,
+    flagIso: saved.flagIso || null,
+    flagSwatch: saved.flagSwatch || null,
+    flagName: saved.flagName || null,
+    flagSrc: saved.flagSrc || "paint",
   };
 }
 
 function openCustomEditor() {
   if (!app.custom) app.custom = customDraft();
   // A world of its own for the editor, so the draft nation can be re-painted
-  // on every keystroke without disturbing the picker's world.
+  // on every stroke without disturbing the picker's world.
   if (!app.customWorld) {
     app.customWorld = new World("custom", app.era);
     app.customRenderer = new Renderer($("#custom-canvas"), app.customWorld, pickStubGame(app.customWorld));
     attachCustomInput();
   }
-  if (app.custom.seedCell != null && app.customWorld.owner[app.custom.seedCell] < 0) {
+  const world = app.customWorld;
+  if (app.custom.seedCell != null && world.owner[app.custom.seedCell] < 0) {
     app.custom.seedCell = null; // the map moved under a saved draft
   }
   if (app.custom.seedCell == null) {
     // Start somewhere interesting rather than in the middle of the ocean: the
     // biggest country's middle is a good default for a first-time player.
-    const big = app.customWorld.playable().sort((a, b) => b.cells - a.cells)[0];
-    app.custom.seedCell = big ? app.customWorld.capitalCandidate(big.id) : Math.floor(app.customWorld.size / 2);
+    const big = world.playable().sort((a, b) => b.cells - a.cells)[0];
+    app.custom.seedCell = big ? world.capitalCandidate(big.id) : Math.floor(world.size / 2);
   }
+  // The border: restore the saved stroke, or start with a sensible first
+  // country so the editor never opens on an empty map.
+  if (!app.custom.mask) {
+    const savedMask = decodeBorder(loadCustom(store)?.border, world.size);
+    app.custom.mask = savedMask && savedMask.some((v) => v) ? savedMask : paintArea(world, app.custom.seedCell, app.custom.fillSize || 1200);
+  }
+  app.custom.undo = [];
   buildCustomControls();
   renderCustomPreview();
   show("custom");
   requestAnimationFrame(() => {
     app.customRenderer.resize();
-    app.customRenderer.fitTo(app.customWorld.bounds, 0.96);
+    app.customRenderer.fitTo(world.bounds, 0.96);
     app.customRenderer.renderBase(true);
     app.customRenderer.render();
   });
 }
 
-// The flag preview, the emblem row, the hue swatches, the sizes and the
-// strength buttons: rebuilt on every open so they always describe the draft.
+// The flag preview, the brush controls, the flag sources and the power field:
+// rebuilt on every open so they always describe the draft.
 function buildCustomControls() {
   const d = app.custom;
   $("#custom-name").value = d.name || "";
+  // Flag source: design / upload / a real country's flag.
+  const src = $("#custom-flag-src");
+  src.querySelectorAll("[data-src]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.src === d.flagSrc);
+    b.onclick = () => {
+      d.flagSrc = b.dataset.src;
+      // Switching away from the sheet drops the sheet's flag, and vice versa:
+      // one flag at a time, otherwise the preview and the map disagree.
+      if (d.flagSrc !== "world") d.flagIso = null;
+      if (d.flagSrc !== "file") d.flag = null;
+      buildCustomControls();
+      renderCustomPreview();
+    };
+  });
+  const show = (el, on) => { if (el) el.hidden = !on; };
+  show($("#btn-flag-file"), d.flagSrc === "file");
+  show($("#custom-flag-world-row"), d.flagSrc === "world");
+  show($("#custom-flag-grid"), d.flagSrc === "world");
+  show($("#custom-emblems"), d.flagSrc === "paint");
+  show($("#custom-hues"), d.flagSrc === "paint");
+  if (d.flagSrc === "world") buildFlagGrid();
   // Emblems
   const em = $("#custom-emblems");
   em.innerHTML = FLAG_EMBLEMS.map(
@@ -1353,38 +1418,141 @@ function buildCustomControls() {
       renderCustomPreview();
     };
   });
-  // Size
+  // Brush
   const size = $("#custom-size");
-  size.value = String(d.size);
-  $("#custom-size-label").textContent = `${arNum(d.size.toLocaleString("en"))} ${t("خلية")} • ~${fmt(d.size * 269)} km²`;
-  // Shape
+  size.value = String(d.brush);
+  $("#custom-size-label").textContent = `${arNum(d.brush * 2 + 1)} ${t("خلية")} ${t("نصف قطر")}`;
+  // Auto-size: the number of cells "fill" and "grow" work with.
+  const areaSize = $("#custom-area-size");
+  if (areaSize && document.activeElement !== areaSize) areaSize.value = String(d.fillSize || 1200);
+  const growBtn = $("#btn-custom-grow");
+  if (growBtn) growBtn.textContent = `⤢ ${t("كبّر الرسم")} → ${arNum((d.fillSize || 1200).toLocaleString("en"))} ${t("خلية")}`;
   const sh = $("#custom-shapes");
   sh.querySelectorAll("[data-shape]").forEach((b) => {
     b.classList.toggle("active", b.dataset.shape === d.shape);
     b.onclick = () => {
       d.shape = b.dataset.shape;
       buildCustomControls();
-      renderCustomPreview();
     };
   });
-  // Strength
-  const st = $("#custom-strength");
-  st.innerHTML = STRENGTH_LABELS.map(
-    (s) => `<button class="seg${s.id === d.strength ? " active" : ""}" data-strength="${s.id}">${getLang() === "en" ? s.en : t(s.ar)}</button>`
+  // Power: a free number, with a few suggestions under it.
+  const pw = $("#custom-power");
+  if (pw && document.activeElement !== pw) pw.value = String(Math.round(d.power ?? POWER_REFERENCE));
+  const presets = $("#custom-power-presets");
+  presets.innerHTML = POWER_PRESETS.map(
+    (v) => `<button class="seg${Math.round(d.power) === v ? " active" : ""}" data-power="${v}">${fmt(v)}</button>`
   ).join("");
-  st.querySelectorAll("[data-strength]").forEach((b) => {
+  presets.querySelectorAll("[data-power]").forEach((b) => {
     b.onclick = () => {
-      d.strength = Number(b.dataset.strength);
+      d.power = Number(b.dataset.power);
+      buildCustomControls();
+      renderCustomCard(customPreviewCells());
+    };
+  });
+  drawFlagPreview();
+}
+
+// The big flag canvas in the panel: exactly what the map and HUD will show.
+function drawFlagPreview() {
+  const cv = $("#custom-flag");
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  drawFlag(ctx, 0, 0, cv.width, cv.height, draftNation(), {});
+}
+
+// The real countries' flags, searchable, as a grid of little canvases: picking
+// one gives the player "the flag of Japan" without an upload.
+function buildFlagGrid() {
+  const grid = $("#custom-flag-grid");
+  const q = ($("#custom-flag-search")?.value || "").trim().toLowerCase();
+  const list = app.customWorld.countries
+    .filter((c) => c.iso && FLAG_INDEX[c.iso.toUpperCase()])
+    .filter((c) => {
+      if (!q) return true;
+      const ar = String(c.ar || "");
+      const en = String(c.name || "");
+      return ar.includes(q) || en.toLowerCase().includes(q) || String(c.iso).toLowerCase().includes(q);
+    })
+    .slice(0, 240);
+  grid.innerHTML = list
+    .map(
+      (c) => `<button class="flag-cell${app.custom.flagIso === c.iso ? " active" : ""}" data-iso="${c.iso}" title="${escapeHtml(nationName(c))}">
+        <canvas width="40" height="26" data-draw="${c.iso}"></canvas></button>`
+    )
+    .join("");
+  for (const cv of grid.querySelectorAll("canvas[data-draw]")) {
+    drawCountryFlag(cv.getContext("2d"), cv.dataset.draw, 0, 0, cv.width, cv.height, { smooth: false });
+  }
+  grid.querySelectorAll("[data-iso]").forEach((b) => {
+    b.onclick = () => {
+      const iso = b.dataset.iso;
+      const def = app.customWorld.countries.find((c) => c.iso === iso);
+      app.custom.flagIso = iso;
+      app.custom.flag = null;
+      app.custom.flagName = def ? nationName(def) : iso;
+      app.custom.flagSwatch = swatchFromFlag(iso);
+      // The flag does not decide the map colour: two countries on one map
+      // wearing the same colour is the fastest way to lose a war. The player's
+      // own hue stays, and the territory is re-tinted with it.
+      app.custom.color = null;
+      pushFlagIdentity();
       buildCustomControls();
       renderCustomPreview();
     };
   });
-  // Flag preview: the same painter the map and the HUD use.
-  const cv = $("#custom-flag");
-  const fctx = cv.getContext("2d");
-  fctx.clearRect(0, 0, cv.width, cv.height);
-  pushFlagIdentity();
-  drawFlag(fctx, 0, 0, cv.width, cv.height, draftNation(), {});
+}
+
+// Three solids sampled from a real flag, used to tint the country's land on the
+// war map: the map stays readable as one colour while the flag shows through.
+function swatchFromFlag(iso) {
+  if (!flagsReady()) return null;
+  const r = flagRect(iso);
+  if (!r) return null;
+  const c = document.createElement("canvas");
+  c.width = 12;
+  c.height = 8;
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(flagSheetImage(), r.sx, r.sy, r.sw, r.sh, 0, 0, 12, 8);
+  const data = ctx.getImageData(0, 0, 12, 8).data;
+  const band = (y0) => {
+    let R = 0, G = 0, B = 0, n = 0;
+    for (let y = y0; y < y0 + 3; y++) {
+      for (let x = 0; x < 12; x++) {
+        const b = (y * 12 + x) * 4;
+        R += data[b]; G += data[b + 1]; B += data[b + 2]; n++;
+      }
+    }
+    return { r: Math.round(R / n), g: Math.round(G / n), b: Math.round(B / n) };
+  };
+  return [band(0), band(3), band(5)];
+}
+
+// The generated flag's approximate colours in the same three-band shape, so an
+// uploaded picture can tint the map without a canvas round-trip per cell.
+function swatchFromImage(img) {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 12;
+    c.height = 8;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, 12, 8);
+    const data = ctx.getImageData(0, 0, 12, 8).data;
+    const band = (y0) => {
+      let R = 0, G = 0, B = 0, n = 0;
+      for (let y = y0; y < y0 + 3; y++) {
+        for (let x = 0; x < 12; x++) {
+          const b = (y * 12 + x) * 4;
+          R += data[b]; G += data[b + 1]; B += data[b + 2]; n++;
+        }
+      }
+      return { r: Math.round(R / n), g: Math.round(G / n), b: Math.round(B / n) };
+    };
+    return [band(0), band(3), band(5)];
+  } catch {
+    return null;
+  }
 }
 
 // The draft as a nation-shaped object, so the flag painter and the card can
@@ -1396,10 +1564,17 @@ function draftNation() {
     id: 9001,
     name: d.name || t("دولتي"),
     ar: d.ar || d.name || t("دولتي"),
-    iso: d.iso || initialsOf(d.name || t("دولتي")),
-    color: { r: color[0], g: color[1], b: color[2] },
-    emblem: d.emblem,
+    iso: d.flagIso || d.iso || initialsOf(d.name || t("دولتي")),
+    flagIso: d.flagIso || null,
     custom: true,
+    color: { r: color.r ?? color[0], g: color.g ?? color[1], b: color.b ?? color[2] },
+    emblem: d.emblem,
+    // A player-uploaded picture wins over everything; the ISO code picks a real
+    // flag from the sheet; with neither, drawFlag falls back to the generated
+    // banner in the nation's colours.
+    flag: d.flag || null,
+    flagSwatch: d.flagSwatch || null,
+    flagPattern: d.shape === "wild" ? "chevron" : d.shape === "long" ? "halves" : "stripes",
   };
 }
 
@@ -1408,10 +1583,10 @@ function draftNation() {
 function pushFlagIdentity() {
   const d = app.custom;
   const world = app.customWorld;
-  if (!world || d.seedCell == null) return;
+  if (!world) return;
+  if (d.flagIso || d.flag) return; // a real or uploaded flag decides the colour
   if (d.color) return;
-  const mask = growTerritory(world, d.seedCell, d.size, { shape: d.shape });
-  const cells = cellsOfMask(mask);
+  const cells = customPreviewCells();
   if (!cells.length) {
     d.color = hueColor(d.hue);
     return;
@@ -1432,15 +1607,21 @@ function renderCustomPreview() {
   const d = app.custom;
   const world = app.customWorld;
   if (!world || !app.customRenderer) return;
-  const mask = d.seedCell != null ? growTerritory(world, d.seedCell, d.size, { shape: d.shape }) : null;
-  const cells = mask ? cellsOfMask(mask) : [];
+  pushFlagIdentity();
+  const cells = customPreviewCells();
   app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
   app.customRenderer.renderBase(true);
   app.customRenderer.render();
   renderCustomCard(cells);
+  const area = $("#custom-area");
+  if (area) {
+    area.innerHTML = cells.length
+      ? `<b>${arNum(cells.length.toLocaleString("en"))}</b> ${t("خلية")} • ~${fmt(cells.length * 269)} km²`
+      : `<span style="color:var(--muted)">${t("لم تُحدَّد الأرض بعد")}</span>`;
+  }
   // The editor is local state, not a nation yet: keep the persisted draft up to
   // date so a reload or a return from a match restores it.
-  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell });
+  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell, mask: d.mask });
 }
 
 function renderCustomCard(cells) {
@@ -1466,12 +1647,12 @@ function renderCustomCard(cells) {
     chk(x + 1, y); chk(x - 1, y); chk(x, y + 1); chk(x, y - 1);
   }
   const neigh = [...near].map((id) => world.countries[id]).filter(Boolean);
-  const strength = STRENGTH_LABELS.find((s) => s.id === d.strength) || STRENGTH_LABELS[2];
-  // What the army ceiling will be on turn one. Land and strength both feed it,
-  // and this is the number a player picks a strength to change, so it belongs
-  // in the preview rather than only in the match HUD.
-  const startCap = (BALANCE.baseCap + Math.sqrt(cells.length) * BALANCE.capPerSqrt +
-    cells.length * BALANCE.capPerCell) * strength.power;
+  const power = Number(d.power) || POWER_REFERENCE;
+  const tier = powerTier(power);
+  // The typed number *is* the army ceiling at the start, by construction, so the
+  // card states it and shows what the same power ratio does once the country
+  // grows (it scales the ceiling with the land, so the ratio holds).
+  const startCap = power;
   card.innerHTML = `
     <div class="cc-head">
       <span class="cc-flag"><canvas id="custom-card-flag" width="84" height="56"></canvas></span>
@@ -1481,8 +1662,8 @@ function renderCustomCard(cells) {
     <div class="stat-grid">
       <div class="stat"><b>${fmt(cells.length * 269)}</b><small>${t("كم² تقريبًا")}</small></div>
       <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("حدود برية")}</small></div>
-      <div class="stat"><b>${getLang() === "en" ? strength.en : t(strength.ar)}</b><small>${t("القوة")}</small></div>
-      <div class="stat"><b>${arNum(Math.round(d.strength))}/5</b><small>${t("التقييم")}</small></div>
+      <div class="stat"><b>${fmt(power)}</b><small>${t("القوة")}</small></div>
+      <div class="stat"><b>${getLang() === "en" ? tier.en : t(tier.ar)}</b><small>${t("التقييم")}</small></div>
     </div>
     <p class="cp-hint">${t("سقف الجيش عند البداية: {n}", { n: arNum(Math.round(startCap)) })}</p>
     <div class="cc-sub" style="font-size:11.5px;color:var(--muted);margin-bottom:4px">${t("الجيران:")}</div>
@@ -1494,18 +1675,20 @@ function renderCustomCard(cells) {
     <p class="cp-hint">${t("ستأخذ هذه الأرض من جيرانها وتلعب بها في عالم حقيقي.")}</p>
   `;
   const cv = card.querySelector("#custom-card-flag");
-  if (cv) {
-    const ctx = cv.getContext("2d");
-    drawFlag(ctx, 0, 0, cv.width, cv.height, nation, {});
-  }
+  if (cv) drawFlag(cv.getContext("2d"), 0, 0, cv.width, cv.height, nation, {});
 }
 
 // The cells the draft currently covers, for the card and the flag caption.
 function customPreviewCells() {
   const d = app.custom;
-  if (!d || !app.customWorld || d.seedCell == null) return [];
-  const mask = growTerritory(app.customWorld, d.seedCell, d.size, { shape: d.shape });
-  return cellsOfMask(mask);
+  if (!d || !app.customWorld || !d.mask) return [];
+  return maskCells(d.mask);
+}
+
+// The flag sheet is a single image shared by every canvas; the swatch sampler
+// needs it directly.
+function flagSheetImage() {
+  return app.flagImage || null;
 }
 
 function attachCustomInput() {
@@ -1513,11 +1696,49 @@ function attachCustomInput() {
   if (canvas.dataset.bound) return;
   canvas.dataset.bound = "1";
   let down = null;
+  let lastCell = -1;
+  let snapshot = null;
+  // Left button paints, right button (or middle) pans, so a player can move
+  // around the map without leaving the brush.
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerdown", (e) => {
-    down = { x: e.clientX, y: e.clientY, cx: app.customRenderer.cam.x, cy: app.customRenderer.cam.y, moved: false };
-    canvas.setPointerCapture(e.pointerId);
+    const r = canvas.getBoundingClientRect();
+    const cell = app.customRenderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
+    const panning = e.button === 2 || e.button === 1 || e.shiftKey;
+    down = { x: e.clientX, y: e.clientY, cx: app.customRenderer.cam.x, cy: app.customRenderer.cam.y, moved: false, panning };
+    if (!panning && cell >= 0) {
+      // One snapshot per stroke: undo restores the border as it was before the
+      // stroke, not cell by cell.
+      snapshot = app.custom.mask.slice();
+      lastCell = cell;
+      const x = cell % app.customWorld.w;
+      const y = (cell / app.customWorld.w) | 0;
+      const paint = !e.altKey;
+      brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+      paintStrokeFeedback();
+    }
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
   });
   canvas.addEventListener("pointermove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    if (down && !down.panning) {
+      const cell = app.customRenderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
+      if (cell < 0) return;
+      const w = app.customWorld.w;
+      const x = cell % w;
+      const y = (cell / w) | 0;
+      const paint = !e.altKey;
+      if (lastCell >= 0) {
+        const lx = lastCell % w;
+        const ly = (lastCell / w) | 0;
+        brushLine(app.customWorld, app.custom.mask, lx, ly, x, y, app.custom.brush, paint);
+      } else {
+        brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+      }
+      lastCell = cell;
+      paintStrokeFeedback();
+      return;
+    }
     if (!down) return;
     const dx = e.clientX - down.x;
     const dy = e.clientY - down.y;
@@ -1530,23 +1751,20 @@ function attachCustomInput() {
       app.customRenderer.render();
     }
   });
-  canvas.addEventListener("pointerup", (e) => {
-    const moved = down?.moved;
-    down = null;
-    if (moved) return;
-    const r = canvas.getBoundingClientRect();
-    const cell = app.customRenderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
-    if (cell < 0) return;
-    if (app.customWorld.owner[cell] < 0) {
-      toast(t("اختر أرضًا يابسة، لا بحرًا"), "bad");
-      return;
+  const finish = () => {
+    if (down && !down.panning && snapshot) {
+      // Only push an undo step for a stroke that actually changed something.
+      if (!sameMask(snapshot, app.custom.mask)) {
+        app.custom.undo.push(snapshot);
+        if (app.custom.undo.length > 40) app.custom.undo.shift();
+      }
     }
-    app.custom.seedCell = cell;
-    // A new spot gets a fresh tone: the neighbours there are different.
-    app.custom.color = null;
-    renderCustomPreview();
-    buildCustomControls();
-  });
+    down = null;
+    lastCell = -1;
+    snapshot = null;
+  };
+  canvas.addEventListener("pointerup", finish);
+  canvas.addEventListener("pointercancel", finish);
   canvas.addEventListener(
     "wheel",
     (e) => {
@@ -1560,40 +1778,70 @@ function attachCustomInput() {
   );
 }
 
+function sameMask(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// Repaint during a stroke: throttled to one frame, because a 1.8M-cell buffer
+// rebuild per pointermove event would make the brush feel like glue.
+let strokeQueued = false;
+function paintStrokeFeedback() {
+  if (strokeQueued) return;
+  strokeQueued = true;
+  requestAnimationFrame(() => {
+    strokeQueued = false;
+    if (!app.custom) return;
+    app.customRenderer.draft = null; // the draft is drawn from the mask directly
+    const cells = customPreviewCells();
+    app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
+    app.customRenderer.render();
+    const area = $("#custom-area");
+    if (area) area.innerHTML = `<b>${arNum(cells.length.toLocaleString("en"))}</b> ${t("خلية")} • ~${fmt(cells.length * 269)} km²`;
+  });
+}
+
 // Commit the draft and start a real match with it.
 function startCustomGame() {
   const d = app.custom;
-  if (!d || d.seedCell == null) {
-    toast(t("اختر مكان دولتك على الخريطة أولًا"), "bad");
+  const cells = customPreviewCells();
+  if (!cells.length) {
+    toast(t("ارسم حدود دولتك على الخريطة أولًا"), "bad");
     return;
   }
-  const world = new World("custom", app.era);
-  const mask = growTerritory(world, d.seedCell, d.size, { shape: d.shape });
-  const cells = cellsOfMask(mask);
   if (cells.length < CUSTOM_LIMITS.minCells) {
     toast(t("المساحة صغيرة جدًا — كبّرها قليلًا"), "bad");
     return;
   }
+  const world = new World("custom", app.era);
   const name = cleanName(d.name || t("دولتي"), world.countries.map((c) => c.name));
   if (!name) {
     toast(t("اكتب اسمًا لدولتك"), "bad");
     return;
   }
+  const power = Number(d.power) > 0 ? Number(d.power) : POWER_REFERENCE;
   const nation = applyCustomNation(world, {
     name,
     ar: d.ar || name,
     iso: initialsOf(name),
     emblem: d.emblem,
-    strength: d.strength,
+    power,
     color: d.color ? { r: d.color.r, g: d.color.g, b: d.color.b } : null,
+    flag: d.flag || null,
+    flagSwatch: d.flagSwatch || null,
+    flagIso: d.flagIso || null,
     shape: d.shape,
+    difficulty: powerTier(Number(d.power) || POWER_REFERENCE).upTo <= 2500 ? 1 : 3,
   }, cells);
   if (!nation) {
     toast(t("تعذر إنشاء الدولة"), "bad");
     return;
   }
-  // The player's nation is the custom one; the real countries become the AI.
-  const strength = STRENGTH_LABELS.find((s) => s.id === d.strength) || STRENGTH_LABELS[2];
+  // A real-world flag chosen from the sheet is referenced by ISO code, so the
+  // nation draws it exactly like a real country does — while its label and its
+  // HUD initials stay its own.
+  if (d.flagIso && nation) nation.flagIso = d.flagIso;
   const game = new Game({
     world,
     era: app.era,
@@ -1603,15 +1851,18 @@ function startCustomGame() {
     playerId: nation.id,
     seed: Date.now() & 0xffffffff,
   });
-  // Strength only sets the *starting* resources, on top of the land itself —
-  // a strong nation starts ahead, it does not win for free.
+  // The typed power is the starting ceiling, and capacityOf() reproduces it
+  // exactly (the ratio was derived from the land it now covers), so the number
+  // in the editor is the number in the HUD on turn one. The army is a real army
+  // — half the ceiling — and the treasury scales with it.
   const p = game.nations.get(nation.id);
   if (p) {
-    p.army = Math.floor(game.capacityOf(p) * 0.45 * strength.army);
-    p.gold = Math.floor(1400 * strength.gold);
+    p.cap = game.capacityOf(p);
+    p.army = Math.floor(p.cap * 0.5);
+    p.gold = Math.floor(1400 + power * 0.25);
   }
   game.startCeasefire(OPENING_TRUCE);
-  saveCustom(store, { ...d, name });
+  saveCustom(store, { ...d, name, mask: d.mask });
   bootGame(game, world);
 }
 
@@ -2653,6 +2904,24 @@ function updateHud(force) {
   flag.textContent = (p.def.iso || t("؟")).slice(0, 2);
   // A player-made nation flies its own banner: paint the flag into the chip
   // instead of showing the plain colour plus initials.
+  // Every nation flies its real flag in the HUD — a custom one from its upload
+  // or the sheet, a real country from the baked sprite sheet.
+  if (!flag.dataset.drawnFor || flag.dataset.drawnFor !== (p.def.iso || "") + (p.def.custom ? "c" : "")) {
+    flag.dataset.drawnFor = (p.def.iso || "") + (p.def.custom ? "c" : "");
+    if (!p.def.custom) {
+      // A real country: replace initials with its actual flag.
+      if (!flag.dataset.art) {
+        flag.dataset.art = "1";
+        flag.textContent = "";
+        const cv = document.createElement("canvas");
+        cv.width = 44;
+        cv.height = 30;
+        cv.className = "hud-flag";
+        drawCountryFlag(cv.getContext("2d"), p.def.iso, 0, 0, 44, 30, { smooth: true });
+        flag.replaceChildren(cv);
+      }
+    }
+  }
   if (p.def.custom && !flag.dataset.custom) {
     flag.dataset.custom = "1";
     flag.textContent = "";
@@ -3612,9 +3881,9 @@ function howTo() {
     </ul>
     <h4>${t("دولتك الخاصة")}</h4>
     <ul>
-      <li>${t("اختر «دولتك الخاصة» من القائمة، ثم اضغط على أي أرض على الخريطة لتضع دولتك هناك.")}</li>
-      <li>${t("حدّد المساحة والشكل، اكتب الاسم، اختر العلم والقوة — والمعاينة على الخريطة تظهر الأرض التي ستأخذها ومن هم جيرانها.")}</li>
-      <li>${t("القوة ترفع سقف جيشك وتجنيدك وذهبك طوال المباراة، والأرض تُحسب من المساحة التي رسمتها.")}</li>
+      <li>${t("اختر «دولتك الخاصة»، ثم ارسم حدود دولتك بالفرشاة على خريطة العالم مباشرة — يمكنك المرور فوق عدة دول.")}</li>
+      <li>${t("للعلم ثلاثة طرق: تصميمه، أو رفع صورة من جهازك، أو اختيار علم دولة حقيقية من القائمة.")}</li>
+      <li>${t("اكتب قوّتك أي عدد تريده (مثل 1000000) — يصبح سقف جيشك بالبداية ويحدّد ذهبك وتجنيدك.")}</li>
     </ul>
     <h4>${t("الجوال")}</h4>
     <ul>
@@ -3647,6 +3916,18 @@ async function boot() {
   // The map data is loaded dynamically so the same World class can run on the
   // Node server for online matches (see js/online.js + server.js).
   await initWorld();
+  // The flag sheet is a single image: start decoding it now, and repaint once
+  // it lands. Nothing waits for it — a map with colour blocks is a valid map,
+  // and the flags appear a frame later.
+  loadFlags().then((img) => {
+    if (!img) return;
+    app.flagImage = img;
+    if (app.pickRenderer) {
+      app.pickRenderer.renderBase(true);
+      app.pickRenderer.render();
+    }
+    if (app.renderer) app.renderer.render();
+  });
   // The map bundle carries both spellings of every country, so the translator
   // can render a bare Arabic nametag as English without a dictionary of 236
   // entries. Registered before the first screen is built.
@@ -3745,41 +4026,157 @@ async function boot() {
       app.custom.ar = app.custom.name;
       app.custom.iso = initialsOf(app.custom.name);
       renderCustomCard(customPreviewCells());
-      const cv = $("#custom-flag");
-      const ctx = cv.getContext("2d");
-      ctx.clearRect(0, 0, cv.width, cv.height);
-      drawFlag(ctx, 0, 0, cv.width, cv.height, draftNation(), {});
+      drawFlagPreview();
     };
   }
   const csize = $("#custom-size");
   if (csize) {
-    // Slider input is throttled to one repaint per frame: growing 24 → 26000
-    // cells is 26k iterations plus a full buffer rebuild, which is fine once
-    // per frame and wasteful sixty times a second.
-    let queued = false;
+    // Brush size is a radius in cells: 0 paints a single cell, 14 paints a
+    // 29-cell-wide band. A stroke is drawn from the mask on the next frame.
     csize.oninput = () => {
-      app.custom.size = Number(csize.value);
-      $("#custom-size-label").textContent = `${arNum(app.custom.size.toLocaleString("en"))} ${t("خلية")} • ~${fmt(app.custom.size * 269)} km²`;
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        renderCustomPreview();
-      });
+      app.custom.brush = Number(csize.value);
+      $("#custom-size-label").textContent = `${arNum(app.custom.brush * 2 + 1)} ${t("خلية")} ${t("نصف قطر")}`;
+    };
+  }
+  const carea = $("#custom-area-size");
+  if (carea) {
+    carea.oninput = () => {
+      app.custom.fillSize = Number(carea.value);
+      buildCustomControls();
+    };
+  }
+  const cgrow = $("#btn-custom-grow");
+  if (cgrow) {
+    // "Grow the drawing": keep the painted shape and extend (or trim) it to the
+    // size picked on the slider. Painting a 2000-cell border by hand is tedious;
+    // a border that ignores what was painted would be worse, so this grows from
+    // every painted cell and keeps the silhouette.
+    cgrow.onclick = () => {
+      const d = app.custom;
+      if (!customPreviewCells().length) {
+        toast(t("ارسم حدود دولتك على الخريطة أولًا"), "bad");
+        return;
+      }
+      d.undo.push(d.mask.slice());
+      growMaskTo(app.customWorld, d.mask, d.fillSize || 1200, { shape: d.shape });
+      d.color = null;
+      renderCustomPreview();
+      buildCustomControls();
+    };
+  }
+  const cundo = $("#btn-custom-undo");
+  if (cundo) {
+    cundo.onclick = () => {
+      const prev = app.custom.undo.pop();
+      if (!prev) {
+        toast(t("لا شيء لتراجعه"));
+        return;
+      }
+      app.custom.mask = prev;
+      renderCustomPreview();
+    };
+  }
+  const cclear = $("#btn-custom-clear");
+  if (cclear) {
+    cclear.onclick = () => {
+      app.custom.undo.push(app.custom.mask.slice());
+      app.custom.mask = blankMask();
+      renderCustomPreview();
     };
   }
   const creroll = $("#btn-custom-reroll");
   if (creroll) {
     creroll.onclick = () => {
-      // Same seed cell, new growth order: the size and place stay, the outline
-      // changes. Retrying is how a player finds a border they like.
-      app.custom.seedCell = app.custom.seedCell == null ? null : app.custom.seedCell + 1;
-      if (app.custom.seedCell != null && app.customWorld.owner[app.custom.seedCell] < 0) {
-        app.custom.seedCell -= 2;
-      }
-      app.custom.color = null;
+      // Same place, new growth order: the place stays, the outline changes.
+      // Retrying is how a player finds a border they like.
+      const d = app.custom;
+      if (d.seedCell == null) return;
+      d.seedCell = d.seedCell + 1;
+      if (app.customWorld.owner[d.seedCell] < 0) d.seedCell -= 2;
+      d.undo.push(d.mask.slice());
+      d.mask = paintArea(app.customWorld, d.seedCell, d.fillSize || 1200);
+      d.color = null;
       renderCustomPreview();
       buildCustomControls();
+    };
+  }
+  const cpower = $("#custom-power");
+  if (cpower) {
+    // Whatever number the player types wins: the box accepts Arabic digits,
+    // commas and the 500k / 1.5m shorthand.
+    cpower.oninput = () => {
+      const v = parsePower(cpower.value);
+      if (v == null) return;
+      app.custom.power = v;
+      renderCustomCard(customPreviewCells());
+      $("#custom-power-presets")
+        ?.querySelectorAll("[data-power]")
+        .forEach((b) => b.classList.toggle("active", Number(b.dataset.power) === v));
+    };
+    cpower.onblur = () => {
+      const v = parsePower(cpower.value);
+      app.custom.power = v == null ? POWER_REFERENCE : v;
+      cpower.value = String(Math.round(app.custom.power));
+    };
+  }
+  const cfile = $("#btn-flag-file");
+  if (cfile) {
+    cfile.onclick = (e) => {
+      e.preventDefault();
+      $("#custom-flag-file").click();
+    };
+  }
+  const cfileInput = $("#custom-flag-file");
+  if (cfileInput) {
+    cfileInput.onchange = async () => {
+      const file = cfileInput.files && cfileInput.files[0];
+      cfileInput.value = ""; // same file twice must still fire
+      if (!file) return;
+      try {
+        const dataUrl = await readFlagFile(file);
+        // The map needs three colours from the picture; sample them once here
+        // rather than per cell in the renderer.
+        const img = new Image();
+        img.onload = () => {
+          app.custom.flagSwatch = swatchFromImage(img);
+          drawFlagPreview();
+          renderCustomPreview();
+        };
+        img.src = dataUrl;
+        app.custom.flag = dataUrl;
+        app.custom.flagIso = null;
+        app.custom.flagSrc = "file";
+        app.custom.flagName = file.name;
+        buildCustomControls();
+        drawFlagPreview();
+        renderCustomPreview();
+      } catch (err) {
+        toast(String(err?.message) === "too large" ? t("الصورة كبيرة جدًا — اختر أصغر من ٤ ميغابايت") : t("تعذر قراءة الصورة"), "bad");
+      }
+    };
+  }
+  const csearch = $("#custom-flag-search");
+  if (csearch) {
+    let timer = null;
+    csearch.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(buildFlagGrid, 120);
+    };
+  }
+  const crandomFlag = $("#btn-custom-flag-random");
+  if (crandomFlag) {
+    crandomFlag.onclick = () => {
+      const list = app.customWorld.countries.filter((c) => c.iso && FLAG_INDEX[c.iso.toUpperCase()]);
+      const pick = list[Math.floor(Math.random() * list.length)];
+      if (!pick) return;
+      app.custom.flagIso = pick.iso;
+      app.custom.flag = null;
+      app.custom.flagName = nationName(pick);
+      app.custom.flagSwatch = swatchFromFlag(pick.iso);
+      app.custom.color = null;
+      pushFlagIdentity();
+      buildCustomControls();
+      renderCustomPreview();
     };
   }
   $("#btn-back-menu").onclick = () => {

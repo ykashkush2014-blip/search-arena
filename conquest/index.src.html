@@ -109,7 +109,7 @@
       <button class="icon-btn" id="btn-custom-back">→</button>
       <div>
         <h2 id="custom-title">أنشئ دولتك</h2>
-        <p id="custom-sub">اختر مكانها على الخريطة، ارسم حدودها، وسمّها وارفع علمها</p>
+        <p id="custom-sub">ارسم حدودها بالفرشاة على الخريطة، وسمّها وارفع علمها وحدّد قوتها</p>
       </div>
       <div class="spacer"></div>
       <button class="btn gold play-now" id="btn-custom-play"><i class="ico">▶</i><span>العب بدولتي</span></button>
@@ -123,34 +123,54 @@
         <div class="cp-group">
           <span class="cp-label">العلم</span>
           <div class="flag-preview"><canvas id="custom-flag" width="150" height="96"></canvas></div>
+          <div class="seg-row flag-src-row" id="custom-flag-src">
+            <button class="seg" data-src="paint">تصميم</button>
+            <button class="seg" data-src="file">ملف صور</button>
+            <button class="seg" data-src="world">علم دولة</button>
+          </div>
+          <input id="custom-flag-file" type="file" accept="image/*" hidden />
+          <button class="btn ghost" id="btn-flag-file">📁 اختر صورة العلم</button>
+          <div class="seg-row" id="custom-flag-world-row" hidden>
+            <input id="custom-flag-search" class="search" placeholder="ابحث عن دولة…" autocomplete="off" />
+            <button class="btn ghost" id="btn-custom-flag-random" title="علم عشوائي">🎲</button>
+          </div>
+          <div class="flag-grid" id="custom-flag-grid" hidden></div>
           <div class="emblem-row" id="custom-emblems"></div>
           <div class="hue-row" id="custom-hues"></div>
         </div>
         <div class="cp-group">
-          <span class="cp-label">الحجم</span>
-          <input id="custom-size" class="range" type="range" min="24" max="26000" step="1" value="1200" />
-          <div class="cp-value" id="custom-size-label">—</div>
-        </div>
-        <div class="cp-group">
-          <span class="cp-label">الشكل</span>
+          <span class="cp-label">مساحة الدولة</span>
+          <div class="stat" id="custom-area">١٢ خلية</div>
+          <p class="cp-hint" id="custom-draw-hint">ارسم حدود دولتك بالفرشاة على الخريطة — يمكنك المرور فوق عدة دول، واليابسة فقط تُرسم. 🖱️ يمين للتكبير، تغيير الحجم.</p>
+          <div class="cp-group" style="gap:6px">
+            <label class="cp-label" for="custom-size">حجم الفرشاة</label>
+            <input id="custom-size" class="range" type="range" min="0" max="14" step="1" value="2" />
+            <div class="cp-value" id="custom-size-label">—</div>
+          </div>
+          <label class="cp-label" for="custom-area-size">حجم تلقائي (ملء أو حوصلة)</label>
+          <input id="custom-area-size" class="range" type="range" min="24" max="26000" step="1" value="1200" />
+          <button class="btn ghost" id="btn-custom-grow">⤢ كبّر الرسم بنفس الشكل</button>
           <div class="seg-row" id="custom-shapes">
             <button class="seg" data-shape="round">دائري</button>
             <button class="seg" data-shape="long">ممتد</button>
             <button class="seg" data-shape="wild">وعر</button>
           </div>
-        </div>
-        <div class="cp-group">
-          <span class="cp-label">القوة</span>
-          <div class="seg-row strength-row" id="custom-strength"></div>
-          <p class="cp-hint" id="custom-strength-hint">القوة ترفع سقف جيشك وذهبك وتجنيدك طوال المباراة — والأرض تُحسب من المساحة التي رسمتها.</p>
-        </div>
-        <div class="cp-group">
+          <div class="seg-row">
+            <button class="btn ghost" id="btn-custom-undo">↶ تراجع</button>
+            <button class="btn ghost" id="btn-custom-clear">✕ امسح الرسم</button>
+          </div>
           <button class="btn ghost" id="btn-custom-reroll">شكل آخر 🎲</button>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label" for="custom-power">القوة (سقف الجيش بالبداية)</span>
+          <input id="custom-power" class="search power-input" inputmode="numeric" maxlength="12" placeholder="1000000" autocomplete="off" />
+          <div class="seg-row power-presets" id="custom-power-presets"></div>
+          <p class="cp-hint" id="custom-strength-hint">اكتب أي عدد تريده — مليون جندي أو مئة. القوة ترفع سقف جيشك وذهبك وتجنيدك طوال المباراة، وليست مكافأة بداية فقط.</p>
         </div>
       </aside>
       <div class="map-pick custom-map">
         <canvas id="custom-canvas"></canvas>
-        <div class="pick-hint" id="custom-hint">اضغط على اليابسة لتضع دولتك هناك</div>
+        <div class="pick-hint" id="custom-hint">اسحب على اليابسة لترسم حدود دولتك — 🖱️ يمين للتحريك، عجلة الفأرة للتكبير</div>
       </div>
       <aside class="country-card" id="custom-card">
         <div class="card-empty">لم تُحدَّد الأرض بعد</div>

@@ -27,6 +27,7 @@ const MODULES = [
   "js/i18n.js",
   "js/data.js",
   "js/world.js",
+  "js/flags.js",
   "js/custom.js",
   "js/state.js",
   "js/render.js",
@@ -200,6 +201,20 @@ for (const file of MODULES) {
   parts.push(`__def("${file}", function (__req, __exp, __reexport) {\n${body}\n});`);
 }
 parts.push(`__def("data/world-data.js", function (__req, __exp) { __exp.WORLD = ${worldJson}; return { WORLD: __exp.WORLD }; });`);
+
+// The flag sprite sheet: an image + a tile table, also inlined rather than
+// fetched. Same treatment as the map — a raw literal, defined last so the
+// readable game code stays near the top of the file.
+const flagSrc = read("data/flags-data.js").replace(/^\/\/.*\n/gm, "").trim();
+const fm = flagSrc.match(/^export\s+const\s+FLAG_SHEET\s*=\s*("(?:[^"\\]|\\.)*");$/m);
+const fi = flagSrc.match(/^export\s+const\s+FLAG_INDEX\s*=\s*(\{[\s\S]*?\n\});$/m);
+const ft = flagSrc.match(/^export\s+const\s+FLAG_TILE\s*=\s*(\{[\s\S]*?\});$/m);
+if (!fm || !fi || !ft) throw new Error("data/flags-data.js: unexpected shape, can not extract the flag sheet");
+parts.push(
+  `__def("data/flags-data.js", function (__req, __exp) {\n` +
+    `  __exp.FLAG_SHEET = ${fm[1]};\n  __exp.FLAG_TILE = ${ft[1]};\n  __exp.FLAG_INDEX = ${fi[1]};\n` +
+    `  return { FLAG_SHEET: __exp.FLAG_SHEET, FLAG_TILE: __exp.FLAG_TILE, FLAG_INDEX: __exp.FLAG_INDEX };\n});`
+);
 
 const css = read("styles.css");
 const hero = readFileSync(join(ROOT, "media/hero.jpg"));
