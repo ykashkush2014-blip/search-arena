@@ -5,7 +5,7 @@ import { World, PRESETS, initWorld, difficultyOf } from "./world.js";
 import {
   CUSTOM_LIMITS, FLAG_EMBLEMS, growTerritory, cellsOfMask,
   cleanName, initialsOf, pickColor, applyCustomNation, loadCustom, saveCustom,
-  hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo, fillEnclosed,
+  hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo, dropCellSet,
   parsePower, powerTier, powerToNumber, POWER_REFERENCE, POWER_PRESETS,
   decodeBorder,
 } from "./custom.js";
@@ -1348,14 +1348,9 @@ function openCustomEditor() {
   // The border: restore the saved stroke, or start with a sensible first
   // country so the editor never opens on an empty map.
   if (!app.custom.mask) {
-    const saved = loadCustom(store) || {};
-    const savedMask = decodeBorder(saved.border, world.size);
+    const savedMask = decodeBorder(loadCustom(store)?.border, world.size);
     app.custom.mask = savedMask && savedMask.some((v) => v) ? savedMask : paintArea(world, app.custom.seedCell, app.custom.fillSize || 1200);
-    app.custom.area = decodeBorder(saved.area, world.size);
-    if (saved.fillMode) app.custom.fillMode = saved.fillMode;
   }
-  if (!app.custom.area) refreshCustomArea({ toast: false });
-  if (app.custom.fillMode == null) app.custom.fillMode = "area";
   app.custom.undo = [];
   buildCustomControls();
   renderCustomPreview();
@@ -1370,35 +1365,45 @@ function openCustomEditor() {
 
 // The flag preview, the brush controls, the flag sources and the power field:
 // rebuilt on every open so they always describe the draft.
-function buildCustomControls() {
+// `light` = the player is dragging a slider: update only what the slider
+// changes. Rebuilding the flag sheet (238 canvases) on every pixel of a slider
+// drag was a large part of the editor feeling heavy.
+function buildCustomControls(opts = {}) {
   const d = app.custom;
-  $("#custom-name").value = d.name || "";
+  const light = !!opts.light;
+  if (!light) $("#custom-name").value = d.name || "";
   // Flag source: design / upload / a real country's flag.
   const src = $("#custom-flag-src");
-  src.querySelectorAll("[data-src]").forEach((b) => {
+  if (!light) src.querySelectorAll("[data-src]").forEach((b) => {
     b.classList.toggle("active", b.dataset.src === d.flagSrc);
     b.onclick = () => {
       d.flagSrc = b.dataset.src;
       // Switching away from the sheet drops the sheet's flag, and vice versa:
       // one flag at a time, otherwise the preview and the map disagree.
       if (d.flagSrc !== "world") d.flagIso = null;
-      $("#custom-flag-grid").dataset.built = "";
       if (d.flagSrc !== "file") d.flag = null;
       buildCustomControls();
       renderCustomPreview();
     };
   });
   const show = (el, on) => { if (el) el.hidden = !on; };
-  show($("#btn-flag-file"), d.flagSrc === "file");
-  show($("#custom-flag-world-row"), d.flagSrc === "world");
-  show($("#custom-flag-grid"), d.flagSrc === "world");
-  show($("#custom-emblems"), d.flagSrc === "paint");
-  show($("#custom-hues"), d.flagSrc === "paint");
-  // The 236-flag grid is the most expensive thing in the panel: build it when
-  // the world tab is opened, not on every control refresh.
-  if (d.flagSrc === "world" && !$("#custom-flag-grid").dataset.built) buildFlagGrid();
+  if (!light) {
+    show($("#btn-flag-file"), d.flagSrc === "file");
+    show($("#custom-flag-world-row"), d.flagSrc === "world");
+    show($("#custom-flag-grid"), d.flagSrc === "world");
+    show($("#custom-emblems"), d.flagSrc === "paint");
+    show($("#custom-hues"), d.flagSrc === "paint");
+  }
+  // The flag sheet is 238 little canvases: build it once per editor visit, and
+  // only when the player actually opens that tab.
+  if (d.flagSrc === "world" && (!app.flagGridBuilt || app.flagGridDirty)) {
+    buildFlagGrid();
+    app.flagGridBuilt = true;
+    app.flagGridDirty = false;
+  }
   // Emblems
   const em = $("#custom-emblems");
+  if (!light) {
   em.innerHTML = FLAG_EMBLEMS.map(
     (g) => `<button class="emblem-btn${g === d.emblem ? " active" : ""}" data-emblem="${g}">${g}</button>`
   ).join("");
@@ -1409,16 +1414,17 @@ function buildCustomControls() {
       renderCustomPreview();
     };
   });
+  }
   // Colours: twelve even hues, so two nations never look alike by accident.
   const hues = $("#custom-hues");
-  hues.innerHTML = Array.from({ length: 12 }, (_, i) => i * 30)
+  if (!light) hues.innerHTML = Array.from({ length: 12 }, (_, i) => i * 30)
     .map((h) => {
       const [r, g, b] = hslTriple(h, 0.62, 0.56);
       const on = d.color && Math.abs((d.hue ?? -999) - h) < 1;
       return `<button class="hue-btn${on ? " active" : ""}" data-hue="${h}" style="background:rgb(${r},${g},${b})"></button>`;
     })
     .join("");
-  hues.querySelectorAll("[data-hue]").forEach((b) => {
+  if (!light) hues.querySelectorAll("[data-hue]").forEach((b) => {
     b.onclick = () => {
       d.hue = Number(b.dataset.hue);
       d.color = null; // recomputed from the hue, and re-tinted for neighbours
@@ -1426,14 +1432,6 @@ function buildCustomControls() {
       renderCustomPreview();
     };
   });
-  // Fill mode (close-and-fill / brush only), and whether anything is enclosed
-  // right now — the manual fill button says so instead of failing silently.
-  const fmodeEl = $("#custom-fill-mode");
-  if (fmodeEl) {
-    fmodeEl.querySelectorAll("[data-fill]").forEach((b) => b.classList.toggle("active", (d.fillMode || "area") === b.dataset.fill));
-  }
-  const fillNow = $("#btn-custom-fill-now");
-  if (fillNow) fillNow.textContent = `⛶ ${t("املأ المنطقة المحاطة الآن")}`;
   // Brush
   const size = $("#custom-size");
   size.value = String(d.brush);
@@ -1455,17 +1453,17 @@ function buildCustomControls() {
   const pw = $("#custom-power");
   if (pw && document.activeElement !== pw) pw.value = String(Math.round(d.power ?? POWER_REFERENCE));
   const presets = $("#custom-power-presets");
-  presets.innerHTML = POWER_PRESETS.map(
+  if (!light) presets.innerHTML = POWER_PRESETS.map(
     (v) => `<button class="seg${Math.round(d.power) === v ? " active" : ""}" data-power="${v}">${fmt(v)}</button>`
   ).join("");
-  presets.querySelectorAll("[data-power]").forEach((b) => {
+  if (!light) presets.querySelectorAll("[data-power]").forEach((b) => {
     b.onclick = () => {
       d.power = Number(b.dataset.power);
       buildCustomControls();
       renderCustomCard(customPreviewCells());
     };
   });
-  drawFlagPreview();
+  if (!light) drawFlagPreview();
 }
 
 // The big flag canvas in the panel: exactly what the map and HUD will show.
@@ -1482,12 +1480,6 @@ function drawFlagPreview() {
 function buildFlagGrid() {
   const grid = $("#custom-flag-grid");
   const q = ($("#custom-flag-search")?.value || "").trim().toLowerCase();
-  // Picking a flag must not rebuild 236 canvases just to move the highlight.
-  if (grid.dataset.built && grid.dataset.query === q) {
-    grid.querySelectorAll("[data-iso]").forEach((b) => b.classList.toggle("active", b.dataset.iso === app.custom.flagIso));
-    return;
-  }
-  grid.dataset.query = q;
   const list = app.customWorld.countries
     .filter((c) => c.iso && FLAG_INDEX[c.iso.toUpperCase()])
     .filter((c) => {
@@ -1506,7 +1498,6 @@ function buildFlagGrid() {
   for (const cv of grid.querySelectorAll("canvas[data-draw]")) {
     drawCountryFlag(cv.getContext("2d"), cv.dataset.draw, 0, 0, cv.width, cv.height, { smooth: false });
   }
-  grid.dataset.built = "1";
   grid.querySelectorAll("[data-iso]").forEach((b) => {
     b.onclick = () => {
       const iso = b.dataset.iso;
@@ -1632,7 +1623,7 @@ function renderCustomPreview() {
   if (!world || !app.customRenderer) return;
   pushFlagIdentity();
   const cells = customPreviewCells();
-  app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
+  app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
   app.customRenderer.renderBase(true);
   app.customRenderer.render();
   renderCustomCard(cells);
@@ -1644,7 +1635,7 @@ function renderCustomPreview() {
   }
   // The editor is local state, not a nation yet: keep the persisted draft up to
   // date so a reload or a return from a match restores it.
-  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell, mask: d.mask, area: d.area });
+  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell, mask: d.mask });
 }
 
 function renderCustomCard(cells) {
@@ -1701,29 +1692,11 @@ function renderCustomCard(cells) {
   if (cv) drawFlag(cv.getContext("2d"), 0, 0, cv.width, cv.height, nation, {});
 }
 
-// The cells the draft currently covers, for the card and the flag caption: the
-// painted border *plus* everything it encloses, which is what the player sees.
+// The cells the draft currently covers, for the card and the flag caption.
 function customPreviewCells() {
   const d = app.custom;
-  if (!d || !app.customWorld) return [];
-  return maskCells(d.area || d.mask || []);
-}
-
-// Recompute the area from the painted border. Called after every stroke, so a
-// loop that just closed is filled on the spot — no extra click.
-function refreshCustomArea(opts = {}) {
-  const d = app.custom;
-  if (!d || !app.customWorld || !d.mask) return { filled: 0 };
-  // Keep the cells already claimed: the border may move (the player erases a
-  // line) without meaning "give the middle back to the neighbours".
-  const res = fillEnclosed(app.customWorld, d.mask, d.area);
-  d.area = res.area;
-  // Only a loop that actually closed is worth telling the player about: a stroke
-  // that merely extended the border would otherwise toast on every drag.
-  if (res.holes > 0 && res.filled && opts.toast !== false) {
-    toast(t("أُغلقت الحدود — مُلئت {n} خلية", { n: arNum(res.filled.toLocaleString("en")) }), "good");
-  }
-  return res;
+  if (!d || !app.customWorld || !d.mask) return [];
+  return maskCells(d.mask);
 }
 
 // The flag sheet is a single image shared by every canvas; the swatch sampler
@@ -1739,7 +1712,9 @@ function attachCustomInput() {
   let down = null;
   let lastCell = -1;
   let snapshot = null;
-  let snapshotArea = null;
+  // How many cells this stroke changed: an O(1) answer to "was anything
+  // actually drawn?", instead of walking all 1.8M mask cells on every pointerup.
+  let strokeChanged = 0;
   // Left button paints, right button (or middle) pans, so a player can move
   // around the map without leaving the brush.
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1752,12 +1727,12 @@ function attachCustomInput() {
       // One snapshot per stroke: undo restores the border as it was before the
       // stroke, not cell by cell.
       snapshot = app.custom.mask.slice();
-      snapshotArea = app.custom.area ? app.custom.area.slice() : null;
+      strokeChanged = 0;
       lastCell = cell;
       const x = cell % app.customWorld.w;
       const y = (cell / app.customWorld.w) | 0;
       const paint = !e.altKey;
-      brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+      strokeChanged += brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
       paintStrokeFeedback();
     }
     try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -1774,9 +1749,9 @@ function attachCustomInput() {
       if (lastCell >= 0) {
         const lx = lastCell % w;
         const ly = (lastCell / w) | 0;
-        brushLine(app.customWorld, app.custom.mask, lx, ly, x, y, app.custom.brush, paint);
+        strokeChanged += brushLine(app.customWorld, app.custom.mask, lx, ly, x, y, app.custom.brush, paint);
       } else {
-        brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+        strokeChanged += brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
       }
       lastCell = cell;
       paintStrokeFeedback();
@@ -1797,25 +1772,16 @@ function attachCustomInput() {
   const finish = () => {
     if (down && !down.panning && snapshot) {
       // Only push an undo step for a stroke that actually changed something.
-      if (!sameMask(snapshot, app.custom.mask)) {
-        app.custom.undo.push({ mask: snapshot, area: (snapshotArea || app.custom.area || null) });
+      if (strokeChanged > 0) {
+        app.custom.undo.push(snapshot);
         if (app.custom.undo.length > 40) app.custom.undo.shift();
-        // Closing the border is what makes a drawn line into a country: fill
-        // whatever the stroke just enclosed.
-        app.custom.version = (app.custom.version || 0) + 1;
-        if (app.custom.fillMode !== "brush") {
-          const res = refreshCustomArea();
-          if (res.filled) renderCustomPreview();
-          else paintStrokeFeedback();
-        } else {
-          paintStrokeFeedback();
-        }
+        saveCustom(store, { ...app.custom, mask: app.custom.mask }); // persist once per stroke
       }
     }
     down = null;
     lastCell = -1;
     snapshot = null;
-    snapshotArea = null;
+    strokeChanged = 0;
   };
   canvas.addEventListener("pointerup", finish);
   canvas.addEventListener("pointercancel", finish);
@@ -1832,6 +1798,7 @@ function attachCustomInput() {
   );
 }
 
+// Kept for the soak tests: two masks are equal when every byte matches.
 function sameMask(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -1841,25 +1808,15 @@ function sameMask(a, b) {
 // Repaint during a stroke: throttled to one frame, because a 1.8M-cell buffer
 // rebuild per pointermove event would make the brush feel like glue.
 let strokeQueued = false;
-// How often the smooth border is re-traced while the player is dragging. The cell
-// fill follows the pointer every frame; the curve is what is expensive, and it
-// only needs to keep up with the eye, not the mouse.
-const TRACE_MS = 90;
-let lastTraceAt = 0;
 function paintStrokeFeedback() {
-  // The outline is retraced on a timer, not per frame: the cells the player just
-  // painted show immediately, the curve catches up a few times a second.
-  if (performance.now() - lastTraceAt > TRACE_MS) {
-    lastTraceAt = performance.now();
-    app.custom.version = (app.custom.version || 0) + 1;
-  }
   if (strokeQueued) return;
   strokeQueued = true;
   requestAnimationFrame(() => {
     strokeQueued = false;
     if (!app.custom) return;
+    app.customRenderer.draft = null; // the draft is drawn from the mask directly
     const cells = customPreviewCells();
-    app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
+    app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
     app.customRenderer.render();
     const area = $("#custom-area");
     if (area) area.innerHTML = `<b>${arNum(cells.length.toLocaleString("en"))}</b> ${t("خلية")} • ~${fmt(cells.length * 269)} km²`;
@@ -4104,13 +4061,11 @@ async function boot() {
   }
   const carea = $("#custom-area-size");
   if (carea) {
-    // Dragging a slider fires an input event per pixel; rebuilding the whole
-    // panel (buttons, emblems, flag grid) on each one is what made the editor
-    // stutter. Only the label that quotes the number changes.
     carea.oninput = () => {
       app.custom.fillSize = Number(carea.value);
-      const grow = $("#btn-custom-grow");
-      if (grow) grow.textContent = `⤢ ${t("كبّر الرسم")} → ${arNum((app.custom.fillSize || 1200).toLocaleString("en"))} ${t("خلية")}`;
+      // Only the grow button's caption depends on this slider: rebuilding the
+      // whole panel (flag sheet included) on every pixel of a drag was lag.
+      buildCustomControls({ light: true });
     };
   }
   const cgrow = $("#btn-custom-grow");
@@ -4125,12 +4080,9 @@ async function boot() {
         toast(t("ارسم حدود دولتك على الخريطة أولًا"), "bad");
         return;
       }
-      d.undo.push({ mask: d.mask.slice(), area: d.area ? d.area.slice() : null });
-      // Growing works on the filled shape, so it does not depend on whether the
-      // open border happens to enclose anything right now.
-      if (d.area) d.mask = d.area.slice();
+      d.undo.push(d.mask.slice());
       growMaskTo(app.customWorld, d.mask, d.fillSize || 1200, { shape: d.shape });
-      d.area = d.mask.slice();
+      dropCellSet(d.mask);
       d.color = null;
       renderCustomPreview();
       buildCustomControls();
@@ -4144,48 +4096,18 @@ async function boot() {
         toast(t("لا شيء لتراجعه"));
         return;
       }
-      // Undo steps carry both the border and the filled area, so undoing a
-      // stroke that closed a loop also gives the enclosed land back.
-      if (prev.mask) {
-        app.custom.mask = prev.mask;
-        app.custom.area = prev.area || null;
-      } else {
-        app.custom.mask = prev; // an old step, kept for a draft saved before the split
-        app.custom.area = null;
-      }
-      if (!app.custom.area) refreshCustomArea({ toast: false });
+      app.custom.mask = prev;
+      dropCellSet(prev);
       renderCustomPreview();
     };
   }
   const cclear = $("#btn-custom-clear");
   if (cclear) {
     cclear.onclick = () => {
-      // Clearing gives the land back, but the undo step has to remember it:
-      // "clear" is the one action a player is most likely to regret.
-      app.custom.undo.push({ mask: app.custom.mask.slice(), area: app.custom.area ? app.custom.area.slice() : null });
+      app.custom.undo.push(app.custom.mask.slice());
       app.custom.mask = blankMask();
-      app.custom.area = blankMask();
+      dropCellSet(app.custom.mask);
       renderCustomPreview();
-    };
-  }
-  // Fill mode: closing the border fills the area (the default), or the brush
-  // simply paints and the player fills when they are ready.
-  const fmode = $("#custom-fill-mode");
-  if (fmode) {
-    fmode.querySelectorAll("[data-fill]").forEach((b) => {
-      b.onclick = () => {
-        app.custom.fillMode = b.dataset.fill;
-        fmode.querySelectorAll("[data-fill]").forEach((x) => x.classList.toggle("active", x === b));
-      };
-    });
-  }
-  const cfillNow = $("#btn-custom-fill-now");
-  if (cfillNow) {
-    cfillNow.onclick = () => {
-      const res = refreshCustomArea({ toast: false });
-      renderCustomPreview();
-      if (res.filled) toast(t("مُلئت {n} خلية داخل الحدود", { n: arNum(res.filled.toLocaleString("en")) }), "good");
-      else toast(t("لا توجد منطقة مغلقة بعد — أكمل رسم الحدود حولها"));
     };
   }
   const creroll = $("#btn-custom-reroll");
@@ -4197,9 +4119,9 @@ async function boot() {
       if (d.seedCell == null) return;
       d.seedCell = d.seedCell + 1;
       if (app.customWorld.owner[d.seedCell] < 0) d.seedCell -= 2;
-      d.undo.push({ mask: d.mask.slice(), area: d.area ? d.area.slice() : null });
+      d.undo.push(d.mask.slice());
       d.mask = paintArea(app.customWorld, d.seedCell, d.fillSize || 1200);
-      d.area = d.mask.slice();
+      dropCellSet(d.mask);
       d.color = null;
       renderCustomPreview();
       buildCustomControls();

@@ -5,7 +5,6 @@
 import { BUILDING_BY_KEY } from "./data.js";
 import { getLang, t, arabicDigits } from "./i18n.js";
 import { FLAG_SHEET, FLAG_SHEET_SIZE, FLAG_TILE, FLAG_INDEX, unpackFlags } from "./flags.js";
-import { smoothOutline } from "./custom.js";
 
 const OCEAN_DEEP = [13, 24, 39];
 const OCEAN_SHALLOW = [26, 50, 76];
@@ -96,6 +95,24 @@ export function flagColors(color) {
     b: Math.round(b + (255 - b) * 0.55),
   };
   return { base: { r, g, b }, dark, light };
+}
+
+// The three land colours of a draft, from its flag: real-flag swatches when the
+// player picked one, otherwise the generated stripes of their own colour.
+function draftBands(def) {
+  const c = flagColors((def && def.color) || { r: 84, g: 124, b: 168 });
+  const sw = def && def.flagSwatch;
+  const band = (x) => `rgb(${x.r},${x.g},${x.b})`;
+  const out = sw && sw.length >= 3 ? sw : [c.base, c.dark, c.light];
+  return [band(out[0]), band(out[1]), band(out[2])];
+}
+
+// The flag identity a cached draft layer was painted with; when this changes the
+// layer must be repainted (a new flag recolours the land).
+function draftFlagKey(def) {
+  if (!def) return "";
+  if (def.flagSwatch) return "s:" + def.flagSwatch.map((x) => x.r + "," + x.g + "," + x.b).join("|");
+  return "c:" + (def.color ? def.color.r + "," + def.color.g + "," + def.color.b : "");
 }
 
 // Flags come from a stable hash of the nation id, so a nation keeps the same
@@ -610,7 +627,12 @@ export class Renderer {
       this.mapCanvas.width = cols;
       this.mapCanvas.height = rows;
     }
-    const img = this.mapCtx.createImageData(cols, rows);
+    // One ImageData, reused: a fresh ~230 KB allocation every frame is needless
+    // GC pressure while the player pans.
+    let img = this._mapImg;
+    if (!img || img.width !== cols || img.height !== rows) {
+      img = this._mapImg = this.mapCtx.createImageData(cols, rows);
+    }
     const data = img.data;
     const src = this.cellBuf;
     const { coast, owner } = world;
@@ -2102,183 +2124,98 @@ export class Renderer {
   // flag caption. Drawn on top of the real map so the player sees exactly which
   // land their country will take (and from whom).
   drawDraftTerritory(ctx, zoom) {
-    const { cells, def } = this.draft;
+    const d = this.draft;
+    const cells = d && d.cells;
     if (!cells || !cells.length) return;
+    // The whole point of this layer is speed: a stroke can cover 40k cells, and
+    // touching each one with fillRect (plus a Set membership test and a capital
+    // search) every frame is what made the brush feel like glue. So the draft is
+    // painted into a small offscreen canvas *at one pixel per cell* and then
+    // blitted with image smoothing off; the frame cost becomes a single
+    // drawImage no matter how big the country gets. Everything that depends on
+    // the cells (bbox, capital) is cached until the cell list changes.
     const w = this.world.w;
-    const camX = this.cam.x;
-    const camY = this.cam.y;
-    const size = Math.max(2, Math.ceil(zoom));
-    const colors = flagColors(def.color);
-    const rgb = (c, a = 1) => `rgba(${c.r},${c.g},${c.b},${a})`;
-    // The draft's bounding box is derived from the cell list, and that list is
-    // rebuilt on every stroke; caching it per list means the editor's inner loop
-    // is a single pass over cells instead of a min/max over the same array on
-    // every frame. `cells` is a stable array per draft, so identity is enough.
-    if (this._draftCells !== cells || !this._draftBox) {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    if (!this._draftCanvas) {
+      this._draftCanvas = document.createElement("canvas");
+      this._draftCtx = this._draftCanvas.getContext("2d");
+    }
+    const cv = this._draftCanvas;
+    const g = this._draftCtx;
+    const def = d.def || {};
+    const geo = this._draftGeo;
+    const flagKey = draftFlagKey(def);
+    const same = geo && geo.cells === cells && geo.v === (cells.__v | 0) &&
+      geo.n === (cells.__n ?? cells.length) && geo.flagKey === flagKey;
+    if (!same) {
+      let bx0 = Infinity, bx1 = -1, by0 = Infinity, by1 = -1;
       for (let k = 0; k < cells.length; k++) {
-        const x = cells[k] % w;
-        const y = (cells[k] / w) | 0;
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+        const i = cells[k];
+        const x = i % w;
+        const y = (i / w) | 0;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
       }
-      this._draftCells = cells;
-      this._draftBox = { x0, x1, y0, y1 };
-    }
-    // Bands: the same three stripes as the flag, so the preview already looks
-    // like the nation the player is about to found.
-    const { x0, x1, y0, y1 } = this._draftBox;
-    // The bands are recoloured to whatever the flag actually is: a real flag
-    // picked from the sheet, an uploaded picture, or the generated stripes.
-    // Three shades of the nation's own colour, not the flag's own hues: on a war
-    // map the country has to read as one colour (see flagToneAt), and a pale flag
-    // band next to a pale sea would blur the border the player is drawing.
-    const bands = [colors.light, colors.base, colors.dark];
-    // Draw each band as one rectangle per row instead of one per cell: a 40k-cell
-    // country is ~600 horizontal runs, not 40k fillRect calls (and no per-cell
-    // rgba() string building, which was most of the cost).
-    //
-    // The band boundaries move as the country grows, so the previous frame's runs
-    // are tracked per row and only the rows that changed are erased (to a tiny
-    // off-screen canvas the map is drawn over) and redrawn.
-    ctx.save();
-    ctx.globalAlpha = 0.85;
-    // One fillRect per horizontal run of cells, in three colours (top / middle /
-    // bottom band). Runs come from a single pass over the cells: no per-cell
-    // colour decision, no per-cell string building.
-    const bandOf = (y) => {
-      const t = (y - y0) / Math.max(1, y1 - y0 + 1);
-      return t < 0.33 ? 0 : t < 0.66 ? 1 : 2;
-    };
-    // The border itself: a smooth curve traced from the mask and cached per
-    // draft, because tracing 40k cells is not something to do every frame.
-    // While the player is drawing, the cell list changes on every pointermove and
-    // re-tracing the whole silhouette would cost ~4 ms per frame. The editor
-    // bumps `version` at a far lower rate (a few times a second), so the curve
-    // the player sees is the last settled one — visually identical during a
-    // stroke, and a full smooth border the moment they pause.
-    const loopsVersion = this.draft.version ?? 0;
-    const needTrace = !this._draftLoops || this._draftLoopsVersion !== loopsVersion ||
-      (loopsVersion === undefined && this._draftLoopsFor !== cells);
-    if (needTrace) {
-      this._draftLoopsVersion = loopsVersion;
-      // The mask is the source of the silhouette; the cell list is only what is
-      // convenient to pass around.
-      const mask = new Uint8Array(this.world.size);
-      for (let k = 0; k < cells.length; k++) mask[cells[k]] = 1;
-      this._draftMask = mask;
-      this._draftLoops = smoothOutline(this.world, mask);
-      this._draftLoopsFor = cells;
-    }
-    const loops = this._draftLoops;
-    const path = () => {
-      ctx.beginPath();
-      for (const loop of loops) {
-        if (loop.length < 3) continue;
-        ctx.moveTo((loop[0][0] - 0.5 - camX) * zoom, (loop[0][1] - 0.5 - camY) * zoom);
-        for (let k = 1; k < loop.length; k++) {
-          ctx.lineTo((loop[k][0] - 0.5 - camX) * zoom, (loop[k][1] - 0.5 - camY) * zoom);
-        }
-        ctx.closePath();
+      if (bx1 < 0) return;
+      const bw = bx1 - bx0 + 1;
+      const bh = by1 - by0 + 1;
+      if (cv.width < bw || cv.height < bh) {
+        cv.width = Math.max(cv.width, bw);
+        cv.height = Math.max(cv.height, bh);
+        g.imageSmoothingEnabled = false;
       }
-    };
-    const minPx = Math.floor(camX) - 2;
-    const maxPx = Math.ceil(camX + this.viewW / zoom) + 2;
-    const minPy = Math.floor(camY) - 2;
-    const maxPy = Math.ceil(camY + this.viewH / zoom) + 2;
-    const rowStart = new Map();
-    for (const i of cells) {
-      const x = i % w;
-      const y = (i / w) | 0;
-      if (y < minPy || y > maxPy || x < minPx || x > maxPx) continue;
-      const b = bandOf(y);
-      const prev = rowStart.get(y);
-      if (prev && prev.b === b && prev.end === x) {
-        prev.end = x + 1;
-      } else {
-        rowStart.set(y, { start: x, end: x + 1, b });
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, bw, bh);
+      // One fillRect per cell, but only when the cells changed — a stroke, not a
+      // frame. The stripes follow the flag: top/middle/bottom bands, so the
+      // preview already looks like the nation the player is founding.
+      const bands = draftBands(def);
+      const span = Math.max(1, bh);
+      for (let k = 0; k < cells.length; k++) {
+        const i = cells[k];
+        const y = ((i / w) | 0) - by0;
+        g.fillStyle = bands[Math.min(2, ((y / span) * 3) | 0)];
+        g.fillRect((i % w) - bx0, y, 1, 1);
       }
-    }
-    // Everything inside the curve, in the flag's bands: the clip is the smooth
-    // border, so the fill ends on the curve instead of on cell edges.
-    // The clip must not outlive the fills: the capital ring and the flag are
-    // drawn below and are centred on the country, so a stale clip silently ate
-    // the flag whenever the capital sat near the border.
-    if (loops.length) {
-      path();
-      ctx.clip();
-    }
-    // The fill is one solid colour under three wide bands. Painting a rectangle
-    // per cell row left a seam at every row once the border became a curve (the
-    // rows are exact cells, the curve is not), so the rows only supply the
-    // outline here; the colour comes from the curve itself.
-    if (loops.length) {
-      ctx.fillStyle = `rgba(${bands[1].r},${bands[1].g},${bands[1].b},0.88)`;
-      ctx.fill();
-      // Three bands, positioned on the country's own height: top, middle, base.
-      const total = (y1 - y0 + 1) * zoom;
-      const bandH = total / 3;
-      const bpx = (x0 - camX) * zoom;
-      const bpw = (x1 - x0 + 1) * zoom;
-      for (const [k, band] of [bands[0], bands[1], bands[2]].entries()) {
-        ctx.fillStyle = `rgba(${band.r},${band.g},${band.b},0.9)`;
-        const top = (y0 - camY) * zoom + bandH * k;
-        ctx.fillRect(bpx - zoom, top, bpw + zoom * 2, bandH + 0.5);
-      }
-    }
-    ctx.restore();
-    ctx.save();
-    // The border line: a soft dark edge under a bright one, so it reads on both
-    // pale deserts and dark water.
-    if (loops.length) {
-      path();
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(24,20,10,0.55)";
-      ctx.lineWidth = Math.max(3, zoom * 0.42);
-      ctx.stroke();
-      path();
-      ctx.strokeStyle = "#ffe9a8";
-      ctx.lineWidth = Math.max(1.6, zoom * 0.24);
-      ctx.stroke();
-    }
-    // the capital the nation will get: the cell nearest its own middle. This is
-    // a pure function of the cell list, so it is computed when the list changes
-    // rather than on every frame.
-    let cap;
-    if (this._draftCapFor !== cells) {
-      const cx = (x0 + x1) / 2;
-      const cy = (y0 + y1) / 2;
+      // Capital = the painted cell nearest the bbox middle, computed once per
+      // stroke instead of on every frame.
+      const cx = (bx0 + bx1) / 2;
+      const cy = (by0 + by1) / 2;
+      let cap = cells[0];
       let best = Infinity;
-      cap = -1;
-      for (const i of cells) {
+      for (let k = 0; k < cells.length; k++) {
+        const i = cells[k];
         const dx = (i % w) - cx;
         const dy = ((i / w) | 0) - cy;
-        const d = dx * dx + dy * dy;
-        if (d < best) { best = d; cap = i; }
+        const dd = dx * dx + dy * dy;
+        if (dd < best) { best = dd; cap = i; }
       }
-      this._draftCapFor = cells;
-      this._draftCap = cap;
-    } else {
-      cap = this._draftCap;
+      this._draftGeo = { cells, v: cells.__v || 0, n: cells.__n ?? cells.length, x0: bx0, y0: by0, w: bw, h: bh, cap, flagKey };
     }
-    if (cap >= 0) {
-      const s = this.cellToScreen(cap);
-      const r = Math.max(9, Math.min(20, zoom * 3));
-      ctx.globalAlpha = 0.5 + Math.sin(this.game.time * 3.2) * 0.16;
-      ctx.strokeStyle = "#ffe9a8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      // The flag itself, scaled with the zoom: big enough to read the stripes
-      // and the emblem, small enough not to bury the capital it marks.
-      const fw = Math.max(22, Math.min(54, zoom * 6));
-      drawFlag(ctx, s.x - fw / 2, s.y - r - fw * 0.98, fw, fw * 0.66, def, {});
-    }
+    const geo2 = this._draftGeo;
+    if (!geo2) return;
+    const px = (geo2.x0 - this.cam.x) * zoom;
+    const py = (geo2.y0 - this.cam.y) * zoom;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(cv, 0, 0, geo2.w, geo2.h, px, py, geo2.w * zoom, geo2.h * zoom);
+    // The outline: only the rim of the block, never per cell. A 2px stroke in
+    // the flag's gold reads as a border at every zoom.
+    ctx.strokeStyle = "#ffe9a8";
+    ctx.lineWidth = Math.max(1.5, zoom * 0.28);
+    ctx.strokeRect(px - 0.5, py - 0.5, geo2.w * zoom + 1, geo2.h * zoom + 1);
+    // The capital the nation will get: the cell nearest its own middle.
+    const s = this.cellToScreen(geo2.cap);
+    const r = Math.max(9, Math.min(20, zoom * 3));
+    ctx.globalAlpha = 0.5 + Math.sin(this.game.time * 3.2) * 0.16;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const fw = Math.max(22, Math.min(54, zoom * 6));
+    drawFlag(ctx, s.x - fw / 2, s.y - r - fw * 0.98, fw, fw * 0.66, def, {});
     ctx.restore();
   }
 

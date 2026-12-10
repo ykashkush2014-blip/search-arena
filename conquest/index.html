@@ -137,12 +137,7 @@
         <div class="cp-group">
           <span class="cp-label">مساحة الدولة</span>
           <div class="stat" id="custom-area">١٢ خلية</div>
-          <p class="cp-hint" id="custom-draw-hint">ارسم حدود دولتك بالفرشاة على الخريطة. عندما تُغلق الحدود حول منطقة، تُملأ تلقائيًا. 🖱️ اسحب بالزر الأيمن للتحريك، وعجلة الفأرة للتكبير.</p>
-          <div class="seg-row" id="custom-fill-mode">
-            <button class="seg" data-fill="area">إغلاق وملء المنطقة</button>
-            <button class="seg" data-fill="brush">فرشاة فقط</button>
-          </div>
-          <button class="btn ghost" id="btn-custom-fill-now">⛶ املأ المنطقة المحاطة الآن</button>
+          <p class="cp-hint" id="custom-draw-hint">ارسم حدود دولتك بالفرشاة على الخريطة — يمكنك المرور فوق عدة دول، واليابسة فقط تُرسم. 🖱️ يمين للتكبير، تغيير الحجم.</p>
           <div class="cp-group" style="gap:6px">
             <label class="cp-label" for="custom-size">حجم الفرشاة</label>
             <input id="custom-size" class="range" type="range" min="0" max="14" step="1" value="2" />
@@ -2024,13 +2019,6 @@ __def("js/i18n-en.js", function (__req, __exp, __reexport) {
 //   • Numbers never appear in a key; those use swapPatterns() in i18n.js.
 //   • A key that is only a JS/HTML fragment is intentionally absent.
 const EN = {
-  "إغلاق وملء المنطقة": "Close and fill the area",
-  "فرشاة فقط": "Brush only",
-  "املأ المنطقة المحاطة الآن": "Fill the enclosed area now",
-  "أُغلقت الحدود — مُلئت {n} خلية": "Border closed — filled {n} cells",
-  "مُلئت {n} خلية داخل الحدود": "Filled {n} cells inside the border",
-  "لا توجد منطقة مغلقة بعد — أكمل رسم الحدود حولها": "No closed area yet — finish the border around it",
-  "ارسم حدود دولتك بالفرشاة على الخريطة. عندما تُغلق الحدود حول منطقة، تُملأ تلقائيًا. 🖱️ اسحب بالزر الأيمن للتحريك، وعجلة الفأرة للتكبير.": "Draw your country's border with the brush. When the border closes around an area, it fills in automatically. 🖱️ Right-drag to move, wheel to zoom.",
   "حجم تلقائي (ملء أو حوصلة)": "Automatic size (fill or grow)",
   "كبّر الرسم": "Grow the drawing",
   "⤢ كبّر الرسم بنفس الشكل": "⤢ Grow the drawing, same shape",
@@ -4475,6 +4463,7 @@ function hslTriple(h, s, l) {
 // nation.
 function brushCells(world, mask, cx, cy, radius, paint) {
   const { w, h, owner } = world;
+  const proj = projections.get(mask);
   const r = Math.max(0, radius | 0);
   const r2 = r * r;
   let changed = 0;
@@ -4489,10 +4478,20 @@ function brushCells(world, mask, cx, cy, radius, paint) {
         if (!mask[i]) {
           mask[i] = 1;
           changed++;
+          if (proj && !proj.ids[i]) {
+            proj.ids[i] = 1;
+            proj.cells.push(i);
+            proj.version++;
+          }
         }
       } else if (mask[i]) {
         mask[i] = 0;
         changed++;
+        if (proj) {
+          proj.ids[i] = 0;
+          proj.dirty = true;
+          proj.version++;
+        }
       }
     }
   }
@@ -4526,10 +4525,16 @@ function paintArea(world, seedCell, target) {
 // in two strokes keeps both lobes); shrinking erodes from the outline inwards,
 // which rounds a ragged edge off instead of slicing a piece away.
 function growMaskTo(world, mask, target, opts = {}) {
+  const got = growMaskInPlace(world, mask, target, opts);
+  // The flood writes the mask directly, so the cell projection is stale now.
+  dropCellSet(mask);
+  return got;
+}
+
+function growMaskInPlace(world, mask, target, opts) {
   const { w, h, owner } = world;
   const shape = opts.shape || "round";
-  let count = 0;
-  for (let i = 0; i < mask.length; i++) if (mask[i]) count++;
+  let count = mask.length ? cellSet(mask).cells.length : 0;
   target = Math.max(1, Math.min(CUSTOM_LIMITS.maxCells, target | 0));
   if (count === target) return count;
   let rnd = 0x2545f491 ^ (count * 2654435761);
@@ -4608,266 +4613,43 @@ function growMaskTo(world, mask, target, opts = {}) {
   return count;
 }
 
+// A mask that knows its own cell list, so the editor never has to walk all 1.8M
+// map cells to find out what the player painted. `maskCells` is O(map); this is
+// O(changed) per stroke, which is what keeps the brush at frame rate on a
+// country of forty thousand cells.
+const projections = new WeakMap();
+
+function cellSet(mask) {
+  let p = projections.get(mask);
+  if (!p) {
+    const cells = [];
+    for (let i = 0; i < mask.length; i++) if (mask[i]) cells.push(i);
+    p = { cells, ids: new Uint8Array(mask.length), dirty: false, version: 0 };
+    for (let k = 0; k < cells.length; k++) p.ids[cells[k]] = 1;
+    projections.set(mask, p);
+  } else if (p.dirty) {
+    // Erasing leaves holes: compact them once, on the next read, not per cell.
+    p.cells = p.cells.filter((i) => p.ids[i]);
+    p.dirty = false;
+    p.version++;
+  }
+  // The list is handed out as-is (no copy per frame), so it carries its own
+  // revision: the renderer repaints its layer when the revision moves.
+  p.cells.__v = p.version;
+  p.cells.__n = p.cells.length;
+  return p;
+}
+
+// Forget the projection after a flood, a grow, or a wholesale replacement.
+function dropCellSet(mask) {
+  if (mask) projections.delete(mask);
+}
+
 // Turn a mask into one nation's territory. A mask can paint over several
 // countries at once, which is the whole point ("I want the land on both sides
 // of this border"); empty masks are rejected by the caller.
 function maskCells(mask) {
-  const cells = [];
-  for (let i = 0; i < mask.length; i++) if (mask[i]) cells.push(i);
-  return cells;
-}
-
-// ------------------------------------------------------- border + area ---
-//
-// The editor keeps two masks. `border` is what the player literally painted;
-// `area` is the border plus every region it encloses. They are separate because
-// the brush is a *pen*: a stroke that runs off the edge of the map encloses
-// nothing, while a closed loop encloses the inside — and on the next stroke the
-// pen must still be able to draw inside its own country (to cut a hole, or to
-// trace a second lobe), which a single fused mask would make impossible.
-
-// The largest enclosed region that is worth filling, in cells. A loop around
-// half a continent is still legitimate; a loop around three of them is a stray
-// stroke the player did not mean, and filling it would wipe a quarter of the map.
-const FILL_LIMITS = { maxArea: 60000, minArea: 20 };
-
-// The regions a painted border closes off. Only the ink is a wall: the flood
-// runs through land *and* sea, because the sea is not a border — a country with
-// a coastline is not "enclosed", and treating water as a wall made every
-// landlocked nation look like a finished drawing. A region counts as enclosed
-// when it cannot reach the edge of the map without crossing the ink.
-function findEnclosedRegions(world, blocked, opts = {}) {
-  const { w, h, owner } = world;
-  const maxArea = opts.maxArea || FILL_LIMITS.maxArea;
-  // Geography can help close a border: the sea cannot be painted, so a country
-  // with a coastline is closed partly by its coast. But a region that is closed
-  // *only* by geography (a landlocked country, or the whole of Africa inside one
-  // stray stroke) is not a drawing — so a region only counts as enclosed when
-  // enough of its outline is the player's own ink.
-  const minInkShare = opts.minInkShare ?? 0.2;
-  // The ink is a thin outline in a 1.8M-cell map, so walking the whole map would
-  // cost ~90 ms once per stroke, which is exactly the stutter this replaced.
-  // Only cells near the ink can be inside a loop, so the flood gets a box a few
-  // cells around the border and treats everything beyond it as outside.
-  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
-  for (let i = 0; i < blocked.length; i++) {
-    if (!blocked[i]) continue;
-    const x = i % w;
-    const y = (i / w) | 0;
-    if (x < bx0) bx0 = x;
-    if (x > bx1) bx1 = x;
-    if (y < by0) by0 = y;
-    if (y > by1) by1 = y;
-  }
-  if (bx0 === Infinity) return [];
-  const pad = 2;
-  bx0 = Math.max(0, bx0 - pad);
-  by0 = Math.max(0, by0 - pad);
-  bx1 = Math.min(w - 1, bx1 + pad);
-  by1 = Math.min(h - 1, by1 + pad);
-  const bw = bx1 - bx0 + 1;
-  const bh = by1 - by0 + 1;
-  const seen = new Uint8Array(bw * bh);
-  const regions = [];
-  const stack = [];
-  const idx = (x, y) => (y - by0) * bw + (x - bx0);
-  for (let y = by0; y <= by1; y++) {
-    for (let x = bx0; x <= bx1; x++) {
-      const i = y * w + x;
-      const k = idx(x, y);
-      // Sea is not walkable: a country is its land, and the coastline is a wall
-      // the player does not have to draw.
-      if (seen[k] || blocked[i] || owner[i] < 0) continue;
-      const cells = [];
-      let open = false;
-      let tooBig = false;
-      let inkEdges = 0;
-      let seaEdges = 0;
-      const touch = (j, nx, ny, isSea) => {
-        if (ny < by0 || ny > by1 || nx < bx0 || nx > bx1) { open = true; return; }
-        if (isSea) { seaEdges++; return; }
-        const nk = idx(nx, ny);
-        if (blocked[j]) { inkEdges++; return; }
-        if (seen[nk]) return;
-        seen[nk] = 1;
-        stack.push(j);
-      };
-      seen[k] = 1;
-      stack.push(i);
-      while (stack.length) {
-        const j = stack.pop();
-        const jx = j % w;
-        const jy = (j / w) | 0;
-        cells.push(j);
-        if (jx === 0 || jy === 0 || jx === w - 1 || jy === h - 1) open = true;
-        if (!tooBig && cells.length > maxArea) {
-          tooBig = true;
-        }
-        if (tooBig) continue; // no need to explore a region that is already rejected
-        if (jx > 0) touch(j - 1, jx - 1, jy, owner[j - 1] < 0);
-        if (jx < w - 1) touch(j + 1, jx + 1, jy, owner[j + 1] < 0);
-        if (jy > 0) touch(j - w, jx, jy - 1, owner[j - w] < 0);
-        if (jy < h - 1) touch(j + w, jx, jy + 1, owner[j + w] < 0);
-      }
-      if (open || tooBig || !cells.length) continue;
-      const ring = inkEdges + seaEdges;
-      if (!ring || inkEdges / ring < minInkShare) continue;
-      regions.push(cells);
-    }
-  }
-  return regions;
-}
-
-// The filled area for a painted border: the border itself plus whatever it
-// encloses. Returns { area, filled, holes } — `area` is a mask, `filled` the
-// number of cells added by closing the loops, `holes` how many regions closed.
-//
-// `base` (optional) is the previous area. Cells already claimed stay claimed even
-// if the border moved: re-filling from scratch would silently forget the part of
-// the country the player drew last time.
-function fillEnclosed(world, border, base = null) {
-  const area = base && base.length === border.length ? base.slice() : new Uint8Array(border.length);
-  let added = 0;
-  for (let i = 0; i < border.length; i++) {
-    if (border[i] && !area[i]) {
-      area[i] = 1;
-      added++;
-    }
-  }
-  const regions = findEnclosedRegions(world, border);
-  let filled = 0;
-  for (const cells of regions) {
-    if (cells.length < FILL_LIMITS.minArea) continue;
-    let fresh = 0;
-    for (const i of cells) if (!area[i]) fresh++;
-    if (!fresh) continue;
-    for (const i of cells) area[i] = 1;
-    filled += fresh;
-    added += fresh;
-  }
-  return { area, filled, holes: regions.filter((c) => c.length >= FILL_LIMITS.minArea).length, added };
-}
-
-// Cells of a mask whose four neighbours are all inside it too: the interior,
-// which can be skipped when a preview needs to repaint only what changed.
-function interiorCells(mask) {
-  const out = [];
-  for (let i = 0; i < mask.length; i++) if (mask[i]) out.push(i);
-  return out;
-}
-
-// --------------------------------------------------------------- outline ---
-//
-// The mask is a grid, so drawing it cell by cell is a staircase. The editor
-// wants a *border*, which is a smooth curve — so the silhouette is traced from
-// the mask and then smoothed, exactly the way a vector map draws a coastline.
-//
-// Trace: walk the cell corners that touch the outside, in one consistent
-// direction, and chain them into closed loops. Simplify: a straight run only
-// needs its two ends. Smooth: Chaikin corner-cutting twice, which rounds every
-// step of the staircase without ever crossing the area it came from (unlike a
-// spline through the points, which bulges outside the country).
-
-// Bounding box of a mask, or null when it is empty. One pass; the editor calls
-// it per stroke and the renderer per draft.
-function maskRect(mask, w) {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue;
-    const x = i % w;
-    const y = (i / w) | 0;
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
-  }
-  return x0 === Infinity ? null : { x0, x1, y0, y1 };
-}
-
-function traceContours(world, mask) {
-  const { w, h } = world;
-  // Directed edge per cell side that faces the outside, clockwise in screen
-  // coordinates (y down), so the loops come out consistently wound.
-  const next = new Map();
-  const key = (x, y) => y * (w + 1) + x;
-  // Only cells with an outside neighbour contribute an edge, and those always sit
-  // next to the outline. Scanning the 1.8M-cell map for them costs 7 ms per
-  // stroke; scanning a band around the country costs a fraction of that.
-  const rect = maskRect(mask, w);
-  if (!rect) return [];
-  const { x0, x1, y0, y1 } = rect;
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-    const i = y * w + x;
-    if (!mask[i]) continue;
-    const above = y === 0 || !mask[i - w];
-    const below = y === h - 1 || !mask[i + w];
-    const left = x === 0 || !mask[i - 1];
-    const right = x === w - 1 || !mask[i + 1];
-    if (above) next.set(key(x + 1, y), key(x, y));
-    if (right) next.set(key(x + 1, y + 1), key(x + 1, y));
-    if (below) next.set(key(x, y + 1), key(x + 1, y + 1));
-    if (left) next.set(key(x, y), key(x, y + 1));
-    }
-  }
-  const loops = [];
-  const used = new Set();
-  for (const start of next.keys()) {
-    if (used.has(start)) continue;
-    const loop = [];
-    let at = start;
-    for (let guard = 0; guard < 200000; guard++) {
-      if (used.has(at)) break;
-      used.add(at);
-      loop.push([at % (w + 1), Math.floor(at / (w + 1))]);
-      const nx = next.get(at);
-      if (nx == null) break;
-      at = nx;
-      if (at === start) break;
-    }
-    if (loop.length >= 4) loops.push(loop);
-  }
-  return loops;
-}
-
-// Drop points that sit on a straight run: only corners matter.
-function simplifyContour(points, minTurn = 0) {
-  const out = [];
-  const n = points.length;
-  for (let i = 0; i < n; i++) {
-    const a = points[(i - 1 + n) % n];
-    const b = points[i];
-    const c = points[(i + 1) % n];
-    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
-    if (Math.abs(cross) > minTurn || dot < 0) out.push(b);
-  }
-  return out.length >= 3 ? out : points;
-}
-
-// Chaikin: replace every corner with two points a quarter along each side. Two
-// passes turn a cell staircase into a curve that still hugs the original shape.
-function smoothContour(points, passes = 2) {
-  let pts = points;
-  for (let p = 0; p < passes; p++) {
-    const out = [];
-    const n = pts.length;
-    for (let i = 0; i < n; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % n];
-      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
-      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-    }
-    pts = out;
-  }
-  return pts;
-}
-
-// Contours of a mask, simplified and smoothed, ready to stroke or fill.
-function smoothOutline(world, mask, passes = 2) {
-  return traceContours(world, mask)
-    .map((loop) => smoothContour(simplifyContour(loop), passes))
-    .filter((loop) => loop.length >= 3);
+  return cellSet(mask).cells;
 }
 
 // ------------------------------------------------------------------ shapes ---
@@ -5030,24 +4812,15 @@ function pickColor(world, cells, preferredHue = null) {
 function applyCustomNation(world, def, cells) {
   if (!cells || !cells.length) return null;
   const id = world.countries.length;
-  // The centre of the country and its bounding box come from one pass over the
-  // cells: two 100k-entry arrays are a needless allocation on every start.
-  let sx = 0;
-  let sy = 0;
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const xs = [];
+  const ys = [];
   for (const i of cells) {
     world.owner[i] = id;
-    const x = i % world.w;
-    const y = (i / world.w) | 0;
-    sx += x;
-    sy += y;
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
+    xs.push(i % world.w);
+    ys.push((i / world.w) | 0);
   }
-  const cx = sx / cells.length;
-  const cy = sy / cells.length;
+  const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const cy = ys.reduce((a, b) => a + b, 0) / ys.length;
   // Land borders: whoever still touches the new territory after the carve.
   const neighbours = new Set();
   const nearIds = new Set();
@@ -5130,6 +4903,10 @@ function applyCustomNation(world, def, cells) {
   }
   // The flag's bands are painted across the territory's bounding box; computed
   // once here so the renderer only has to divide two numbers per cell.
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
   country.flagBox = { x0, y0, x1, y1 };
   country.flagPattern = def.shape === "wild" ? "chevron" : def.shape === "long" ? "halves" : "stripes";
   world.bounds = world.computeBounds();
@@ -5201,32 +4978,28 @@ function loadCustom(store) {
   return raw;
 }
 
-// Run-length string for a mask: a 5000-cell country is a few kilobytes instead
-// of a 1.8M-entry array in localStorage.
-function encodeMask(mask) {
-  if (!mask) return null;
-  const runs = [];
-  let prev = 0;
-  let len = 0;
-  for (let i = 0; i < mask.length; i++) {
-    const v = mask[i] ? 1 : 0;
-    if (v === prev) {
-      len++;
-    } else {
-      runs.push(len);
-      prev = v;
-      len = 1;
-    }
-  }
-  runs.push(len);
-  return runs.join(",");
-}
-
 function saveCustom(store, def) {
-  const border = encodeMask(def.mask);
-  // The filled area is saved too: re-deriving it on load would drop anything the
-  // player filled before an erase, and the two masks are not interchangeable.
-  const area = def.area && def.area !== def.mask ? encodeMask(def.area) : null;
+  // The painted border is the one thing that cannot be re-derived from a seed,
+  // so it is stored as a run-length string: a 5000-cell country is a few
+  // kilobytes instead of a 1.8M-entry array in localStorage.
+  let border = null;
+  if (def.mask) {
+    const runs = [];
+    let prev = 0;
+    let len = 0;
+    for (let i = 0; i < def.mask.length; i++) {
+      const v = def.mask[i] ? 1 : 0;
+      if (v === prev) {
+        len++;
+      } else {
+        runs.push(len);
+        prev = v;
+        len = 1;
+      }
+    }
+    runs.push(len);
+    border = runs.join(",");
+  }
   store.set(CUSTOM_PRESET_KEY, {
     name: def.name,
     ar: def.ar,
@@ -5240,8 +5013,6 @@ function saveCustom(store, def) {
     size: def.size,
     shape: def.shape,
     border,
-    area,
-    fillMode: def.fillMode || null,
     // A designed flag (patterns) or an uploaded picture; both are small.
     flag: def.flag || null,
     flagSwatch: def.flagSwatch || null,
@@ -5269,7 +5040,7 @@ function decodeBorder(border, size) {
 
 
 __exp.__done = true;
-return { CUSTOM_LIMITS, POWER_REFERENCE, POWER_REFERENCE_CELLS, naturalCapacity, powerFromNumber, powerToNumber, POWER_PRESETS, POWER_TIERS, powerTier, parsePower, FLAG_EMBLEMS, CUSTOM_PRESET_KEY, hslTriple, brushCells, brushLine, paintArea, growMaskTo, maskCells, FILL_LIMITS, findEnclosedRegions, fillEnclosed, interiorCells, maskRect, traceContours, simplifyContour, smoothContour, smoothOutline, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, restoreCustomNation, capitalOf, encodeOwners, loadCustom, encodeMask, saveCustom, decodeBorder };
+return { CUSTOM_LIMITS, POWER_REFERENCE, POWER_REFERENCE_CELLS, naturalCapacity, powerFromNumber, powerToNumber, POWER_PRESETS, POWER_TIERS, powerTier, parsePower, FLAG_EMBLEMS, CUSTOM_PRESET_KEY, hslTriple, brushCells, brushLine, paintArea, growMaskTo, cellSet, dropCellSet, maskCells, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, restoreCustomNation, capitalOf, encodeOwners, loadCustom, saveCustom, decodeBorder };
 });
 
 __def("js/state.js", function (__req, __exp, __reexport) {
@@ -8115,7 +7886,6 @@ __def("js/render.js", function (__req, __exp, __reexport) {
 const { BUILDING_BY_KEY } = __req("js/data.js");
 const { getLang, t, arabicDigits } = __req("js/i18n.js");
 const { FLAG_SHEET, FLAG_SHEET_SIZE, FLAG_TILE, FLAG_INDEX, unpackFlags } = __req("js/flags.js");
-const { smoothOutline } = __req("js/custom.js");
 
 const OCEAN_DEEP = [13, 24, 39];
 const OCEAN_SHALLOW = [26, 50, 76];
@@ -8206,6 +7976,24 @@ function flagColors(color) {
     b: Math.round(b + (255 - b) * 0.55),
   };
   return { base: { r, g, b }, dark, light };
+}
+
+// The three land colours of a draft, from its flag: real-flag swatches when the
+// player picked one, otherwise the generated stripes of their own colour.
+function draftBands(def) {
+  const c = flagColors((def && def.color) || { r: 84, g: 124, b: 168 });
+  const sw = def && def.flagSwatch;
+  const band = (x) => `rgb(${x.r},${x.g},${x.b})`;
+  const out = sw && sw.length >= 3 ? sw : [c.base, c.dark, c.light];
+  return [band(out[0]), band(out[1]), band(out[2])];
+}
+
+// The flag identity a cached draft layer was painted with; when this changes the
+// layer must be repainted (a new flag recolours the land).
+function draftFlagKey(def) {
+  if (!def) return "";
+  if (def.flagSwatch) return "s:" + def.flagSwatch.map((x) => x.r + "," + x.g + "," + x.b).join("|");
+  return "c:" + (def.color ? def.color.r + "," + def.color.g + "," + def.color.b : "");
 }
 
 // Flags come from a stable hash of the nation id, so a nation keeps the same
@@ -8720,7 +8508,12 @@ class Renderer {
       this.mapCanvas.width = cols;
       this.mapCanvas.height = rows;
     }
-    const img = this.mapCtx.createImageData(cols, rows);
+    // One ImageData, reused: a fresh ~230 KB allocation every frame is needless
+    // GC pressure while the player pans.
+    let img = this._mapImg;
+    if (!img || img.width !== cols || img.height !== rows) {
+      img = this._mapImg = this.mapCtx.createImageData(cols, rows);
+    }
     const data = img.data;
     const src = this.cellBuf;
     const { coast, owner } = world;
@@ -10212,183 +10005,98 @@ class Renderer {
   // flag caption. Drawn on top of the real map so the player sees exactly which
   // land their country will take (and from whom).
   drawDraftTerritory(ctx, zoom) {
-    const { cells, def } = this.draft;
+    const d = this.draft;
+    const cells = d && d.cells;
     if (!cells || !cells.length) return;
+    // The whole point of this layer is speed: a stroke can cover 40k cells, and
+    // touching each one with fillRect (plus a Set membership test and a capital
+    // search) every frame is what made the brush feel like glue. So the draft is
+    // painted into a small offscreen canvas *at one pixel per cell* and then
+    // blitted with image smoothing off; the frame cost becomes a single
+    // drawImage no matter how big the country gets. Everything that depends on
+    // the cells (bbox, capital) is cached until the cell list changes.
     const w = this.world.w;
-    const camX = this.cam.x;
-    const camY = this.cam.y;
-    const size = Math.max(2, Math.ceil(zoom));
-    const colors = flagColors(def.color);
-    const rgb = (c, a = 1) => `rgba(${c.r},${c.g},${c.b},${a})`;
-    // The draft's bounding box is derived from the cell list, and that list is
-    // rebuilt on every stroke; caching it per list means the editor's inner loop
-    // is a single pass over cells instead of a min/max over the same array on
-    // every frame. `cells` is a stable array per draft, so identity is enough.
-    if (this._draftCells !== cells || !this._draftBox) {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    if (!this._draftCanvas) {
+      this._draftCanvas = document.createElement("canvas");
+      this._draftCtx = this._draftCanvas.getContext("2d");
+    }
+    const cv = this._draftCanvas;
+    const g = this._draftCtx;
+    const def = d.def || {};
+    const geo = this._draftGeo;
+    const flagKey = draftFlagKey(def);
+    const same = geo && geo.cells === cells && geo.v === (cells.__v | 0) &&
+      geo.n === (cells.__n ?? cells.length) && geo.flagKey === flagKey;
+    if (!same) {
+      let bx0 = Infinity, bx1 = -1, by0 = Infinity, by1 = -1;
       for (let k = 0; k < cells.length; k++) {
-        const x = cells[k] % w;
-        const y = (cells[k] / w) | 0;
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+        const i = cells[k];
+        const x = i % w;
+        const y = (i / w) | 0;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
       }
-      this._draftCells = cells;
-      this._draftBox = { x0, x1, y0, y1 };
-    }
-    // Bands: the same three stripes as the flag, so the preview already looks
-    // like the nation the player is about to found.
-    const { x0, x1, y0, y1 } = this._draftBox;
-    // The bands are recoloured to whatever the flag actually is: a real flag
-    // picked from the sheet, an uploaded picture, or the generated stripes.
-    // Three shades of the nation's own colour, not the flag's own hues: on a war
-    // map the country has to read as one colour (see flagToneAt), and a pale flag
-    // band next to a pale sea would blur the border the player is drawing.
-    const bands = [colors.light, colors.base, colors.dark];
-    // Draw each band as one rectangle per row instead of one per cell: a 40k-cell
-    // country is ~600 horizontal runs, not 40k fillRect calls (and no per-cell
-    // rgba() string building, which was most of the cost).
-    //
-    // The band boundaries move as the country grows, so the previous frame's runs
-    // are tracked per row and only the rows that changed are erased (to a tiny
-    // off-screen canvas the map is drawn over) and redrawn.
-    ctx.save();
-    ctx.globalAlpha = 0.85;
-    // One fillRect per horizontal run of cells, in three colours (top / middle /
-    // bottom band). Runs come from a single pass over the cells: no per-cell
-    // colour decision, no per-cell string building.
-    const bandOf = (y) => {
-      const t = (y - y0) / Math.max(1, y1 - y0 + 1);
-      return t < 0.33 ? 0 : t < 0.66 ? 1 : 2;
-    };
-    // The border itself: a smooth curve traced from the mask and cached per
-    // draft, because tracing 40k cells is not something to do every frame.
-    // While the player is drawing, the cell list changes on every pointermove and
-    // re-tracing the whole silhouette would cost ~4 ms per frame. The editor
-    // bumps `version` at a far lower rate (a few times a second), so the curve
-    // the player sees is the last settled one — visually identical during a
-    // stroke, and a full smooth border the moment they pause.
-    const loopsVersion = this.draft.version ?? 0;
-    const needTrace = !this._draftLoops || this._draftLoopsVersion !== loopsVersion ||
-      (loopsVersion === undefined && this._draftLoopsFor !== cells);
-    if (needTrace) {
-      this._draftLoopsVersion = loopsVersion;
-      // The mask is the source of the silhouette; the cell list is only what is
-      // convenient to pass around.
-      const mask = new Uint8Array(this.world.size);
-      for (let k = 0; k < cells.length; k++) mask[cells[k]] = 1;
-      this._draftMask = mask;
-      this._draftLoops = smoothOutline(this.world, mask);
-      this._draftLoopsFor = cells;
-    }
-    const loops = this._draftLoops;
-    const path = () => {
-      ctx.beginPath();
-      for (const loop of loops) {
-        if (loop.length < 3) continue;
-        ctx.moveTo((loop[0][0] - 0.5 - camX) * zoom, (loop[0][1] - 0.5 - camY) * zoom);
-        for (let k = 1; k < loop.length; k++) {
-          ctx.lineTo((loop[k][0] - 0.5 - camX) * zoom, (loop[k][1] - 0.5 - camY) * zoom);
-        }
-        ctx.closePath();
+      if (bx1 < 0) return;
+      const bw = bx1 - bx0 + 1;
+      const bh = by1 - by0 + 1;
+      if (cv.width < bw || cv.height < bh) {
+        cv.width = Math.max(cv.width, bw);
+        cv.height = Math.max(cv.height, bh);
+        g.imageSmoothingEnabled = false;
       }
-    };
-    const minPx = Math.floor(camX) - 2;
-    const maxPx = Math.ceil(camX + this.viewW / zoom) + 2;
-    const minPy = Math.floor(camY) - 2;
-    const maxPy = Math.ceil(camY + this.viewH / zoom) + 2;
-    const rowStart = new Map();
-    for (const i of cells) {
-      const x = i % w;
-      const y = (i / w) | 0;
-      if (y < minPy || y > maxPy || x < minPx || x > maxPx) continue;
-      const b = bandOf(y);
-      const prev = rowStart.get(y);
-      if (prev && prev.b === b && prev.end === x) {
-        prev.end = x + 1;
-      } else {
-        rowStart.set(y, { start: x, end: x + 1, b });
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, bw, bh);
+      // One fillRect per cell, but only when the cells changed — a stroke, not a
+      // frame. The stripes follow the flag: top/middle/bottom bands, so the
+      // preview already looks like the nation the player is founding.
+      const bands = draftBands(def);
+      const span = Math.max(1, bh);
+      for (let k = 0; k < cells.length; k++) {
+        const i = cells[k];
+        const y = ((i / w) | 0) - by0;
+        g.fillStyle = bands[Math.min(2, ((y / span) * 3) | 0)];
+        g.fillRect((i % w) - bx0, y, 1, 1);
       }
-    }
-    // Everything inside the curve, in the flag's bands: the clip is the smooth
-    // border, so the fill ends on the curve instead of on cell edges.
-    // The clip must not outlive the fills: the capital ring and the flag are
-    // drawn below and are centred on the country, so a stale clip silently ate
-    // the flag whenever the capital sat near the border.
-    if (loops.length) {
-      path();
-      ctx.clip();
-    }
-    // The fill is one solid colour under three wide bands. Painting a rectangle
-    // per cell row left a seam at every row once the border became a curve (the
-    // rows are exact cells, the curve is not), so the rows only supply the
-    // outline here; the colour comes from the curve itself.
-    if (loops.length) {
-      ctx.fillStyle = `rgba(${bands[1].r},${bands[1].g},${bands[1].b},0.88)`;
-      ctx.fill();
-      // Three bands, positioned on the country's own height: top, middle, base.
-      const total = (y1 - y0 + 1) * zoom;
-      const bandH = total / 3;
-      const bpx = (x0 - camX) * zoom;
-      const bpw = (x1 - x0 + 1) * zoom;
-      for (const [k, band] of [bands[0], bands[1], bands[2]].entries()) {
-        ctx.fillStyle = `rgba(${band.r},${band.g},${band.b},0.9)`;
-        const top = (y0 - camY) * zoom + bandH * k;
-        ctx.fillRect(bpx - zoom, top, bpw + zoom * 2, bandH + 0.5);
-      }
-    }
-    ctx.restore();
-    ctx.save();
-    // The border line: a soft dark edge under a bright one, so it reads on both
-    // pale deserts and dark water.
-    if (loops.length) {
-      path();
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(24,20,10,0.55)";
-      ctx.lineWidth = Math.max(3, zoom * 0.42);
-      ctx.stroke();
-      path();
-      ctx.strokeStyle = "#ffe9a8";
-      ctx.lineWidth = Math.max(1.6, zoom * 0.24);
-      ctx.stroke();
-    }
-    // the capital the nation will get: the cell nearest its own middle. This is
-    // a pure function of the cell list, so it is computed when the list changes
-    // rather than on every frame.
-    let cap;
-    if (this._draftCapFor !== cells) {
-      const cx = (x0 + x1) / 2;
-      const cy = (y0 + y1) / 2;
+      // Capital = the painted cell nearest the bbox middle, computed once per
+      // stroke instead of on every frame.
+      const cx = (bx0 + bx1) / 2;
+      const cy = (by0 + by1) / 2;
+      let cap = cells[0];
       let best = Infinity;
-      cap = -1;
-      for (const i of cells) {
+      for (let k = 0; k < cells.length; k++) {
+        const i = cells[k];
         const dx = (i % w) - cx;
         const dy = ((i / w) | 0) - cy;
-        const d = dx * dx + dy * dy;
-        if (d < best) { best = d; cap = i; }
+        const dd = dx * dx + dy * dy;
+        if (dd < best) { best = dd; cap = i; }
       }
-      this._draftCapFor = cells;
-      this._draftCap = cap;
-    } else {
-      cap = this._draftCap;
+      this._draftGeo = { cells, v: cells.__v || 0, n: cells.__n ?? cells.length, x0: bx0, y0: by0, w: bw, h: bh, cap, flagKey };
     }
-    if (cap >= 0) {
-      const s = this.cellToScreen(cap);
-      const r = Math.max(9, Math.min(20, zoom * 3));
-      ctx.globalAlpha = 0.5 + Math.sin(this.game.time * 3.2) * 0.16;
-      ctx.strokeStyle = "#ffe9a8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      // The flag itself, scaled with the zoom: big enough to read the stripes
-      // and the emblem, small enough not to bury the capital it marks.
-      const fw = Math.max(22, Math.min(54, zoom * 6));
-      drawFlag(ctx, s.x - fw / 2, s.y - r - fw * 0.98, fw, fw * 0.66, def, {});
-    }
+    const geo2 = this._draftGeo;
+    if (!geo2) return;
+    const px = (geo2.x0 - this.cam.x) * zoom;
+    const py = (geo2.y0 - this.cam.y) * zoom;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(cv, 0, 0, geo2.w, geo2.h, px, py, geo2.w * zoom, geo2.h * zoom);
+    // The outline: only the rim of the block, never per cell. A 2px stroke in
+    // the flag's gold reads as a border at every zoom.
+    ctx.strokeStyle = "#ffe9a8";
+    ctx.lineWidth = Math.max(1.5, zoom * 0.28);
+    ctx.strokeRect(px - 0.5, py - 0.5, geo2.w * zoom + 1, geo2.h * zoom + 1);
+    // The capital the nation will get: the cell nearest its own middle.
+    const s = this.cellToScreen(geo2.cap);
+    const r = Math.max(9, Math.min(20, zoom * 3));
+    ctx.globalAlpha = 0.5 + Math.sin(this.game.time * 3.2) * 0.16;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const fw = Math.max(22, Math.min(54, zoom * 6));
+    drawFlag(ctx, s.x - fw / 2, s.y - r - fw * 0.98, fw, fw * 0.66, def, {});
     ctx.restore();
   }
 
@@ -13604,7 +13312,7 @@ __def("js/main.js", function (__req, __exp, __reexport) {
 // Wires the menus, the map picker, the in-game HUD and input handling to the
 // simulation in state.js and the canvas renderer in render.js.
 const { World, PRESETS, initWorld, difficultyOf } = __req("js/world.js");
-const { CUSTOM_LIMITS, FLAG_EMBLEMS, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, loadCustom, saveCustom, hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo, fillEnclosed, parsePower, powerTier, powerToNumber, POWER_REFERENCE, POWER_PRESETS, decodeBorder } = __req("js/custom.js");
+const { CUSTOM_LIMITS, FLAG_EMBLEMS, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, loadCustom, saveCustom, hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo, dropCellSet, parsePower, powerTier, powerToNumber, POWER_REFERENCE, POWER_PRESETS, decodeBorder } = __req("js/custom.js");
 const { drawFlag, drawCountryFlag, loadFlags, flagsReady, flagRect } = __req("js/render.js");
 const { FLAG_TILE, FLAG_INDEX, isFlagDataUrl, readFlagFile } = __req("js/flags.js");
 const { Game } = __req("js/state.js");
@@ -14921,14 +14629,9 @@ function openCustomEditor() {
   // The border: restore the saved stroke, or start with a sensible first
   // country so the editor never opens on an empty map.
   if (!app.custom.mask) {
-    const saved = loadCustom(store) || {};
-    const savedMask = decodeBorder(saved.border, world.size);
+    const savedMask = decodeBorder(loadCustom(store)?.border, world.size);
     app.custom.mask = savedMask && savedMask.some((v) => v) ? savedMask : paintArea(world, app.custom.seedCell, app.custom.fillSize || 1200);
-    app.custom.area = decodeBorder(saved.area, world.size);
-    if (saved.fillMode) app.custom.fillMode = saved.fillMode;
   }
-  if (!app.custom.area) refreshCustomArea({ toast: false });
-  if (app.custom.fillMode == null) app.custom.fillMode = "area";
   app.custom.undo = [];
   buildCustomControls();
   renderCustomPreview();
@@ -14943,35 +14646,45 @@ function openCustomEditor() {
 
 // The flag preview, the brush controls, the flag sources and the power field:
 // rebuilt on every open so they always describe the draft.
-function buildCustomControls() {
+// `light` = the player is dragging a slider: update only what the slider
+// changes. Rebuilding the flag sheet (238 canvases) on every pixel of a slider
+// drag was a large part of the editor feeling heavy.
+function buildCustomControls(opts = {}) {
   const d = app.custom;
-  $("#custom-name").value = d.name || "";
+  const light = !!opts.light;
+  if (!light) $("#custom-name").value = d.name || "";
   // Flag source: design / upload / a real country's flag.
   const src = $("#custom-flag-src");
-  src.querySelectorAll("[data-src]").forEach((b) => {
+  if (!light) src.querySelectorAll("[data-src]").forEach((b) => {
     b.classList.toggle("active", b.dataset.src === d.flagSrc);
     b.onclick = () => {
       d.flagSrc = b.dataset.src;
       // Switching away from the sheet drops the sheet's flag, and vice versa:
       // one flag at a time, otherwise the preview and the map disagree.
       if (d.flagSrc !== "world") d.flagIso = null;
-      $("#custom-flag-grid").dataset.built = "";
       if (d.flagSrc !== "file") d.flag = null;
       buildCustomControls();
       renderCustomPreview();
     };
   });
   const show = (el, on) => { if (el) el.hidden = !on; };
-  show($("#btn-flag-file"), d.flagSrc === "file");
-  show($("#custom-flag-world-row"), d.flagSrc === "world");
-  show($("#custom-flag-grid"), d.flagSrc === "world");
-  show($("#custom-emblems"), d.flagSrc === "paint");
-  show($("#custom-hues"), d.flagSrc === "paint");
-  // The 236-flag grid is the most expensive thing in the panel: build it when
-  // the world tab is opened, not on every control refresh.
-  if (d.flagSrc === "world" && !$("#custom-flag-grid").dataset.built) buildFlagGrid();
+  if (!light) {
+    show($("#btn-flag-file"), d.flagSrc === "file");
+    show($("#custom-flag-world-row"), d.flagSrc === "world");
+    show($("#custom-flag-grid"), d.flagSrc === "world");
+    show($("#custom-emblems"), d.flagSrc === "paint");
+    show($("#custom-hues"), d.flagSrc === "paint");
+  }
+  // The flag sheet is 238 little canvases: build it once per editor visit, and
+  // only when the player actually opens that tab.
+  if (d.flagSrc === "world" && (!app.flagGridBuilt || app.flagGridDirty)) {
+    buildFlagGrid();
+    app.flagGridBuilt = true;
+    app.flagGridDirty = false;
+  }
   // Emblems
   const em = $("#custom-emblems");
+  if (!light) {
   em.innerHTML = FLAG_EMBLEMS.map(
     (g) => `<button class="emblem-btn${g === d.emblem ? " active" : ""}" data-emblem="${g}">${g}</button>`
   ).join("");
@@ -14982,16 +14695,17 @@ function buildCustomControls() {
       renderCustomPreview();
     };
   });
+  }
   // Colours: twelve even hues, so two nations never look alike by accident.
   const hues = $("#custom-hues");
-  hues.innerHTML = Array.from({ length: 12 }, (_, i) => i * 30)
+  if (!light) hues.innerHTML = Array.from({ length: 12 }, (_, i) => i * 30)
     .map((h) => {
       const [r, g, b] = hslTriple(h, 0.62, 0.56);
       const on = d.color && Math.abs((d.hue ?? -999) - h) < 1;
       return `<button class="hue-btn${on ? " active" : ""}" data-hue="${h}" style="background:rgb(${r},${g},${b})"></button>`;
     })
     .join("");
-  hues.querySelectorAll("[data-hue]").forEach((b) => {
+  if (!light) hues.querySelectorAll("[data-hue]").forEach((b) => {
     b.onclick = () => {
       d.hue = Number(b.dataset.hue);
       d.color = null; // recomputed from the hue, and re-tinted for neighbours
@@ -14999,14 +14713,6 @@ function buildCustomControls() {
       renderCustomPreview();
     };
   });
-  // Fill mode (close-and-fill / brush only), and whether anything is enclosed
-  // right now — the manual fill button says so instead of failing silently.
-  const fmodeEl = $("#custom-fill-mode");
-  if (fmodeEl) {
-    fmodeEl.querySelectorAll("[data-fill]").forEach((b) => b.classList.toggle("active", (d.fillMode || "area") === b.dataset.fill));
-  }
-  const fillNow = $("#btn-custom-fill-now");
-  if (fillNow) fillNow.textContent = `⛶ ${t("املأ المنطقة المحاطة الآن")}`;
   // Brush
   const size = $("#custom-size");
   size.value = String(d.brush);
@@ -15028,17 +14734,17 @@ function buildCustomControls() {
   const pw = $("#custom-power");
   if (pw && document.activeElement !== pw) pw.value = String(Math.round(d.power ?? POWER_REFERENCE));
   const presets = $("#custom-power-presets");
-  presets.innerHTML = POWER_PRESETS.map(
+  if (!light) presets.innerHTML = POWER_PRESETS.map(
     (v) => `<button class="seg${Math.round(d.power) === v ? " active" : ""}" data-power="${v}">${fmt(v)}</button>`
   ).join("");
-  presets.querySelectorAll("[data-power]").forEach((b) => {
+  if (!light) presets.querySelectorAll("[data-power]").forEach((b) => {
     b.onclick = () => {
       d.power = Number(b.dataset.power);
       buildCustomControls();
       renderCustomCard(customPreviewCells());
     };
   });
-  drawFlagPreview();
+  if (!light) drawFlagPreview();
 }
 
 // The big flag canvas in the panel: exactly what the map and HUD will show.
@@ -15055,12 +14761,6 @@ function drawFlagPreview() {
 function buildFlagGrid() {
   const grid = $("#custom-flag-grid");
   const q = ($("#custom-flag-search")?.value || "").trim().toLowerCase();
-  // Picking a flag must not rebuild 236 canvases just to move the highlight.
-  if (grid.dataset.built && grid.dataset.query === q) {
-    grid.querySelectorAll("[data-iso]").forEach((b) => b.classList.toggle("active", b.dataset.iso === app.custom.flagIso));
-    return;
-  }
-  grid.dataset.query = q;
   const list = app.customWorld.countries
     .filter((c) => c.iso && FLAG_INDEX[c.iso.toUpperCase()])
     .filter((c) => {
@@ -15079,7 +14779,6 @@ function buildFlagGrid() {
   for (const cv of grid.querySelectorAll("canvas[data-draw]")) {
     drawCountryFlag(cv.getContext("2d"), cv.dataset.draw, 0, 0, cv.width, cv.height, { smooth: false });
   }
-  grid.dataset.built = "1";
   grid.querySelectorAll("[data-iso]").forEach((b) => {
     b.onclick = () => {
       const iso = b.dataset.iso;
@@ -15205,7 +14904,7 @@ function renderCustomPreview() {
   if (!world || !app.customRenderer) return;
   pushFlagIdentity();
   const cells = customPreviewCells();
-  app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
+  app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
   app.customRenderer.renderBase(true);
   app.customRenderer.render();
   renderCustomCard(cells);
@@ -15217,7 +14916,7 @@ function renderCustomPreview() {
   }
   // The editor is local state, not a nation yet: keep the persisted draft up to
   // date so a reload or a return from a match restores it.
-  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell, mask: d.mask, area: d.area });
+  saveCustom(store, { ...d, color: d.color, seedCell: d.seedCell, mask: d.mask });
 }
 
 function renderCustomCard(cells) {
@@ -15274,29 +14973,11 @@ function renderCustomCard(cells) {
   if (cv) drawFlag(cv.getContext("2d"), 0, 0, cv.width, cv.height, nation, {});
 }
 
-// The cells the draft currently covers, for the card and the flag caption: the
-// painted border *plus* everything it encloses, which is what the player sees.
+// The cells the draft currently covers, for the card and the flag caption.
 function customPreviewCells() {
   const d = app.custom;
-  if (!d || !app.customWorld) return [];
-  return maskCells(d.area || d.mask || []);
-}
-
-// Recompute the area from the painted border. Called after every stroke, so a
-// loop that just closed is filled on the spot — no extra click.
-function refreshCustomArea(opts = {}) {
-  const d = app.custom;
-  if (!d || !app.customWorld || !d.mask) return { filled: 0 };
-  // Keep the cells already claimed: the border may move (the player erases a
-  // line) without meaning "give the middle back to the neighbours".
-  const res = fillEnclosed(app.customWorld, d.mask, d.area);
-  d.area = res.area;
-  // Only a loop that actually closed is worth telling the player about: a stroke
-  // that merely extended the border would otherwise toast on every drag.
-  if (res.holes > 0 && res.filled && opts.toast !== false) {
-    toast(t("أُغلقت الحدود — مُلئت {n} خلية", { n: arNum(res.filled.toLocaleString("en")) }), "good");
-  }
-  return res;
+  if (!d || !app.customWorld || !d.mask) return [];
+  return maskCells(d.mask);
 }
 
 // The flag sheet is a single image shared by every canvas; the swatch sampler
@@ -15312,7 +14993,9 @@ function attachCustomInput() {
   let down = null;
   let lastCell = -1;
   let snapshot = null;
-  let snapshotArea = null;
+  // How many cells this stroke changed: an O(1) answer to "was anything
+  // actually drawn?", instead of walking all 1.8M mask cells on every pointerup.
+  let strokeChanged = 0;
   // Left button paints, right button (or middle) pans, so a player can move
   // around the map without leaving the brush.
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -15325,12 +15008,12 @@ function attachCustomInput() {
       // One snapshot per stroke: undo restores the border as it was before the
       // stroke, not cell by cell.
       snapshot = app.custom.mask.slice();
-      snapshotArea = app.custom.area ? app.custom.area.slice() : null;
+      strokeChanged = 0;
       lastCell = cell;
       const x = cell % app.customWorld.w;
       const y = (cell / app.customWorld.w) | 0;
       const paint = !e.altKey;
-      brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+      strokeChanged += brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
       paintStrokeFeedback();
     }
     try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -15347,9 +15030,9 @@ function attachCustomInput() {
       if (lastCell >= 0) {
         const lx = lastCell % w;
         const ly = (lastCell / w) | 0;
-        brushLine(app.customWorld, app.custom.mask, lx, ly, x, y, app.custom.brush, paint);
+        strokeChanged += brushLine(app.customWorld, app.custom.mask, lx, ly, x, y, app.custom.brush, paint);
       } else {
-        brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
+        strokeChanged += brushCells(app.customWorld, app.custom.mask, x, y, app.custom.brush, paint);
       }
       lastCell = cell;
       paintStrokeFeedback();
@@ -15370,25 +15053,16 @@ function attachCustomInput() {
   const finish = () => {
     if (down && !down.panning && snapshot) {
       // Only push an undo step for a stroke that actually changed something.
-      if (!sameMask(snapshot, app.custom.mask)) {
-        app.custom.undo.push({ mask: snapshot, area: (snapshotArea || app.custom.area || null) });
+      if (strokeChanged > 0) {
+        app.custom.undo.push(snapshot);
         if (app.custom.undo.length > 40) app.custom.undo.shift();
-        // Closing the border is what makes a drawn line into a country: fill
-        // whatever the stroke just enclosed.
-        app.custom.version = (app.custom.version || 0) + 1;
-        if (app.custom.fillMode !== "brush") {
-          const res = refreshCustomArea();
-          if (res.filled) renderCustomPreview();
-          else paintStrokeFeedback();
-        } else {
-          paintStrokeFeedback();
-        }
+        saveCustom(store, { ...app.custom, mask: app.custom.mask }); // persist once per stroke
       }
     }
     down = null;
     lastCell = -1;
     snapshot = null;
-    snapshotArea = null;
+    strokeChanged = 0;
   };
   canvas.addEventListener("pointerup", finish);
   canvas.addEventListener("pointercancel", finish);
@@ -15405,6 +15079,7 @@ function attachCustomInput() {
   );
 }
 
+// Kept for the soak tests: two masks are equal when every byte matches.
 function sameMask(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -15414,25 +15089,15 @@ function sameMask(a, b) {
 // Repaint during a stroke: throttled to one frame, because a 1.8M-cell buffer
 // rebuild per pointermove event would make the brush feel like glue.
 let strokeQueued = false;
-// How often the smooth border is re-traced while the player is dragging. The cell
-// fill follows the pointer every frame; the curve is what is expensive, and it
-// only needs to keep up with the eye, not the mouse.
-const TRACE_MS = 90;
-let lastTraceAt = 0;
 function paintStrokeFeedback() {
-  // The outline is retraced on a timer, not per frame: the cells the player just
-  // painted show immediately, the curve catches up a few times a second.
-  if (performance.now() - lastTraceAt > TRACE_MS) {
-    lastTraceAt = performance.now();
-    app.custom.version = (app.custom.version || 0) + 1;
-  }
   if (strokeQueued) return;
   strokeQueued = true;
   requestAnimationFrame(() => {
     strokeQueued = false;
     if (!app.custom) return;
+    app.customRenderer.draft = null; // the draft is drawn from the mask directly
     const cells = customPreviewCells();
-    app.customRenderer.draft = cells.length ? { cells, def: draftNation(), version: app.custom.version || 0 } : null;
+    app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
     app.customRenderer.render();
     const area = $("#custom-area");
     if (area) area.innerHTML = `<b>${arNum(cells.length.toLocaleString("en"))}</b> ${t("خلية")} • ~${fmt(cells.length * 269)} km²`;
@@ -17677,13 +17342,11 @@ async function boot() {
   }
   const carea = $("#custom-area-size");
   if (carea) {
-    // Dragging a slider fires an input event per pixel; rebuilding the whole
-    // panel (buttons, emblems, flag grid) on each one is what made the editor
-    // stutter. Only the label that quotes the number changes.
     carea.oninput = () => {
       app.custom.fillSize = Number(carea.value);
-      const grow = $("#btn-custom-grow");
-      if (grow) grow.textContent = `⤢ ${t("كبّر الرسم")} → ${arNum((app.custom.fillSize || 1200).toLocaleString("en"))} ${t("خلية")}`;
+      // Only the grow button's caption depends on this slider: rebuilding the
+      // whole panel (flag sheet included) on every pixel of a drag was lag.
+      buildCustomControls({ light: true });
     };
   }
   const cgrow = $("#btn-custom-grow");
@@ -17698,12 +17361,9 @@ async function boot() {
         toast(t("ارسم حدود دولتك على الخريطة أولًا"), "bad");
         return;
       }
-      d.undo.push({ mask: d.mask.slice(), area: d.area ? d.area.slice() : null });
-      // Growing works on the filled shape, so it does not depend on whether the
-      // open border happens to enclose anything right now.
-      if (d.area) d.mask = d.area.slice();
+      d.undo.push(d.mask.slice());
       growMaskTo(app.customWorld, d.mask, d.fillSize || 1200, { shape: d.shape });
-      d.area = d.mask.slice();
+      dropCellSet(d.mask);
       d.color = null;
       renderCustomPreview();
       buildCustomControls();
@@ -17717,48 +17377,18 @@ async function boot() {
         toast(t("لا شيء لتراجعه"));
         return;
       }
-      // Undo steps carry both the border and the filled area, so undoing a
-      // stroke that closed a loop also gives the enclosed land back.
-      if (prev.mask) {
-        app.custom.mask = prev.mask;
-        app.custom.area = prev.area || null;
-      } else {
-        app.custom.mask = prev; // an old step, kept for a draft saved before the split
-        app.custom.area = null;
-      }
-      if (!app.custom.area) refreshCustomArea({ toast: false });
+      app.custom.mask = prev;
+      dropCellSet(prev);
       renderCustomPreview();
     };
   }
   const cclear = $("#btn-custom-clear");
   if (cclear) {
     cclear.onclick = () => {
-      // Clearing gives the land back, but the undo step has to remember it:
-      // "clear" is the one action a player is most likely to regret.
-      app.custom.undo.push({ mask: app.custom.mask.slice(), area: app.custom.area ? app.custom.area.slice() : null });
+      app.custom.undo.push(app.custom.mask.slice());
       app.custom.mask = blankMask();
-      app.custom.area = blankMask();
+      dropCellSet(app.custom.mask);
       renderCustomPreview();
-    };
-  }
-  // Fill mode: closing the border fills the area (the default), or the brush
-  // simply paints and the player fills when they are ready.
-  const fmode = $("#custom-fill-mode");
-  if (fmode) {
-    fmode.querySelectorAll("[data-fill]").forEach((b) => {
-      b.onclick = () => {
-        app.custom.fillMode = b.dataset.fill;
-        fmode.querySelectorAll("[data-fill]").forEach((x) => x.classList.toggle("active", x === b));
-      };
-    });
-  }
-  const cfillNow = $("#btn-custom-fill-now");
-  if (cfillNow) {
-    cfillNow.onclick = () => {
-      const res = refreshCustomArea({ toast: false });
-      renderCustomPreview();
-      if (res.filled) toast(t("مُلئت {n} خلية داخل الحدود", { n: arNum(res.filled.toLocaleString("en")) }), "good");
-      else toast(t("لا توجد منطقة مغلقة بعد — أكمل رسم الحدود حولها"));
     };
   }
   const creroll = $("#btn-custom-reroll");
@@ -17770,9 +17400,9 @@ async function boot() {
       if (d.seedCell == null) return;
       d.seedCell = d.seedCell + 1;
       if (app.customWorld.owner[d.seedCell] < 0) d.seedCell -= 2;
-      d.undo.push({ mask: d.mask.slice(), area: d.area ? d.area.slice() : null });
+      d.undo.push(d.mask.slice());
       d.mask = paintArea(app.customWorld, d.seedCell, d.fillSize || 1200);
-      d.area = d.mask.slice();
+      dropCellSet(d.mask);
       d.color = null;
       renderCustomPreview();
       buildCustomControls();
