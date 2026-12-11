@@ -1951,6 +1951,9 @@ export class Game {
     if (!from || !to || !from.alive || !to.alive) return t("دولة غير متاحة");
     if (offer.type === "ceasefire") {
       if (!from.war.has(to.id)) return t("لا توجد حرب");
+      // Refuse before taking the gold: an offer that cannot be accepted must not
+      // cost the player a coin. A rebellion is never a negotiating partner.
+      if (this.refusePeace(from, to)) return t("لا سلام مع الثوار");
       if (from.gold < B.ceasefireCost) return t("الذهب غير كافٍ");
       from.gold -= B.ceasefireCost;
       if (to.isPlayer) {
@@ -2096,20 +2099,19 @@ export class Game {
   // In a duel a peace offer is not just refused, it is explained: the two sides
   // are at war until one of them is gone.
   refusePeace(a, b) {
-    // A ceasefire with a rebellion is allowed — the shooting stops, the country
-    // breathes — but it does not end the revolt. The land still comes back when
-    // the people are content (or the country still splits when the clock runs
-    // out), and the map says so, so nobody is left staring at a grey hole.
+    // There is no talking to rebels. A rebellion ends in one of three ways and
+    // none of them is a treaty: crushed, appeased (the land returns), or the
+    // country splits. A ceasefire here would have left the player with a
+    // stranger holding half their land and no way to get it back except by
+    // force — which is exactly the deal the people refuse to sign.
     const rebel = (a && a.rebel && a) || (b && b.rebel && b) || null;
     if (rebel) {
       const crown = rebel === a ? b : a;
       if (crown && !crown.rebel) {
-        this.log(
-          t("🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب"),
-          "warn",
-          { nation: crown.id }
-        );
-        return false;
+        this.log(t("🚫 لا سلام مع الثوار — الأرض تعود بالإرضاء أو بالسيف، لا بالمعاهدات"), "warn", {
+          nation: crown.id,
+        });
+        return true;
       }
     }
     if (!this.duel) return false;
@@ -2122,9 +2124,6 @@ export class Game {
 
   makePeace(a, b) {
     if (this.refusePeace(a, b)) return;
-    // A truce with rebels is a pause, not an amnesty: if this pair was a
-    // rebellion, the revolt record stays put so the countdown, the banner and
-    // the eventual split still happen.
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;
@@ -2152,8 +2151,12 @@ export class Game {
       this.log(`رفضت عرض ${natName(from)}`, "warn");
       return;
     }
-    if (offer.type === "ceasefire") this.makePeace(from, to);
-    else if (offer.type === "alliance") this.formAlliance(from, to);
+    if (offer.type === "ceasefire") {
+      // An offer that was made before a revolt (or by a rebel) can still be
+      // sitting in the list. Refusing it out loud is better than a dead button.
+      if (this.refusePeace(from, to)) return;
+      this.makePeace(from, to);
+    } else if (offer.type === "alliance") this.formAlliance(from, to);
   }
 
   // -------------------------------------------------------------- reclaim ---
@@ -2848,6 +2851,10 @@ export class Game {
         n.war.delete(enemyId);
         continue;
       }
+      // Nobody negotiates with a rebellion — not the crown, not the rebels, and
+      // not another AI. Without this the bots paid the ceasefire price every
+      // few seconds for a peace that can never be signed.
+      if (n.rebel || enemy.rebel) continue;
       const losing = n.army < enemy.army * 0.6 || n.cells < n.originalCells * 0.55;
       if (losing && this.rng.chance(0.45)) {
         if (n.gold >= B.ceasefireCost) {

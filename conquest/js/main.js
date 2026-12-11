@@ -4528,6 +4528,16 @@ function renderDiplo() {
       const rel = game.rel(p, n);
       const relTxt = { war: t("حرب"), ally: t("حليف"), peace: t("هدنة"), neutral: t("محايد") }[rel];
       const adjacent = p.def.neighbors.includes(n.id);
+      // Rebels are not a diplomatic partner: no ceasefire button, and the row
+      // says why instead of showing a deal that would be refused after paying.
+      const isRebel = !!(n.rebel && p.revolt && p.revolt.rebelId === n.id);
+      if (isRebel) {
+        return `<div class="diplo-row rebel">
+          <i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b})"></i>
+          <span class="nm">${escapeHtml(nationName(n))}<br><small style="color:var(--muted)">${t("ثوار — لا سلام، أرضِهم أو اهزمهم")}</small></span>
+          <span class="actions"><button data-call="${n.id}" title="${t("ادعُ حلفاءك للانضمام")}">${t("⚔ ادعُ الحلفاء")}</button></span>
+        </div>`;
+      }
       return `<div class="diplo-row">
         <i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(n))} ${adjacent ? "" : "⛵"}<br><small style="color:var(--muted)">${fmt(n.army)} ${t("جندي")} • ${relTxt}</small></span>

@@ -1002,7 +1002,6 @@ export const EN = {
   "هدأ الشعب": "The people calmed",
   "⚠️ الشعب يثور": "⚠️ The people are rising",
   "داخل أرضك فقط — اختر خلية من أرضك": "Inside your land only — pick one of your own cells",
-  "🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب": "🤝 A truce with the rebels — the guns go quiet, but the land only returns when the people are content",
   "🕊️ {x} ألقى السلاح وعادت الأرض إلى {n} — الشعب راضٍ": "🕊️ {x} laid down arms and the land returned to {n} — the people are content",
   "🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب": "🕊️ The rebels went home — you pleased the people",
   "⚠️ الشعب يثور — «مصر الحرة»!": "⚠️ The people are rising — \"Free Egypt\"!",
@@ -1012,4 +1011,7 @@ export const EN = {
   "كل خط في المنتصف آمن. أقصى اليمين في أي خط يعني ثورة خلال نصف دقيقة.": "Every slider in the middle is safe. The far right of any slider means a revolt within half a minute.",
   "الثورة لا تأخذ جيشك: تأخذ أرضك ووقتك. أرضِ الشعب قبل أن ينقسم البلد.": "A revolt does not take your army: it takes your land and your time. Appease the people before the country splits.",
   "مهمة اليوم كل يوم على قارة مختلفة — ستلعب في مكان جديد كل مرة.": "Today's mission is on a different continent every day — you will play somewhere new each time.",
+  "لا سلام مع الثوار": "No peace with rebels",
+  "🚫 لا سلام مع الثوار — الأرض تعود بالإرضاء أو بالسيف، لا بالمعاهدات": "🚫 No peace with the rebels — land returns through appeasement or the sword, never a treaty",
+  "ثوار — لا سلام، أرضِهم أو اهزمهم": "Rebels — no peace: appease them or defeat them",
 };

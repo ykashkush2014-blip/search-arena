@@ -3297,7 +3297,6 @@ const EN = {
   "هدأ الشعب": "The people calmed",
   "⚠️ الشعب يثور": "⚠️ The people are rising",
   "داخل أرضك فقط — اختر خلية من أرضك": "Inside your land only — pick one of your own cells",
-  "🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب": "🤝 A truce with the rebels — the guns go quiet, but the land only returns when the people are content",
   "🕊️ {x} ألقى السلاح وعادت الأرض إلى {n} — الشعب راضٍ": "🕊️ {x} laid down arms and the land returned to {n} — the people are content",
   "🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب": "🕊️ The rebels went home — you pleased the people",
   "⚠️ الشعب يثور — «مصر الحرة»!": "⚠️ The people are rising — \"Free Egypt\"!",
@@ -3307,6 +3306,9 @@ const EN = {
   "كل خط في المنتصف آمن. أقصى اليمين في أي خط يعني ثورة خلال نصف دقيقة.": "Every slider in the middle is safe. The far right of any slider means a revolt within half a minute.",
   "الثورة لا تأخذ جيشك: تأخذ أرضك ووقتك. أرضِ الشعب قبل أن ينقسم البلد.": "A revolt does not take your army: it takes your land and your time. Appease the people before the country splits.",
   "مهمة اليوم كل يوم على قارة مختلفة — ستلعب في مكان جديد كل مرة.": "Today's mission is on a different continent every day — you will play somewhere new each time.",
+  "لا سلام مع الثوار": "No peace with rebels",
+  "🚫 لا سلام مع الثوار — الأرض تعود بالإرضاء أو بالسيف، لا بالمعاهدات": "🚫 No peace with the rebels — land returns through appeasement or the sword, never a treaty",
+  "ثوار — لا سلام، أرضِهم أو اهزمهم": "Rebels — no peace: appease them or defeat them",
 };
 
 
@@ -8054,6 +8056,9 @@ class Game {
     if (!from || !to || !from.alive || !to.alive) return t("دولة غير متاحة");
     if (offer.type === "ceasefire") {
       if (!from.war.has(to.id)) return t("لا توجد حرب");
+      // Refuse before taking the gold: an offer that cannot be accepted must not
+      // cost the player a coin. A rebellion is never a negotiating partner.
+      if (this.refusePeace(from, to)) return t("لا سلام مع الثوار");
       if (from.gold < B.ceasefireCost) return t("الذهب غير كافٍ");
       from.gold -= B.ceasefireCost;
       if (to.isPlayer) {
@@ -8199,20 +8204,19 @@ class Game {
   // In a duel a peace offer is not just refused, it is explained: the two sides
   // are at war until one of them is gone.
   refusePeace(a, b) {
-    // A ceasefire with a rebellion is allowed — the shooting stops, the country
-    // breathes — but it does not end the revolt. The land still comes back when
-    // the people are content (or the country still splits when the clock runs
-    // out), and the map says so, so nobody is left staring at a grey hole.
+    // There is no talking to rebels. A rebellion ends in one of three ways and
+    // none of them is a treaty: crushed, appeased (the land returns), or the
+    // country splits. A ceasefire here would have left the player with a
+    // stranger holding half their land and no way to get it back except by
+    // force — which is exactly the deal the people refuse to sign.
     const rebel = (a && a.rebel && a) || (b && b.rebel && b) || null;
     if (rebel) {
       const crown = rebel === a ? b : a;
       if (crown && !crown.rebel) {
-        this.log(
-          t("🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب"),
-          "warn",
-          { nation: crown.id }
-        );
-        return false;
+        this.log(t("🚫 لا سلام مع الثوار — الأرض تعود بالإرضاء أو بالسيف، لا بالمعاهدات"), "warn", {
+          nation: crown.id,
+        });
+        return true;
       }
     }
     if (!this.duel) return false;
@@ -8225,9 +8229,6 @@ class Game {
 
   makePeace(a, b) {
     if (this.refusePeace(a, b)) return;
-    // A truce with rebels is a pause, not an amnesty: if this pair was a
-    // rebellion, the revolt record stays put so the countdown, the banner and
-    // the eventual split still happen.
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;
@@ -8255,8 +8256,12 @@ class Game {
       this.log(`رفضت عرض ${natName(from)}`, "warn");
       return;
     }
-    if (offer.type === "ceasefire") this.makePeace(from, to);
-    else if (offer.type === "alliance") this.formAlliance(from, to);
+    if (offer.type === "ceasefire") {
+      // An offer that was made before a revolt (or by a rebel) can still be
+      // sitting in the list. Refusing it out loud is better than a dead button.
+      if (this.refusePeace(from, to)) return;
+      this.makePeace(from, to);
+    } else if (offer.type === "alliance") this.formAlliance(from, to);
   }
 
   // -------------------------------------------------------------- reclaim ---
@@ -8951,6 +8956,10 @@ class Game {
         n.war.delete(enemyId);
         continue;
       }
+      // Nobody negotiates with a rebellion — not the crown, not the rebels, and
+      // not another AI. Without this the bots paid the ceasefire price every
+      // few seconds for a peace that can never be signed.
+      if (n.rebel || enemy.rebel) continue;
       const losing = n.army < enemy.army * 0.6 || n.cells < n.originalCells * 0.55;
       if (losing && this.rng.chance(0.45)) {
         if (n.gold >= B.ceasefireCost) {
@@ -19892,6 +19901,16 @@ function renderDiplo() {
       const rel = game.rel(p, n);
       const relTxt = { war: t("حرب"), ally: t("حليف"), peace: t("هدنة"), neutral: t("محايد") }[rel];
       const adjacent = p.def.neighbors.includes(n.id);
+      // Rebels are not a diplomatic partner: no ceasefire button, and the row
+      // says why instead of showing a deal that would be refused after paying.
+      const isRebel = !!(n.rebel && p.revolt && p.revolt.rebelId === n.id);
+      if (isRebel) {
+        return `<div class="diplo-row rebel">
+          <i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b})"></i>
+          <span class="nm">${escapeHtml(nationName(n))}<br><small style="color:var(--muted)">${t("ثوار — لا سلام، أرضِهم أو اهزمهم")}</small></span>
+          <span class="actions"><button data-call="${n.id}" title="${t("ادعُ حلفاءك للانضمام")}">${t("⚔ ادعُ الحلفاء")}</button></span>
+        </div>`;
+      }
       return `<div class="diplo-row">
         <i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(n))} ${adjacent ? "" : "⛵"}<br><small style="color:var(--muted)">${fmt(n.army)} ${t("جندي")} • ${relTxt}</small></span>
