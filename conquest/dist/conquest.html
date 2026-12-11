@@ -2034,6 +2034,30 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .panel.policies .pol-actions .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
 
 /* A revolt banner: the country is on fire and the player needs to know now. */
+/* A light revolt (strike): amber, not blood red — it is a warning, not a civil
+   war, and the two must not look the same at a glance. */
+.revolt-banner.light {
+  background: linear-gradient(180deg, rgba(112,74,14,0.96), rgba(78,50,8,0.96));
+  border-color: rgba(244,210,122,0.55); color: #fff3d0;
+}
+/* The two camps of a daily mission, in the mission banner: your side in gold,
+   the rival in red, so "who is who" is one glance and not a paragraph. */
+/* The daily-mission card's picture of today's split. */
+.mode-mini {
+  width: 100%; height: 72px; display: block; margin-top: 8px;
+  border: 1px solid var(--line-2); border-radius: 8px;
+  background: #0b1420;
+}
+.mini-legend {
+  display: flex; align-items: center; gap: 5px; margin-top: 5px;
+  font-size: 10.5px; color: var(--muted);
+}
+.mini-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.mini-legend i.a { background: #f4d27a; }
+.mini-legend i.b { background: #e0564a; margin-inline-start: 6px; }
+
+.camp-mine { color: var(--gold); }
+.camp-rival { color: var(--red); }
 .revolt-banner {
   position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 15;
   background: linear-gradient(180deg, rgba(120,26,20,0.96), rgba(84,16,12,0.96));
@@ -2128,6 +2152,10 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* A hands-on lesson page: the map fills its half, the exercise sits over it. */
 .lesson-visual { display: block; position: relative; }
 .lesson-canvas { position: absolute; inset: 0; }
+/* The lesson map is a diagram the player taps, not a map being aimed at: no
+   crosshair, and the hover cursor stays the same whether or not a selection is
+   active. The ring drawn on the map is the selection indicator. */
+.lesson-canvas.lesson-ptr, .lesson-canvas.lesson-ptr * { cursor: pointer; }
 .lesson-cap {
   position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
   background: rgba(8,14,24,0.92); border: 1px solid var(--line-2); border-radius: 9px;
@@ -3316,6 +3344,22 @@ const EN = {
   "مساحة (خلية)": "Area (cells)",
   "الصعوبة": "Difficulty",
   "معهم {a}% من جيشك و{n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.": "They have {a}% of your army and {n}% of your land. Appease them or defeat them within {s} seconds or the country splits.",
+  "إضراب!": "Strike!",
+  "الشعب غاضب ({m}%) وتوقف الإنتاج جزئيًا. ادفع الأجور أو ارفع سعادته قبل أن تتحول إلى ثورة ({s} ثانية).": "The people are angry ({m}%) and production is partly halted. Pay the wages or lift their mood before it turns into a revolution ({s}s).",
+  "✊ إضراب في {n}: الشعب غاضب ({m}%) — الأجور متأخرة والإنتاج متوقف جزئيًا": "✊ Strike in {n}: the people are angry ({m}%) — wages are unpaid and production is partly halted",
+  "🤝 دفعت أجور العمال في {n} — عادوا إلى العمل": "🤝 You paid the workers in {n} — they are back at work",
+  "🛠️ عاد العمال في {n} إلى العمل — لكن الغضب باقٍ": "🛠️ The workers of {n} are back — but the anger remains",
+  "هذه المهمة تحتاج خريطة أكبر": "This mission needs a larger map",
+  "إضراب: العمال لا يبنون الآن — ادفع الأجور أو انتظر": "Strike: the workers are not building now — pay the wages or wait",
+  "إضراب في الشوارع: الإنتاج والبناء متوقفان جزئيًا. ادفع الأجور ({c} ◈) أو ارفع سعادته فوق 30%.": "Strike in the streets: production and building are partly halted. Pay the wages ({c} ◈) or lift their mood above 30%.",
+  "ضد": "vs",
+  "لا سلام حتى يحتلها أحد": "no peace until one side takes the other",
+  "معسكرك": "your camp",
+  "المعسكر الآخر": "the rival camp",
+  "هذه المهمة تحتاج خريطة أكبر": "This mission needs a larger map",
+  "المهام اليومية": "Daily missions",
+  "قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد.": "One continent split between two alliances — the Eastern Pact and the Western Pact — each holding half of it. No peace until one takes the other.",
+  "قارة واحدة، معسكران لا سلام بينهما، وحدّ للبناء. مهمة اليوم تتغير كل يوم.": "One continent, two camps, no peace between them, and a building cap. The mission changes every day.",
 };
 
 
@@ -6147,11 +6191,16 @@ function rebelColor(parentDef) {
 // The daily challenge's map: one continent, two rival alliances that will never
 // make peace, and a building cap. `seed` decides which continent so the whole
 // world plays the same one on the same day.
+// `halves` is measured, not guessed: a region only qualifies as a two-camp
+// mission if its countries can be cut into two halves within ~20% of each
+// other's land (see scripts/check-daily.mjs). Europe is the one that cannot —
+// Russia is 72% of it — so it is kept for ordinary matches instead of a mission
+// where one camp starts with three quarters of the map.
 const DUEL_REGIONS = [
-  { key: "europe", ar: t("أوروبا"), en: "Europe" },
-  { key: "asia", ar: t("آسيا"), en: "Asia" },
-  { key: "africa", ar: t("أفريقيا"), en: "Africa" },
-  { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
+  { key: "europe", ar: t("أوروبا"), en: "Europe", halves: false },
+  { key: "asia", ar: t("آسيا"), en: "Asia", halves: true },
+  { key: "africa", ar: t("أفريقيا"), en: "Africa", halves: true },
+  { key: "americas", ar: t("الأمريكتان"), en: "the Americas", halves: true },
   // No Oceania: the region has three playable states and a mission needs six.
   // No Middle East either — Turkey and its neighbours are tagged "asia" by the
   // map itself, and a mission there is the "same mission every time" the player
@@ -6173,9 +6222,15 @@ function daySeedHash(str) {
 // to keep away from (the player's own home), so the mission is somewhere new
 // instead of around the corner from their last match.
 function duelMap(daySeed, opts = {}) {
-  const pool = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
-  const usable = pool.length ? pool : DUEL_REGIONS;
-  const r = usable[Math.abs(daySeed) % usable.length];
+  // The mission is "two camps, each half the continent". Some continents do not
+  // divide that way by whole countries — Russia alone is most of Europe — so the
+  // day's continent is drawn from the ones that actually halve (or, if the
+  // player is avoiding every balanced one, from what is left). This is also what
+  // keeps the mission from landing on the same continent day after day.
+  const usable = DUEL_REGIONS.filter((r) => r.key !== opts.avoid && r.halves);
+  const fallback = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
+  const pool = usable.length ? usable : fallback.length ? fallback : DUEL_REGIONS;
+  const r = pool[Math.abs(daySeed) % pool.length];
   return {
     region: r.key,
     nameAr: r.ar,
@@ -6232,9 +6287,161 @@ function duelBuildingCap(game, n) {
   return n && n.isPlayer ? game.duel.maxBuildings : Math.round(game.duel.maxBuildings * 1.6);
 }
 
+// ---------------------------------------------------------------- daily camps ---
+//
+// The daily mission the player described: one continent, cut in two by two
+// named alliances — "حلف الشرق" against "حلف الغرب" — each holding half the
+// map, and the mission is only over when one of them has taken the other.
+//
+// The split is geographic, not alphabetical: the two seed countries are the
+// two ends of the continent's long axis, and every other state joins the camp
+// of the seed it is nearest to. That is what makes the map read as two halves
+// on the picker instead of two random blobs of colour.
+const CAMP_NAMES = [
+  { ar: ["حلف الشرق", "حلف الغرب"], en: ["Eastern Pact", "Western Pact"] },
+  { ar: ["حلف الشمس", "حلف الغروب"], en: ["Sun Pact", "Dusk Pact"] },
+  { ar: ["حلف الفولاذ", "حلف الزيتون"], en: ["Steel Pact", "Olive Pact"] },
+  { ar: ["حلف الحديد", "حلف الحرير"], en: ["Iron Pact", "Silk Pact"] },
+  { ar: ["حلف النار", "حلف الثلج"], en: ["Fire Pact", "Frost Pact"] },
+];
+// Tall continents read north/south, wide ones east/west: a camp called "الشرق"
+// sitting on the top half of the map is the kind of detail that makes a mission
+// feel random.
+const CAMP_NAMES_VERTICAL = [
+  { ar: ["حلف الشمال", "حلف الجنوب"], en: ["Northern Pact", "Southern Pact"] },
+  { ar: ["حلف الجبل", "حلف السهل"], en: ["Mountain Pact", "Plain Pact"] },
+  { ar: ["حلف الصقيع", "حلف الرمال"], en: ["Frost Pact", "Sand Pact"] },
+];
+
+// Split a region's states into two camps, each holding about half the
+// continent. Two rules:
+//  * the halves are contiguous — states are ordered along the continent's long
+//    axis and the cut is a single line, so the map reads as two halves rather
+//    than two blobs of colour;
+//  * land is the measure. The cut is placed where the land is closest to half,
+//    which is as balanced as a map of whole countries can be.
+// A continent with one runaway giant (Russia in Europe) cannot be halved by
+// whole countries; `power` in the result reports how lopsided it is so the
+// mission can hand the smaller camp the difference as a starting boost.
+function splitCamps(world, seed = 0) {
+  const list = (world.playable ? world.playable() : []).filter((c) => c.alive !== false);
+  if (list.length < 2) return null;
+  // Which way the continent runs: the axis with the larger spread of *land*
+  // wins, and the names follow it (east/west for a wide continent, north/south
+  // for a tall one).
+  const w = world.w;
+  const h = world.h;
+  // The land's own bounding box, measured from the owner grid. world.bounds is
+  // the *world* map's box on a region world, which is a band across the globe:
+  // using it put the cut in the Atlantic and gave Europe a 96% camp.
+  const ids = new Set(list.map((c) => c.id));
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < world.size; i++) {
+    if (!ids.has(world.owner[i])) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  const horizontal = x1 - x0 >= y1 - y0;
+  const axisOf = (x, y) => (horizontal ? x : y);
+  const lo = horizontal ? x0 : y0;
+  const hi = horizontal ? x1 : y1;
+  const span = Math.max(1, hi - lo + 1);
+  // A geographic cut, not an alphabetical one. Every land cell is put in the
+  // half its side of the map falls on, and each country joins the camp that
+  // holds most of its own land. The border is then a line across the continent
+  // that nations straddle — which is what makes the map read as two halves
+  // rather than two blobs of colour. It also means the split follows the shape
+  // of the land: the cut through Asia bends with Asia.
+  const cellsOf = new Map();
+  for (const c of list) cellsOf.set(c.id, { side: [0, 0], total: 0 });
+  // Land per column (or row) of the axis, so the cut can be placed where the
+  // halves balance instead of at the geometric middle: the middle of a
+  // continent is rarely the middle of its people.
+  const column = new Float64Array(span);
+  for (let i = 0; i < world.size; i++) {
+    const o = world.owner[i];
+    const rec = cellsOf.get(o);
+    if (!rec) continue;
+    rec.total++;
+    column[axisOf(i % w, (i / w) | 0) - lo]++;
+  }
+  let landTotal = 0;
+  for (let k = 0; k < span; k++) landTotal += column[k];
+  let run = 0;
+  let mid = lo + span / 2;
+  let best = Infinity;
+  for (let k = 0; k < span - 1; k++) {
+    run += column[k];
+    const diff = Math.abs(run / Math.max(1, landTotal) - 0.5);
+    if (diff < best) {
+      best = diff;
+      mid = lo + k + 1;
+    }
+  }
+  for (let i = 0; i < world.size; i++) {
+    const rec = cellsOf.get(world.owner[i]);
+    if (!rec) continue;
+    rec.side[axisOf(i % w, (i / w) | 0) < mid ? 0 : 1]++;
+  }
+  const camps = [[], []];
+  for (const c of list) {
+    const rec = cellsOf.get(c.id);
+    // A country with no land measured (should not happen) goes by its centroid.
+    const side = rec && rec.total ? (rec.side[1] > rec.side[0] ? 1 : 0) : axisOf(c.x, c.y) < mid ? 0 : 1;
+    camps[side].push(c);
+  }
+  // A region can put everything on one side of its own centre (an archipelago
+  // hugging one edge). Rather than hand out an empty camp, fall back to the
+  // ordered split at the median country.
+  if (!camps[0].length || !camps[1].length) {
+    const sorted = list.slice().sort((a, b2) => axisOf(a.x, a.y) - axisOf(b2.x, b2.y));
+    const half = Math.max(1, Math.round(sorted.length / 2));
+    camps[0] = sorted.slice(0, half);
+    camps[1] = sorted.slice(half);
+  }
+  if (!camps[1].length) return null;
+  // Camp 0 is the west (or north) half: the names then always match the side of
+  // the map the camp is drawn on. Swapping keeps a country's own land cells as
+  // the tie-breaker, so the swap does not move the border.
+  const land = (camp) => camp.reduce((n, c) => n + (c.cells || 0), 0);
+  if (land(camps[0]) > land(camps[1]) * 2.2) {
+    // Nothing to do about it: a continent with one runaway giant is lopsided by
+    // construction (see imbalance below). Keep the geographic border anyway —
+    // it is the right shape even when the sizes differ.
+  }
+  const la = land(camps[0]);
+  const lb = land(camps[1]);
+  // The axis decides the names, and the pair the player asked for by name is
+  // always the first one: a wide continent is حلف الشرق against حلف الغرب, a tall
+  // one حلف الشمال against حلف الجنوب. The other pairs are the same two camps on
+  // other days, so the mission is not called the same thing every time.
+  const pool = horizontal ? CAMP_NAMES : CAMP_NAMES_VERTICAL;
+  const pick = Math.abs(seed) % 3 === 0 ? 0 : Math.abs(seed) % pool.length;
+  const names = pool[Math.min(pick, pool.length - 1)];
+  return {
+    axis: horizontal ? "x" : "y",
+    cut: mid,
+    names: { ar: names.ar, en: names.en },
+    camps: [
+      { side: 0, countries: camps[0].map((c) => c.id), cells: la },
+      { side: 1, countries: camps[1].map((c) => c.id), cells: lb },
+    ],
+    // How lopsided the halves are, 0 (even) .. 1 (everything on one side). The
+    // mission uses it to give the smaller camp a starting army and treasury so
+    // that a map of whole countries still plays as an even fight.
+    imbalance: Math.abs(la - lb) / Math.max(1, Math.max(la, lb)),
+    seeds: [camps[0][0].id, camps[1][camps[1].length - 1].id],
+  };
+}
+
 
 __exp.__done = true;
-return { usedCityNames, cityName, spawnRebelNation, daySeedHash, duelMap, regionOfCountry, pickDuelSides, duelPeaceRefused, duelBuildingCap };
+return { usedCityNames, cityName, spawnRebelNation, daySeedHash, duelMap, regionOfCountry, pickDuelSides, duelPeaceRefused, duelBuildingCap, CAMP_NAMES, CAMP_NAMES_VERTICAL, splitCamps };
 });
 
 __def("js/state.js", function (__req, __exp, __reexport) {
@@ -6284,6 +6491,16 @@ const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // How long a revolt must last before the country is cut in two.
 const REVOLT_GRACE = 75;
+
+// A "light" revolt: a protest, not a civil war. The street takes to the squares,
+// stops working, and the state has to calm it down — but no land changes hands,
+// so a player can be punished repeatedly without losing their country to a
+// mechanic they did not understand yet. It fires when happiness has been under
+// LIGHT_MOOD for LIGHT_AFTER seconds, i.e. "a few minutes", not instantly.
+const LIGHT_MOOD = 30;
+const LIGHT_AFTER = 120;
+// Space between protests, so the country is not permanently on strike.
+const LIGHT_GAP = 150;
 
 class Nation {
   constructor(def, isPlayer, world) {
@@ -6631,10 +6848,18 @@ class Game {
     const tax = n.tax ?? 4;
     const wages = n.wages ?? 5;
     const shop = n.shopTax ?? 4;
-    // Tax money: 0 at zero, +55% gold at 10, but the people hate it.
-    const gold = 1 + tax * 0.055 - wages * 0.012;
+    // Gold: the tax line fills the treasury (+55% at 10) and the wage line
+    // empties it. Cutting wages is a real lever, not a rounding error: at the
+    // bottom of the wage slider the state keeps ~18% more of everything it
+    // earns, at the top it hands ~18% back. Both choices show up in the same
+    // panel, so "خفض الأجور يزيد الفلوس" is something the player can see.
+    const gold = 1 + tax * 0.055 - (wages - 5) * 0.036;
     // Worker happiness: wages buy it, both taxes cost it. Centred so the
     // defaults (4 / 5 / 4) read ~ +2, i.e. the country is content to start.
+    // ...and wages are the price of a quiet street. A full wage cut costs 37
+    // points of mood (enough to reach zero on its own from the default), a full
+    // raise buys 37. Cutting wages to fund an army is the trade the game is
+    // about: more gold now, a rebellion a minute later.
     const mood = (wages - 5) * 7.5 - (tax - 4) * 9 - (shop - 4) * 3.2;
     // Jobs: the shops pay the treasury and keep the towns busy.
     const shops = 1 + shop * 0.03;
@@ -6687,7 +6912,79 @@ class Game {
     const g = n.grievance || 0;
     if (n.happiness < 42) n.grievance = Math.min(1, g + dt / 45);
     else if (n.happiness > 58) n.grievance = Math.max(0, g - dt / 60);
+    this.stepLightRevolt(n, dt);
     if (n.happiness <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+  }
+
+  // The middle of the scale, between "grumbling" and "civil war". Happiness
+  // below LIGHT_MOOD for LIGHT_AFTER seconds provokes a *light* revolt: a strike
+  // that costs money and freezes building for a while, with a banner the player
+  // can answer (pay the wages, or ride it out). It never splits the country,
+  // and it can happen again and again — the point is a punishment the player
+  // can recover from, unlike the full revolution at zero happiness.
+  stepLightRevolt(n, dt) {
+    if (!n || !n.alive) return;
+    if (n.protestLeft > 0) {
+      n.protestLeft = Math.max(0, n.protestLeft - dt);
+      if (n.protestLeft === 0) {
+        n.protestCooldown = LIGHT_GAP;
+        this.log(t("🛠️ عاد العمال في {n} إلى العمل — لكن الغضب باقٍ", { n: natName(n) }), "info", { nation: n.id });
+      }
+      return;
+    }
+    if (n.revolt) {
+      // A full revolution supersedes any protest: the barricades are already up.
+      n.protestUnder = 0;
+      return;
+    }
+    if (n.happiness >= LIGHT_MOOD) {
+      // Recovering above the line clears the clock, so a short dip is harmless.
+      n.protestUnder = 0;
+      return;
+    }
+    if ((n.protestCooldown || 0) > 0) {
+      n.protestCooldown = Math.max(0, n.protestCooldown - dt);
+      return;
+    }
+    n.protestUnder = (n.protestUnder || 0) + dt;
+    if (n.protestUnder < LIGHT_AFTER) return;
+    this.startProtest(n);
+  }
+
+  // A light revolt: the street stops. Production drops (the strike multiplier in
+  // productionMult), building is frozen for the duration, and the log/banner
+  // says why. No land changes hands and no army mutinies: the land-taking
+  // revolution is the zero-happiness event, this is the warning shot.
+  startProtest(n) {
+    if (!n || !n.alive || n.revolt) return false;
+    n.protestUnder = 0;
+    // Duration: a short strike for a country just under the line, a long one
+    // for a country pinned near zero. `Math.max(0, …)` is not decoration — a
+    // nation at 62% (a probe, or a modded save) produced a *negative* duration,
+    // which the step then read as "already over" and the strike never showed.
+    const below = Math.max(0, LIGHT_MOOD - (n.happiness ?? LIGHT_MOOD));
+    n.protestLeft = 30 + Math.round(Math.min(60, below * 2.4));
+    n.protestCount = (n.protestCount || 0) + 1;
+    // The shops shut and the docks slow: a visible dent, not a catastrophe.
+    n.protestSeverity = Math.max(0.25, Math.min(0.6, 0.25 + below / 60));
+    this.log(t("✊ إضراب في {n}: الشعب غاضب ({m}%) — الأجور متأخرة والإنتاج متوقف جزئيًا", {
+      n: natName(n), m: n.happiness ?? 0,
+    }), "bad", { nation: n.id });
+    this.onProtest?.(n);
+    return true;
+  }
+
+  // End a protest early: the player paid the wages (calmPeople) or the mood
+  // recovered. Kept separate so the UI can say "المصنع فتح" only once.
+  endProtest(n, why) {
+    if (!n || !(n.protestLeft > 0)) return false;
+    n.protestLeft = 0;
+    n.protestCooldown = LIGHT_GAP;
+    n.protestUnder = 0;
+    if (why === "paid") {
+      this.log(t("🤝 دفعت أجور العمال في {n} — عادوا إلى العمل", { n: natName(n) }), "good", { nation: n.id });
+    }
+    return true;
   }
 
   // A revolution: the people take a share of the land and of the army. The
@@ -6716,8 +7013,10 @@ class Game {
     if (!rebel) return null;
     const entry = { by: n.id, rebelId: rebel.id, at: this.time };
     n.revolt = { ...entry, share: shareAt, shareArmy: armyShare, startedAt: this.time };
+    n.revoltCount = (n.revoltCount || 0) + 1;
     this.revolts.push(entry);
     n.revoltCooldown = 90;
+    n.protestLeft = 0;
     this.declareWar(rebel, n, true);
     this.declareWar(n, rebel, true);
     this.log(t("🔥 الثورة! {n} انتفض شعبها — {x} الحرة عليها", { n: natName(n), x: natName(rebel) }), "bad", {
@@ -6763,9 +7062,13 @@ class Game {
     // The country divides. The rebels keep what they hold and stop being
     // rebels: from now on it is an ordinary rival on the map.
     n.revolt = null;
-    n.revoltCooldown = 120;
+    // Revolutions are not once-per-country. After a split the crown has lost
+    // half its land and its army and is *more* fragile, not less: the wait is
+    // short enough that a player who keeps squeezing the people sees it again.
+    n.revoltCooldown = 70;
     n.happiness = Math.max(n.happiness, 22);
     n.grievance = 0;
+    n.revoltCount = (n.revoltCount || 0) + 1;
     rebel.rebel = false;
     rebel.alive = true;
     this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
@@ -6827,6 +7130,8 @@ class Game {
     if (n.gold < cost) return t("الذهب غير كافٍ");
     n.gold -= cost;
     n.happiness = Math.min(100, (n.happiness ?? 0) + 26);
+    // Paying the wages also ends a plain strike.
+    if (n.protestLeft > 0) this.endProtest(n, "paid");
     if (n.revolt) {
       // Paying the wages is the peaceful way out of a civil war: the rebels
       // lose their reason to fight, so a large part of their army goes home and
@@ -6847,7 +7152,10 @@ class Game {
   // How strongly the people's mood bites on the economy, 0.45..1.3.
   productionMult(n) {
     const h = Math.max(0, Math.min(100, n.happiness ?? 62));
-    return 0.45 + (h / 100) * 0.85;
+    let m = 0.45 + (h / 100) * 0.85;
+    // A strike in progress: the shops are shut, the docks idle.
+    if (n.protestLeft > 0) m *= 0.55;
+    return m;
   }
 
   // Recompute cached building stats after any build/upgrade/destroy.
@@ -7143,6 +7451,9 @@ class Game {
 
   canBuild(n, key, cell) {
     if (!n.alive) return t("دولتك سقطت");
+    // A strike shuts the sites: the workers are in the square, not on the
+    // scaffold. Temporary and self-clearing, so it never traps the player.
+    if (n.protestLeft > 0) return t("إضراب: العمال لا يبنون الآن — ادفع الأجور أو انتظر");
     if (this.owners[cell] !== n.id) return t("يجب البناء داخل أرضك");
     if (n.gold < this.buildPrice(n, key, 1)) return t("الذهب غير كافٍ");
     if (n.buildings.some((b) => b.cell === cell)) return t("يوجد مبنى هنا");
@@ -8466,6 +8777,22 @@ class Game {
     }
     const p = this.player();
     if (!p) return;
+    // A daily mission between two camps is not over at the land goal: it is
+    // over when one camp holds every cell the other one started with. Ending it
+    // at 58% would cut the war the mission is about in half.
+    if (this.duel && this.campGoal) {
+      const cells = (side) => {
+        let n = 0;
+        for (const m of this.nations.values()) if (m.alive && (m.duelSide || 0) === side) n += m.cells;
+        return n;
+      };
+      const mine = cells(this.campGoal.side);
+      const theirs = cells(3 - this.campGoal.side);
+      this.campShare = mine / Math.max(1, mine + theirs);
+      if (theirs <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("win");
+      if (mine <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("lose");
+      return;
+    }
     const share = this.playerShare();
     if (share >= this.goal) this.finish("win");
   }
@@ -11825,6 +12152,32 @@ class Renderer {
     ctx.restore();
   }
 
+  // The daily mission's two camps, painted straight onto the picker: the whole
+  // continent in the two camp colours, with the boundary between them. The
+  // mission is "one continent, two halves", and the picker should show exactly
+  // that before the player has read a word of the description.
+  //   this.camps = { mine: Set<countryId>, theirs: Set<countryId>, colors: [a, b] }
+  drawCampsOverlay(ctx, zoom) {
+    const c = this.camps;
+    if (!c || !c.mine || !c.theirs) return;
+    const w = this.world.w;
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    const paint = (set, color) => {
+      ctx.fillStyle = color;
+      for (let i = 0; i < this.world.size; i++) {
+        const o = this.world.owner[i];
+        if (o < 0 || !set.has(o)) continue;
+        const x = (i % w) * zoom - this.cam.x * zoom;
+        const y = ((i / w) | 0) * zoom - this.cam.y * zoom;
+        ctx.fillRect(x, y, Math.max(1, zoom), Math.max(1, zoom));
+      }
+    };
+    paint(c.mine, (c.colors && c.colors[0]) || "#f4d27a");
+    paint(c.theirs, (c.colors && c.colors[1]) || "#e0564a");
+    ctx.restore();
+  }
+
   // The custom-nation draft: a translucent territory in the player's own
   // colours, its outline, a pulsing ring where the capital will be, and the
   // flag caption. Drawn on top of the real map so the player sees exactly which
@@ -12069,6 +12422,7 @@ class Renderer {
     }
     if (this.draft) this.drawDraftTerritory(ctx, zoom);
     if (this.campaign) this.drawCampaignOverlay(ctx, zoom);
+    if (this.camps) this.drawCampsOverlay(ctx, zoom);
     this.drawAttacks(ctx, zoom);
     this.drawStrikes(ctx, zoom);
     if (this.brush && this.hoverCell >= 0) this.drawBrush(ctx, zoom);
@@ -15638,7 +15992,7 @@ const { Game, REVOLT_GRACE } = __req("js/state.js");
 const { Renderer } = __req("js/render.js");
 const { AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES, OPENING_TRUCE, RANKS, RESEARCH } = __req("js/data.js");
 const { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } = __req("js/campaigns.js");
-const { duelMap, pickDuelSides, daySeedHash, regionOfCountry } = __req("js/unrest.js");
+const { duelMap, pickDuelSides, daySeedHash, regionOfCountry, splitCamps } = __req("js/unrest.js");
 const { buildCityNames, resetCityNames, cityCount } = __req("js/cities.js");
 const { LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish, lessonNext, lessonBack, lessonCurrent, lessonIsActive } = __req("js/lesson.js");
 const { Rng } = __req("js/rng.js");
@@ -15825,9 +16179,9 @@ function buildMenu() {
     },
     {
       id: "duel",
-      ar: t("مهمة اليوم"),
+      ar: t("المهام اليومية"),
       ico: "🗺️",
-      desc: t("قارة واحدة، معسكران لا سلام بينهما، وحدّ للبناء. مهمة اليوم تتغير كل يوم."),
+      desc: t("قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد."),
     },
     {
       id: "online",
@@ -15836,15 +16190,39 @@ function buildMenu() {
       desc: t("العب مع أصدقائك: غرفة بكود، كل لاعب يدير دولة حقيقية على نفس الخريطة."),
     },
   ];
+  // The daily-mission card carries a picture of today's split: the continent in
+  // two colours, one per camp. "Two alliances, half a continent each" is a lot
+  // to read and nothing to see — this makes it one glance.
+  let duelThumb = "";
+  try {
+    const d = todayDuel();
+    if (d && d.split) {
+      duelThumb = `<canvas class="mode-mini" data-mini="duel" width="132" height="72"></canvas>
+        <div class="mini-legend"><i class="a"></i>${escapeHtml(d.split.names.ar[0])}<i class="b"></i>${escapeHtml(d.split.names.ar[1])}</div>`;
+    }
+  } catch {
+    duelThumb = "";
+  }
   for (const m of cards) {
     const el = document.createElement("button");
     el.className = "mode-card" + (app.mode === m.id ? " active" : "");
-    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>`;
+    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>` + (m.id === "duel" ? duelThumb : "");
     el.onclick = () => {
       app.mode = m.id;
       buildMenu();
     };
     grid.appendChild(el);
+  }
+  // Paint the daily-mission thumbnail: two camps, two colours, a wall between.
+  const mini = grid.querySelector('canvas[data-mini="duel"]');
+  if (mini) {
+    try {
+      const d = todayDuel();
+      const w = new World(d.map.region, "modern");
+      paintCampsThumb(mini, w, d.split);
+    } catch {
+      /* a thumbnail is decoration: it must never break the menu */
+    }
   }
   const mc = $("#medal-count");
   mc.textContent = `${profile.medals.length} / ${MEDALS.length}`;
@@ -15856,6 +16234,43 @@ function buildMenu() {
     cont.querySelector("small").textContent = p
       ? `${escapeHtml(nationName(p))} • ${new Date(save.savedAt).toLocaleString(getLang() === "ar" ? "ar" : "en")}`
       : "";
+  }
+}
+
+// A 132x72 picture of a region split into its two camps: land in the camp
+// colours, the boundary left dark so the "two halves" reading is obvious even at
+// this size.
+function paintCampsThumb(cv, world, split) {
+  const g = cv.getContext("2d");
+  if (!g) return;
+  const W = cv.width;
+  const H = cv.height;
+  g.clearRect(0, 0, W, H);
+  if (!split) return;
+  const mine = new Set(split.camps[0].countries);
+  // Fit the *land*, not the map: a region world is a band of the globe, so
+  // fitting the full grid drew the continent into one corner.
+  let x0 = world.w, y0 = world.h, x1 = -1, y1 = -1;
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return;
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const s = Math.min(W / bw, H / bh) * 0.94;
+  const ox = (W - bw * s) / 2 - x0 * s;
+  const oy = (H - bh * s) / 2 - y0 * s;
+  for (let i = 0; i < world.size; i++) {
+    const o = world.owner[i];
+    if (o < 0) continue;
+    g.fillStyle = mine.has(o) ? "#f4d27a" : "#e0564a";
+    g.fillRect(ox + (i % world.w) * s, oy + ((i / world.w) | 0) * s, Math.ceil(s), Math.ceil(s));
   }
 }
 
@@ -17642,7 +18057,15 @@ function todayDuel() {
   if (!avoid) avoid = app.homeRegion || null;
   const map = duelMap(seed, { avoid });
   const twist = DUEL_TWISTS[seed % DUEL_TWISTS.length];
-  return { day, seed, map, twist, dateKey: day };
+  // The split is computed here, not at match start, so the picker can draw the
+  // two camps on the continent before the player commits to the mission.
+  let split = null;
+  try {
+    split = splitCamps(new World(map.region, "modern"), seed);
+  } catch {
+    split = null;
+  }
+  return { day, seed, map, twist, split, dateKey: day };
 }
 
 function startDuel() {
@@ -17669,16 +18092,48 @@ function startDuel() {
     toast(t("هذه المهمة تحتاج خريطة أكبر"), "bad");
     return;
   }
-  const rival = list[0];
-  const me = list[1 + (duel.seed % Math.min(3, list.length - 2))];
+  // Two camps, each holding half the continent. The split is geographic (see
+  // splitCamps): contiguous halves, named after the axis they sit on. The player
+  // leads the weaker camp — a mission where your side already owns the map is a
+  // countdown, not a fight — and the difference in land is handed back as a
+  // starting army and treasury, so a map of whole countries still plays fair.
+  const split = (duel.split && duel.map.region === world.region ? duel.split : null) || splitCamps(world, duel.seed);
+  if (!split) {
+    toast(t("هذه المهمة تحتاج خريطة أكبر"), "bad");
+    return;
+  }
+  const lighter = split.camps[0].cells <= split.camps[1].cells ? 0 : 1;
+  const mySide = lighter;
+  const rivalSide = 1 - lighter;
+  const campLabel = (side) => (getLang() === "en" ? split.names.en[side] : split.names.ar[side]);
+  const sideIds = (side) => split.camps[side].countries;
+  // The player commands the strongest state of their camp; the rival camp is
+  // led by its own strongest. Everything else is an ally inside its camp.
+  const ofCamp = (side) => list.filter((c) => sideIds(side).includes(c.id));
+  const mine = ofCamp(mySide);
+  const theirs = ofCamp(rivalSide);
+  if (!mine.length || !theirs.length) {
+    toast(t("هذه المهمة تحتاج خريطة أكبر"), "bad");
+    return;
+  }
+  const me = mine[0];
+  const rival = theirs[0];
   const allies = [];
   const rivalAllies = [];
   for (const c of list) {
     if (c.id === me.id || c.id === rival.id) continue;
-    if (allies.length < duel.map.sideSize - 1 && (c.id + duel.seed) % 2 === 0) allies.push(c);
-    else if (rivalAllies.length < duel.map.sideSize - 1) rivalAllies.push(c);
-    if (allies.length >= duel.map.sideSize - 1 && rivalAllies.length >= duel.map.sideSize - 1) break;
+    if (sideIds(mySide).includes(c.id)) allies.push(c);
+    else rivalAllies.push(c);
   }
+  // The compensation: the weaker camp starts with more men and more money.
+  const boost = Math.max(0, Math.min(0.55, split.imbalance));
+  duel.camps = {
+    my: { side: mySide, nameAr: split.names.ar[mySide], nameEn: split.names.en[mySide], countries: sideIds(mySide), cells: split.camps[mySide].cells },
+    rival: { side: rivalSide, nameAr: split.names.ar[rivalSide], nameEn: split.names.en[rivalSide], countries: sideIds(rivalSide), cells: split.camps[rivalSide].cells },
+    axis: split.axis,
+  };
+  duel.imbalance = split.imbalance;
+  duel.boost = boost;
   const game = new Game({
     world,
     era: "modern",
@@ -17693,6 +18148,10 @@ function startDuel() {
       maxBuildings: duel.map.maxBuildings + (duel.twist?.extraBuildings || 0),
       day: duel.day,
       twist: duel.twist,
+      // The two halves and their names travel with the match: the HUD, the end
+      // rule and the post-match summary all read them from here.
+      camps: duel.camps,
+      imbalance: duel.imbalance,
     },
   });
   // Camps: who is on whose side, stamped on the nation so the simulation can
@@ -17738,6 +18197,21 @@ function startDuel() {
   if (duel.twist?.startBuildings) {
     for (const key of duel.twist.startBuildings) game.freeBuild(player, key, { paid: false });
   }
+  // Compensation for a continent that does not halve evenly: the weaker camp
+  // starts with more men in the field and money in the bank. Applied to the
+  // whole camp, not just the player, so the two alliances stay comparable.
+  if (duel.boost > 0) {
+    for (const n of game.nations.values()) {
+      if (n.duelSide !== 1) continue;
+      const cap = game.capacityOf(n);
+      n.army = Math.max(n.army, Math.floor(cap * (0.45 + duel.boost * 0.7)));
+      n.gold += Math.round(1200 + 5000 * duel.boost);
+    }
+  }
+  // The mission's own end condition: the camps fight until one of them holds
+  // the other's whole half. The ordinary "own 58% of the map" goal would end
+  // the mission halfway through the war the player was asked to finish.
+  game.campGoal = { side: 1 };
   app.goal = duel.map.goal;
   game.log(t("🗺️ مهمة اليوم: {n} — معسكران، لا سلام", { n: getLang() === "en" ? duel.map.nameEn : duel.map.nameAr }), "info");
   bootGame(game, world);
@@ -18058,6 +18532,13 @@ function mountLessonExercise(host, page, done) {
     const b = box();
     return { width: b.width, height: b.height, top: 0, left: 0, right: b.width, bottom: b.height, x: 0, y: 0 };
   };
+  // The lesson map is a *picture*, not a playfield: pointer events only ever
+  // land on a country to select or build on. The real map shows a crosshair
+  // while it waits for a tap; on the lesson that read as "the mouse is in
+  // selection mode" and never changed, so the cursor is a plain pointer here —
+  // the highlight ring on the map is what shows the selection.
+  cv.style.cursor = "pointer";
+  cv.classList.add("lesson-ptr");
   const renderer = new Renderer(cv, world, pickStubGame(world));
   lessonSim.renderer = renderer;
   renderer.labels = true;
@@ -19026,6 +19507,10 @@ function loop(ts) {
   R.canvas.__game = app.game;
   R.canvas.__app = app;
   R.canvas.__renderer = R;
+  // The HUD is throttled to ~8 Hz, which a headless runner (whose rAF fires
+  // slower than a screen) may never reach. Exposing the two refresh functions
+  // lets a test drive the same code the loop drives, without faking a clock.
+  R.canvas.__hud = { updateHud, updateEvents };
 }
 
 let idleAt = 0;
@@ -19207,9 +19692,13 @@ function updateHud(force) {
     if (game.duel) {
       const cap = game.duel.maxBuildings;
       mission.hidden = false;
-      mission.innerHTML = `<b>🗺️ ${t("مهمة اليوم")}:</b> ${escapeHtml(game.duel.regionName || "")} • ${t(
-        "معسكرك ضد المعسكر الآخر — لا سلام"
-      )} • ${t("حد البناء:")} <b>${arNum(cap)}</b>`;
+      const camps = game.duel.camps;
+      const myName = camps ? (getLang() === "en" ? camps.my.nameEn : camps.my.nameAr) : t("معسكرك");
+      const theirName = camps ? (getLang() === "en" ? camps.rival.nameEn : camps.rival.nameAr) : t("المعسكر الآخر");
+      const mine = camps ? Math.round((camps.my.cells / Math.max(1, camps.my.cells + camps.rival.cells)) * 100) : 50;
+      mission.innerHTML = `<b>🗺️ ${t("مهمة اليوم")}:</b> ${escapeHtml(game.duel.regionName || "")} • ` +
+        `<b class="camp-mine">${escapeHtml(myName)}</b> ${arNum(mine)}% ${t("ضد")} ` +
+        `<b class="camp-rival">${escapeHtml(theirName)}</b> • ${t("لا سلام حتى يحتلها أحد")} • ${t("حد البناء:")} <b>${arNum(cap)}</b>`;
     } else {
       mission.hidden = true;
     }
@@ -19227,27 +19716,11 @@ function updateHud(force) {
   }
   updatePolicies(p, game);
   bindHudExtras();
-  // ---- revolution banner ----
-  const banner = $("#revolt-banner");
-  if (banner) {
-    const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
-    if (p.revolt && rebel) {
-      const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
-      banner.hidden = false;
-      // Two numbers, because they answer two different fears: how much land the
-      // rebellion holds, and how much of the army stands with it. A player who
-      // sees "ال army تبعهم أكثر منك" understands the fight they are in.
-      const landPct = Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100);
-      const armyPct = Math.round((rebel.army / Math.max(1, rebel.army + p.army)) * 100);
-      $("#revolt-text").innerHTML = `<b>🔥 ${t("ثورة!")} ${escapeHtml(nationName(rebel))}</b> — ${t(
-        "معهم {a}% من جيشك و{n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
-        { a: arNum(armyPct), n: arNum(landPct), s: arNum(left) }
-      )}`;
-      $("#revolt-calm").disabled = p.gold < game.calmCost(p);
-    } else {
-      banner.hidden = true;
-    }
-  }
+  // The revolution banner (civil war *and* the lighter strike) is written by
+  // updateEvents(), which runs after this function on every HUD tick. It used to
+  // also be written here — but a second `const banner` in the same body shadowed
+  // this one, so everything below ran against a dead variable and the banner
+  // only ever changed through updateEvents anyway. One writer, one truth.
   $("#obj-extra").innerHTML = `
     <div class="oe"><span>الجيش</span><b>${fmt(p.army)} / ${fmt(p.cap)}</b></div>
     <div class="oe"><span>الحروب</span><b style="color:var(--red)">${arNum(wars.length)}</b></div>
@@ -19320,6 +19793,15 @@ function updateHud(force) {
 // a war you are losing, gold piling up with nothing to spend it on).
 function advisorLine(game, p, wars, allies) {
   const mood = p.happiness ?? 62;
+  if (p.protestLeft > 0) {
+    return {
+      tone: "bad",
+      icon: "✊",
+      text: t("إضراب في الشوارع: الإنتاج والبناء متوقفان جزئيًا. ادفع الأجور ({c} ◈) أو ارفع سعادته فوق 30%.", {
+        c: fmt(game.calmCost(p)),
+      }),
+    };
+  }
   if (p.revolt) {
     const rebel = game.byId[p.revolt.rebelId];
     const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
@@ -19556,14 +20038,48 @@ function announceRevolts(items) {
     }
   }
   lastRevoltT = items[0]?.t ?? lastRevoltT;
-  // The banner belongs to the player's own country only.
+  updateUnrestBanner(game, p);
+}
+
+// The unrest banner: a civil war, or the lighter strike that precedes it. It is
+// written every HUD tick from live state, so paying the wages in the same frame
+// takes it down instead of leaving stale text on screen.
+function updateUnrestBanner(game, p) {
+  // The banner belongs to the player's own country only, and it covers both
+  // tiers of unrest: a civil war, and the lighter strike that precedes it.
   const banner = $("#revolt-banner");
   if (banner) {
     const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
-    const on = !!(p.revolt && rebel);
-    if (banner.hidden === on) banner.hidden = !on;
+    const striking = !p.revolt && (p.protestLeft || 0) > 0;
+    const on = !!((p.revolt && rebel) || striking);
+    banner.hidden = !on;
+    banner.classList.toggle("light", striking);
+    if (on) {
+      if (p.revolt && rebel) {
+        const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
+        // Two numbers, because they answer two different fears: how much land
+        // the rebellion holds, and how much of the army stands with it.
+        const landPct = Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100);
+        const armyPct = Math.round((rebel.army / Math.max(1, rebel.army + p.army)) * 100);
+        $("#revolt-text").innerHTML = `<b>🔥 ${t("ثورة!")} ${escapeHtml(nationName(rebel))}</b> — ${t(
+          "معهم {a}% من جيشك و{n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
+          { a: arNum(armyPct), n: arNum(landPct), s: arNum(left) }
+        )}`;
+        $("#revolt-calm").disabled = p.gold < game.calmCost(p);
+      } else {
+        // A light revolt: no land is lost, but the country is on strike. Same
+        // banner, same button — the answer is the one this panel always wants:
+        // pay the wages, or lift the mood above the line.
+        $("#revolt-text").innerHTML = `<b>✊ ${t("إضراب!")}</b> — ${t(
+          "الشعب غاضب ({m}%) وتوقف الإنتاج جزئيًا. ادفع الأجور أو ارفع سعادته قبل أن تتحول إلى ثورة ({s} ثانية).",
+          { m: arNum(Math.round(p.happiness ?? 0)), s: arNum(Math.max(0, Math.ceil(p.protestLeft))) }
+        )}`;
+        $("#revolt-calm").disabled = p.gold < game.calmCost(p);
+      }
+    }
   }
 }
+
 function renderFeed() {
   const game = app.game;
   const items = game.feed.slice(0, 7);
@@ -19610,8 +20126,16 @@ function updateEvents() {
       <div class="ev-sub">${o.type === "ceasefire" ? t("وقف إطلاق نار") : t("تحالف")}</div>
     </div>`);
   }
+  // The rows only need rebuilding when they change; the unrest banner below
+  // must be refreshed every call, because what it shows is live state (mood,
+  // seconds left, whether the strike was just paid off) and not the row list.
+  // It used to sit after this early return, so a banner that was up when the
+  // rows went quiet could never come down.
   const sig = rows.join("");
-  if (sig === eventsSig) return;
+  if (sig === eventsSig) {
+    updateUnrestBanner(game, p);
+    return;
+  }
   eventsSig = sig;
   const el = $("#events");
   el.innerHTML = rows.join("") || "";

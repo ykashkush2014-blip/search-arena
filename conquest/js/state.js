@@ -45,6 +45,16 @@ const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
 // How long a revolt must last before the country is cut in two.
 export const REVOLT_GRACE = 75;
 
+// A "light" revolt: a protest, not a civil war. The street takes to the squares,
+// stops working, and the state has to calm it down — but no land changes hands,
+// so a player can be punished repeatedly without losing their country to a
+// mechanic they did not understand yet. It fires when happiness has been under
+// LIGHT_MOOD for LIGHT_AFTER seconds, i.e. "a few minutes", not instantly.
+const LIGHT_MOOD = 30;
+const LIGHT_AFTER = 120;
+// Space between protests, so the country is not permanently on strike.
+const LIGHT_GAP = 150;
+
 export class Nation {
   constructor(def, isPlayer, world) {
     this.id = def.id;
@@ -391,10 +401,18 @@ export class Game {
     const tax = n.tax ?? 4;
     const wages = n.wages ?? 5;
     const shop = n.shopTax ?? 4;
-    // Tax money: 0 at zero, +55% gold at 10, but the people hate it.
-    const gold = 1 + tax * 0.055 - wages * 0.012;
+    // Gold: the tax line fills the treasury (+55% at 10) and the wage line
+    // empties it. Cutting wages is a real lever, not a rounding error: at the
+    // bottom of the wage slider the state keeps ~18% more of everything it
+    // earns, at the top it hands ~18% back. Both choices show up in the same
+    // panel, so "خفض الأجور يزيد الفلوس" is something the player can see.
+    const gold = 1 + tax * 0.055 - (wages - 5) * 0.036;
     // Worker happiness: wages buy it, both taxes cost it. Centred so the
     // defaults (4 / 5 / 4) read ~ +2, i.e. the country is content to start.
+    // ...and wages are the price of a quiet street. A full wage cut costs 37
+    // points of mood (enough to reach zero on its own from the default), a full
+    // raise buys 37. Cutting wages to fund an army is the trade the game is
+    // about: more gold now, a rebellion a minute later.
     const mood = (wages - 5) * 7.5 - (tax - 4) * 9 - (shop - 4) * 3.2;
     // Jobs: the shops pay the treasury and keep the towns busy.
     const shops = 1 + shop * 0.03;
@@ -447,7 +465,79 @@ export class Game {
     const g = n.grievance || 0;
     if (n.happiness < 42) n.grievance = Math.min(1, g + dt / 45);
     else if (n.happiness > 58) n.grievance = Math.max(0, g - dt / 60);
+    this.stepLightRevolt(n, dt);
     if (n.happiness <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+  }
+
+  // The middle of the scale, between "grumbling" and "civil war". Happiness
+  // below LIGHT_MOOD for LIGHT_AFTER seconds provokes a *light* revolt: a strike
+  // that costs money and freezes building for a while, with a banner the player
+  // can answer (pay the wages, or ride it out). It never splits the country,
+  // and it can happen again and again — the point is a punishment the player
+  // can recover from, unlike the full revolution at zero happiness.
+  stepLightRevolt(n, dt) {
+    if (!n || !n.alive) return;
+    if (n.protestLeft > 0) {
+      n.protestLeft = Math.max(0, n.protestLeft - dt);
+      if (n.protestLeft === 0) {
+        n.protestCooldown = LIGHT_GAP;
+        this.log(t("🛠️ عاد العمال في {n} إلى العمل — لكن الغضب باقٍ", { n: natName(n) }), "info", { nation: n.id });
+      }
+      return;
+    }
+    if (n.revolt) {
+      // A full revolution supersedes any protest: the barricades are already up.
+      n.protestUnder = 0;
+      return;
+    }
+    if (n.happiness >= LIGHT_MOOD) {
+      // Recovering above the line clears the clock, so a short dip is harmless.
+      n.protestUnder = 0;
+      return;
+    }
+    if ((n.protestCooldown || 0) > 0) {
+      n.protestCooldown = Math.max(0, n.protestCooldown - dt);
+      return;
+    }
+    n.protestUnder = (n.protestUnder || 0) + dt;
+    if (n.protestUnder < LIGHT_AFTER) return;
+    this.startProtest(n);
+  }
+
+  // A light revolt: the street stops. Production drops (the strike multiplier in
+  // productionMult), building is frozen for the duration, and the log/banner
+  // says why. No land changes hands and no army mutinies: the land-taking
+  // revolution is the zero-happiness event, this is the warning shot.
+  startProtest(n) {
+    if (!n || !n.alive || n.revolt) return false;
+    n.protestUnder = 0;
+    // Duration: a short strike for a country just under the line, a long one
+    // for a country pinned near zero. `Math.max(0, …)` is not decoration — a
+    // nation at 62% (a probe, or a modded save) produced a *negative* duration,
+    // which the step then read as "already over" and the strike never showed.
+    const below = Math.max(0, LIGHT_MOOD - (n.happiness ?? LIGHT_MOOD));
+    n.protestLeft = 30 + Math.round(Math.min(60, below * 2.4));
+    n.protestCount = (n.protestCount || 0) + 1;
+    // The shops shut and the docks slow: a visible dent, not a catastrophe.
+    n.protestSeverity = Math.max(0.25, Math.min(0.6, 0.25 + below / 60));
+    this.log(t("✊ إضراب في {n}: الشعب غاضب ({m}%) — الأجور متأخرة والإنتاج متوقف جزئيًا", {
+      n: natName(n), m: n.happiness ?? 0,
+    }), "bad", { nation: n.id });
+    this.onProtest?.(n);
+    return true;
+  }
+
+  // End a protest early: the player paid the wages (calmPeople) or the mood
+  // recovered. Kept separate so the UI can say "المصنع فتح" only once.
+  endProtest(n, why) {
+    if (!n || !(n.protestLeft > 0)) return false;
+    n.protestLeft = 0;
+    n.protestCooldown = LIGHT_GAP;
+    n.protestUnder = 0;
+    if (why === "paid") {
+      this.log(t("🤝 دفعت أجور العمال في {n} — عادوا إلى العمل", { n: natName(n) }), "good", { nation: n.id });
+    }
+    return true;
   }
 
   // A revolution: the people take a share of the land and of the army. The
@@ -476,8 +566,10 @@ export class Game {
     if (!rebel) return null;
     const entry = { by: n.id, rebelId: rebel.id, at: this.time };
     n.revolt = { ...entry, share: shareAt, shareArmy: armyShare, startedAt: this.time };
+    n.revoltCount = (n.revoltCount || 0) + 1;
     this.revolts.push(entry);
     n.revoltCooldown = 90;
+    n.protestLeft = 0;
     this.declareWar(rebel, n, true);
     this.declareWar(n, rebel, true);
     this.log(t("🔥 الثورة! {n} انتفض شعبها — {x} الحرة عليها", { n: natName(n), x: natName(rebel) }), "bad", {
@@ -523,9 +615,13 @@ export class Game {
     // The country divides. The rebels keep what they hold and stop being
     // rebels: from now on it is an ordinary rival on the map.
     n.revolt = null;
-    n.revoltCooldown = 120;
+    // Revolutions are not once-per-country. After a split the crown has lost
+    // half its land and its army and is *more* fragile, not less: the wait is
+    // short enough that a player who keeps squeezing the people sees it again.
+    n.revoltCooldown = 70;
     n.happiness = Math.max(n.happiness, 22);
     n.grievance = 0;
+    n.revoltCount = (n.revoltCount || 0) + 1;
     rebel.rebel = false;
     rebel.alive = true;
     this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
@@ -587,6 +683,8 @@ export class Game {
     if (n.gold < cost) return t("الذهب غير كافٍ");
     n.gold -= cost;
     n.happiness = Math.min(100, (n.happiness ?? 0) + 26);
+    // Paying the wages also ends a plain strike.
+    if (n.protestLeft > 0) this.endProtest(n, "paid");
     if (n.revolt) {
       // Paying the wages is the peaceful way out of a civil war: the rebels
       // lose their reason to fight, so a large part of their army goes home and
@@ -607,7 +705,10 @@ export class Game {
   // How strongly the people's mood bites on the economy, 0.45..1.3.
   productionMult(n) {
     const h = Math.max(0, Math.min(100, n.happiness ?? 62));
-    return 0.45 + (h / 100) * 0.85;
+    let m = 0.45 + (h / 100) * 0.85;
+    // A strike in progress: the shops are shut, the docks idle.
+    if (n.protestLeft > 0) m *= 0.55;
+    return m;
   }
 
   // Recompute cached building stats after any build/upgrade/destroy.
@@ -903,6 +1004,9 @@ export class Game {
 
   canBuild(n, key, cell) {
     if (!n.alive) return t("دولتك سقطت");
+    // A strike shuts the sites: the workers are in the square, not on the
+    // scaffold. Temporary and self-clearing, so it never traps the player.
+    if (n.protestLeft > 0) return t("إضراب: العمال لا يبنون الآن — ادفع الأجور أو انتظر");
     if (this.owners[cell] !== n.id) return t("يجب البناء داخل أرضك");
     if (n.gold < this.buildPrice(n, key, 1)) return t("الذهب غير كافٍ");
     if (n.buildings.some((b) => b.cell === cell)) return t("يوجد مبنى هنا");
@@ -2226,6 +2330,22 @@ export class Game {
     }
     const p = this.player();
     if (!p) return;
+    // A daily mission between two camps is not over at the land goal: it is
+    // over when one camp holds every cell the other one started with. Ending it
+    // at 58% would cut the war the mission is about in half.
+    if (this.duel && this.campGoal) {
+      const cells = (side) => {
+        let n = 0;
+        for (const m of this.nations.values()) if (m.alive && (m.duelSide || 0) === side) n += m.cells;
+        return n;
+      };
+      const mine = cells(this.campGoal.side);
+      const theirs = cells(3 - this.campGoal.side);
+      this.campShare = mine / Math.max(1, mine + theirs);
+      if (theirs <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("win");
+      if (mine <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("lose");
+      return;
+    }
     const share = this.playerShare();
     if (share >= this.goal) this.finish("win");
   }

@@ -1343,6 +1343,30 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .panel.policies .pol-actions .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
 
 /* A revolt banner: the country is on fire and the player needs to know now. */
+/* A light revolt (strike): amber, not blood red — it is a warning, not a civil
+   war, and the two must not look the same at a glance. */
+.revolt-banner.light {
+  background: linear-gradient(180deg, rgba(112,74,14,0.96), rgba(78,50,8,0.96));
+  border-color: rgba(244,210,122,0.55); color: #fff3d0;
+}
+/* The two camps of a daily mission, in the mission banner: your side in gold,
+   the rival in red, so "who is who" is one glance and not a paragraph. */
+/* The daily-mission card's picture of today's split. */
+.mode-mini {
+  width: 100%; height: 72px; display: block; margin-top: 8px;
+  border: 1px solid var(--line-2); border-radius: 8px;
+  background: #0b1420;
+}
+.mini-legend {
+  display: flex; align-items: center; gap: 5px; margin-top: 5px;
+  font-size: 10.5px; color: var(--muted);
+}
+.mini-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.mini-legend i.a { background: #f4d27a; }
+.mini-legend i.b { background: #e0564a; margin-inline-start: 6px; }
+
+.camp-mine { color: var(--gold); }
+.camp-rival { color: var(--red); }
 .revolt-banner {
   position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 15;
   background: linear-gradient(180deg, rgba(120,26,20,0.96), rgba(84,16,12,0.96));
@@ -1437,6 +1461,10 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* A hands-on lesson page: the map fills its half, the exercise sits over it. */
 .lesson-visual { display: block; position: relative; }
 .lesson-canvas { position: absolute; inset: 0; }
+/* The lesson map is a diagram the player taps, not a map being aimed at: no
+   crosshair, and the hover cursor stays the same whether or not a selection is
+   active. The ring drawn on the map is the selection indicator. */
+.lesson-canvas.lesson-ptr, .lesson-canvas.lesson-ptr * { cursor: pointer; }
 .lesson-cap {
   position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
   background: rgba(8,14,24,0.92); border: 1px solid var(--line-2); border-radius: 9px;

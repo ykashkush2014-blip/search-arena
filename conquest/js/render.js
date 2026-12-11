@@ -2337,6 +2337,32 @@ export class Renderer {
     ctx.restore();
   }
 
+  // The daily mission's two camps, painted straight onto the picker: the whole
+  // continent in the two camp colours, with the boundary between them. The
+  // mission is "one continent, two halves", and the picker should show exactly
+  // that before the player has read a word of the description.
+  //   this.camps = { mine: Set<countryId>, theirs: Set<countryId>, colors: [a, b] }
+  drawCampsOverlay(ctx, zoom) {
+    const c = this.camps;
+    if (!c || !c.mine || !c.theirs) return;
+    const w = this.world.w;
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    const paint = (set, color) => {
+      ctx.fillStyle = color;
+      for (let i = 0; i < this.world.size; i++) {
+        const o = this.world.owner[i];
+        if (o < 0 || !set.has(o)) continue;
+        const x = (i % w) * zoom - this.cam.x * zoom;
+        const y = ((i / w) | 0) * zoom - this.cam.y * zoom;
+        ctx.fillRect(x, y, Math.max(1, zoom), Math.max(1, zoom));
+      }
+    };
+    paint(c.mine, (c.colors && c.colors[0]) || "#f4d27a");
+    paint(c.theirs, (c.colors && c.colors[1]) || "#e0564a");
+    ctx.restore();
+  }
+
   // The custom-nation draft: a translucent territory in the player's own
   // colours, its outline, a pulsing ring where the capital will be, and the
   // flag caption. Drawn on top of the real map so the player sees exactly which
@@ -2581,6 +2607,7 @@ export class Renderer {
     }
     if (this.draft) this.drawDraftTerritory(ctx, zoom);
     if (this.campaign) this.drawCampaignOverlay(ctx, zoom);
+    if (this.camps) this.drawCampsOverlay(ctx, zoom);
     this.drawAttacks(ctx, zoom);
     this.drawStrikes(ctx, zoom);
     if (this.brush && this.hoverCell >= 0) this.drawBrush(ctx, zoom);

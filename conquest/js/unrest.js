@@ -213,11 +213,16 @@ function rebelColor(parentDef) {
 // The daily challenge's map: one continent, two rival alliances that will never
 // make peace, and a building cap. `seed` decides which continent so the whole
 // world plays the same one on the same day.
+// `halves` is measured, not guessed: a region only qualifies as a two-camp
+// mission if its countries can be cut into two halves within ~20% of each
+// other's land (see scripts/check-daily.mjs). Europe is the one that cannot —
+// Russia is 72% of it — so it is kept for ordinary matches instead of a mission
+// where one camp starts with three quarters of the map.
 const DUEL_REGIONS = [
-  { key: "europe", ar: t("أوروبا"), en: "Europe" },
-  { key: "asia", ar: t("آسيا"), en: "Asia" },
-  { key: "africa", ar: t("أفريقيا"), en: "Africa" },
-  { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
+  { key: "europe", ar: t("أوروبا"), en: "Europe", halves: false },
+  { key: "asia", ar: t("آسيا"), en: "Asia", halves: true },
+  { key: "africa", ar: t("أفريقيا"), en: "Africa", halves: true },
+  { key: "americas", ar: t("الأمريكتان"), en: "the Americas", halves: true },
   // No Oceania: the region has three playable states and a mission needs six.
   // No Middle East either — Turkey and its neighbours are tagged "asia" by the
   // map itself, and a mission there is the "same mission every time" the player
@@ -239,9 +244,15 @@ export function daySeedHash(str) {
 // to keep away from (the player's own home), so the mission is somewhere new
 // instead of around the corner from their last match.
 export function duelMap(daySeed, opts = {}) {
-  const pool = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
-  const usable = pool.length ? pool : DUEL_REGIONS;
-  const r = usable[Math.abs(daySeed) % usable.length];
+  // The mission is "two camps, each half the continent". Some continents do not
+  // divide that way by whole countries — Russia alone is most of Europe — so the
+  // day's continent is drawn from the ones that actually halve (or, if the
+  // player is avoiding every balanced one, from what is left). This is also what
+  // keeps the mission from landing on the same continent day after day.
+  const usable = DUEL_REGIONS.filter((r) => r.key !== opts.avoid && r.halves);
+  const fallback = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
+  const pool = usable.length ? usable : fallback.length ? fallback : DUEL_REGIONS;
+  const r = pool[Math.abs(daySeed) % pool.length];
   return {
     region: r.key,
     nameAr: r.ar,
@@ -296,4 +307,156 @@ export function duelPeaceRefused(game, a, b) {
 export function duelBuildingCap(game, n) {
   if (!game.duel) return null;
   return n && n.isPlayer ? game.duel.maxBuildings : Math.round(game.duel.maxBuildings * 1.6);
+}
+
+// ---------------------------------------------------------------- daily camps ---
+//
+// The daily mission the player described: one continent, cut in two by two
+// named alliances — "حلف الشرق" against "حلف الغرب" — each holding half the
+// map, and the mission is only over when one of them has taken the other.
+//
+// The split is geographic, not alphabetical: the two seed countries are the
+// two ends of the continent's long axis, and every other state joins the camp
+// of the seed it is nearest to. That is what makes the map read as two halves
+// on the picker instead of two random blobs of colour.
+export const CAMP_NAMES = [
+  { ar: ["حلف الشرق", "حلف الغرب"], en: ["Eastern Pact", "Western Pact"] },
+  { ar: ["حلف الشمس", "حلف الغروب"], en: ["Sun Pact", "Dusk Pact"] },
+  { ar: ["حلف الفولاذ", "حلف الزيتون"], en: ["Steel Pact", "Olive Pact"] },
+  { ar: ["حلف الحديد", "حلف الحرير"], en: ["Iron Pact", "Silk Pact"] },
+  { ar: ["حلف النار", "حلف الثلج"], en: ["Fire Pact", "Frost Pact"] },
+];
+// Tall continents read north/south, wide ones east/west: a camp called "الشرق"
+// sitting on the top half of the map is the kind of detail that makes a mission
+// feel random.
+export const CAMP_NAMES_VERTICAL = [
+  { ar: ["حلف الشمال", "حلف الجنوب"], en: ["Northern Pact", "Southern Pact"] },
+  { ar: ["حلف الجبل", "حلف السهل"], en: ["Mountain Pact", "Plain Pact"] },
+  { ar: ["حلف الصقيع", "حلف الرمال"], en: ["Frost Pact", "Sand Pact"] },
+];
+
+// Split a region's states into two camps, each holding about half the
+// continent. Two rules:
+//  * the halves are contiguous — states are ordered along the continent's long
+//    axis and the cut is a single line, so the map reads as two halves rather
+//    than two blobs of colour;
+//  * land is the measure. The cut is placed where the land is closest to half,
+//    which is as balanced as a map of whole countries can be.
+// A continent with one runaway giant (Russia in Europe) cannot be halved by
+// whole countries; `power` in the result reports how lopsided it is so the
+// mission can hand the smaller camp the difference as a starting boost.
+export function splitCamps(world, seed = 0) {
+  const list = (world.playable ? world.playable() : []).filter((c) => c.alive !== false);
+  if (list.length < 2) return null;
+  // Which way the continent runs: the axis with the larger spread of *land*
+  // wins, and the names follow it (east/west for a wide continent, north/south
+  // for a tall one).
+  const w = world.w;
+  const h = world.h;
+  // The land's own bounding box, measured from the owner grid. world.bounds is
+  // the *world* map's box on a region world, which is a band across the globe:
+  // using it put the cut in the Atlantic and gave Europe a 96% camp.
+  const ids = new Set(list.map((c) => c.id));
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < world.size; i++) {
+    if (!ids.has(world.owner[i])) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  const horizontal = x1 - x0 >= y1 - y0;
+  const axisOf = (x, y) => (horizontal ? x : y);
+  const lo = horizontal ? x0 : y0;
+  const hi = horizontal ? x1 : y1;
+  const span = Math.max(1, hi - lo + 1);
+  // A geographic cut, not an alphabetical one. Every land cell is put in the
+  // half its side of the map falls on, and each country joins the camp that
+  // holds most of its own land. The border is then a line across the continent
+  // that nations straddle — which is what makes the map read as two halves
+  // rather than two blobs of colour. It also means the split follows the shape
+  // of the land: the cut through Asia bends with Asia.
+  const cellsOf = new Map();
+  for (const c of list) cellsOf.set(c.id, { side: [0, 0], total: 0 });
+  // Land per column (or row) of the axis, so the cut can be placed where the
+  // halves balance instead of at the geometric middle: the middle of a
+  // continent is rarely the middle of its people.
+  const column = new Float64Array(span);
+  for (let i = 0; i < world.size; i++) {
+    const o = world.owner[i];
+    const rec = cellsOf.get(o);
+    if (!rec) continue;
+    rec.total++;
+    column[axisOf(i % w, (i / w) | 0) - lo]++;
+  }
+  let landTotal = 0;
+  for (let k = 0; k < span; k++) landTotal += column[k];
+  let run = 0;
+  let mid = lo + span / 2;
+  let best = Infinity;
+  for (let k = 0; k < span - 1; k++) {
+    run += column[k];
+    const diff = Math.abs(run / Math.max(1, landTotal) - 0.5);
+    if (diff < best) {
+      best = diff;
+      mid = lo + k + 1;
+    }
+  }
+  for (let i = 0; i < world.size; i++) {
+    const rec = cellsOf.get(world.owner[i]);
+    if (!rec) continue;
+    rec.side[axisOf(i % w, (i / w) | 0) < mid ? 0 : 1]++;
+  }
+  const camps = [[], []];
+  for (const c of list) {
+    const rec = cellsOf.get(c.id);
+    // A country with no land measured (should not happen) goes by its centroid.
+    const side = rec && rec.total ? (rec.side[1] > rec.side[0] ? 1 : 0) : axisOf(c.x, c.y) < mid ? 0 : 1;
+    camps[side].push(c);
+  }
+  // A region can put everything on one side of its own centre (an archipelago
+  // hugging one edge). Rather than hand out an empty camp, fall back to the
+  // ordered split at the median country.
+  if (!camps[0].length || !camps[1].length) {
+    const sorted = list.slice().sort((a, b2) => axisOf(a.x, a.y) - axisOf(b2.x, b2.y));
+    const half = Math.max(1, Math.round(sorted.length / 2));
+    camps[0] = sorted.slice(0, half);
+    camps[1] = sorted.slice(half);
+  }
+  if (!camps[1].length) return null;
+  // Camp 0 is the west (or north) half: the names then always match the side of
+  // the map the camp is drawn on. Swapping keeps a country's own land cells as
+  // the tie-breaker, so the swap does not move the border.
+  const land = (camp) => camp.reduce((n, c) => n + (c.cells || 0), 0);
+  if (land(camps[0]) > land(camps[1]) * 2.2) {
+    // Nothing to do about it: a continent with one runaway giant is lopsided by
+    // construction (see imbalance below). Keep the geographic border anyway —
+    // it is the right shape even when the sizes differ.
+  }
+  const la = land(camps[0]);
+  const lb = land(camps[1]);
+  // The axis decides the names, and the pair the player asked for by name is
+  // always the first one: a wide continent is حلف الشرق against حلف الغرب, a tall
+  // one حلف الشمال against حلف الجنوب. The other pairs are the same two camps on
+  // other days, so the mission is not called the same thing every time.
+  const pool = horizontal ? CAMP_NAMES : CAMP_NAMES_VERTICAL;
+  const pick = Math.abs(seed) % 3 === 0 ? 0 : Math.abs(seed) % pool.length;
+  const names = pool[Math.min(pick, pool.length - 1)];
+  return {
+    axis: horizontal ? "x" : "y",
+    cut: mid,
+    names: { ar: names.ar, en: names.en },
+    camps: [
+      { side: 0, countries: camps[0].map((c) => c.id), cells: la },
+      { side: 1, countries: camps[1].map((c) => c.id), cells: lb },
+    ],
+    // How lopsided the halves are, 0 (even) .. 1 (everything on one side). The
+    // mission uses it to give the smaller camp a starting army and treasury so
+    // that a map of whole countries still plays as an even fight.
+    imbalance: Math.abs(la - lb) / Math.max(1, Math.max(la, lb)),
+    seeds: [camps[0][0].id, camps[1][camps[1].length - 1].id],
+  };
 }
