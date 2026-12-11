@@ -18,7 +18,7 @@ import {
   OPENING_TRUCE, RANKS, RESEARCH,
 } from "./data.js";
 import { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } from "./campaigns.js";
-import { duelMap, pickDuelSides } from "./unrest.js";
+import { duelMap, pickDuelSides, daySeedHash, regionOfCountry } from "./unrest.js";
 import { buildCityNames, resetCityNames, cityCount } from "./cities.js";
 import {
   LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish,
@@ -578,9 +578,11 @@ function lobbyCanvas() {
 function setupLobbyRenderer(view) {
   const canvas = lobbyCanvas();
   if (!canvas) return;
+  const world = ensurePickWorld(view && view.map, view && view.era);
+  if (online.lobbyRenderer && online.lobbyRenderer.world !== world) online.lobbyRenderer = null;
   if (!online.lobbyRenderer || online.lobbyRenderer.canvas !== canvas) {
     // The lobby map reuses the picker renderer, just on another canvas.
-    online.lobbyRenderer = new Renderer(canvas, app.pickWorld, pickStubGame(app.pickWorld));
+    online.lobbyRenderer = new Renderer(canvas, world, pickStubGame(world));
     online.lobbyRenderer.labels = true;
     canvas.dataset.bound = "";
     bindLobbyCanvas(canvas);
@@ -688,12 +690,38 @@ function roomLabel() {
   return roomNet();
 }
 
+// The room a client is actually in. `NetClient.room` is set from the server's
+// lobby message, but the direct transport has no server: on the P2P path the
+// code lives in `code`, and `room` only catches up once a lobby broadcast has
+// come back. A player who tapped a nation in that window got "لم يتم الاتصال
+// بالغرفة بعد" and nothing else — the picker looked broken. Read both.
+function roomCodeOf(client) {
+  if (!client) return "";
+  return String(client.room || client.code || "");
+}
+
+// The lobby's nation list, the lobby map and the picker all read `app.pickWorld`.
+// It used to be created only on the *server* path, so a player who hosted or
+// joined a direct (no-server) room arrived in a lobby with an empty nation list
+// and could not choose a country at all. Every online entry point now goes
+// through here first.
+function ensurePickWorld(map, era) {
+  const preset = map || app.preset || "world";
+  const theEra = era || app.era || "modern";
+  const stale = !app.pickWorld || app.pickWorld.preset !== preset || app.pickWorld.era !== theEra;
+  if (stale) {
+    app.pickWorld = new World(preset, theEra);
+    app.pickRenderer = null;
+  }
+  return app.pickWorld;
+}
+
 function renderNationList() {
   const box = $("#nation-list");
-  if (!box || !app.pickWorld) return;
-  const world = app.pickWorld;
+  if (!box) return;
   const view = online.lobby;
   if (!view) return;
+  const world = ensurePickWorld(view.map, view.era);
   const q = ($("#nation-search") ? $("#nation-search").value : "").trim();
   const mySeat = roomSeat();
   const mine = view.seats.find((s) => s.seat === mySeat);
@@ -720,7 +748,7 @@ function renderNationList() {
       return `<button class="${cls}" data-nation="${c.id}" ${taken ? "disabled" : ""}>
         <i class="swatch" style="background:rgb(${c.color.r},${c.color.g},${c.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(c))}</span>
-        <span class="meta">${num(c.cells)} ${t("خلية")}</span>
+        <span class="meta">${arNum(c.cells)} ${t("خلية")}</span>
         <span class="stars">${nationStars(world, c.id)}</span>
       </button>`;
     })
@@ -742,12 +770,16 @@ function bindNationSearch() {
 
 function pickLobbyNation(nationId) {
   const client = roomLabel();
-  if (!client.room) {
+  if (!roomCodeOf(client)) {
     // Never drop the tap silently — that is what made this look broken.
     toast(t("لم يتم الاتصال بالغرفة بعد"), "bad");
     return;
   }
-  if (client.lobby && client.lobby.phase && client.lobby.phase !== "lobby") {
+  // Phase comes from the view the screen was rendered from, not from the client:
+  // the direct transport keeps no lobby object of its own, so a match that had
+  // already started still let a player re-pick their country.
+  const view = client.lobby || online.lobby;
+  if (view && view.phase && view.phase !== "lobby") {
     toast(t("المباراة بدأت — لا يمكن تغيير الدولة"));
     return;
   }
@@ -814,7 +846,7 @@ function renderLobby(view) {
     .join("");
 
   paintFlagCanvases(seatsEl);
-  renderChatLog($("#lobby-chat"), view.chat);
+  renderChatLog($("#lobby-chat"), view.chat || []);
   setupLobbyRenderer(view);
   bindNationSearch();
   renderNationList();
@@ -2001,17 +2033,38 @@ const DUEL_KEY = "conquest.duel";
 
 function todayDuel() {
   const day = new Date().toISOString().slice(0, 10);
-  const seed = Array.from(day).reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1000003, 7);
-  const map = duelMap(seed);
+  // The "why is it always Europe" complaint, in one line: a better hash spreads
+  // days across regions evenly, and the player's own region is skipped so the
+  // mission is somewhere new rather than next door to their last match.
+  const seed = daySeedHash(day + "|" + (getLang() || "ar"));
+  let avoid = null;
+  try {
+    const home = app.lastCountry || app.selectedId;
+    if (home != null && app.pickWorld) avoid = regionOfCountry(app.pickWorld, home);
+  } catch {
+    avoid = null;
+  }
+  if (!avoid) avoid = app.homeRegion || null;
+  const map = duelMap(seed, { avoid });
   const twist = DUEL_TWISTS[seed % DUEL_TWISTS.length];
   return { day, seed, map, twist, dateKey: day };
 }
 
 function startDuel() {
-  const duel = todayDuel();
+  let duel = todayDuel();
+  let world = new World(duel.map.region, "modern");
+  // A region can be too small for a six-state mission (or the player's home
+  // region was skipped and landed on a region that is). Rather than refuse to
+  // start, step to the next region in the rotation: today's mission always
+  // exists, it is only its map that moves.
+  let tries = 0;
+  while (world.playable().length < 6 && tries < 4) {
+    tries++;
+    const next = (duel.seed + tries * 7919) % 4;
+    duel = { ...duel, map: duelMap(next, { avoid: duel.map.region }) };
+    world = new World(duel.map.region, "modern");
+  }
   app.duel = duel;
-  const world = new World(duel.map.region, "modern");
-  const sides = pickDuelSides(world, { float: () => Math.random() });
   // Two camps of comparable weight: a mission where one side is a runaway
   // giant (Russia in a European map) is not a duel, it is a countdown. Each
   // side gets three states, and the player's side is the one that is not the
@@ -2031,8 +2084,6 @@ function startDuel() {
     else if (rivalAllies.length < duel.map.sideSize - 1) rivalAllies.push(c);
     if (allies.length >= duel.map.sideSize - 1 && rivalAllies.length >= duel.map.sideSize - 1) break;
   }
-  void sides;
-
   const game = new Game({
     world,
     era: "modern",
@@ -2342,20 +2393,47 @@ function lessonCleanup() {
 // Build the little world once per lesson and reuse it across pages.
 function lessonWorld() {
   if (lessonSim.world) return lessonSim.world;
+  // The tutorial map is a real neighbourhood — Egypt and every land neighbour
+  // it has — not a three-country island. The old version kept Egypt plus two
+  // neighbours and wiped the rest, which left a mostly empty sea with a small
+  // blob in the middle: it taught nothing about borders, and it looked broken.
+  // Now the player sees their country, the countries it touches, and the sea,
+  // framed tightly around them.
   const world = new World("world", "modern");
   const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
-  // A three-nation sandbox: the player and two neighbours that are weak enough
-  // to make the lesson about the *controls*, not about surviving.
   const keep = new Set([egypt.id]);
-  for (const nb of egypt.neighbors.slice(0, 2)) keep.add(nb);
+  for (const nb of egypt.neighbors || []) keep.add(nb);
+  // Sea neighbours are not land, but a couple of them are worth keeping as
+  // scenery (their cells are only drawn if they still own land).
   for (const c of world.countries) {
     if (!keep.has(c.id)) {
       for (let i = 0; i < world.size; i++) if (world.owner[i] === c.id) world.owner[i] = -1;
     }
   }
+  // Only the neighbourhood is "active". A country that owns no land is left
+  // active so it still renders its label and flag, exactly like the picker.
+  world.active = world.countries.map((c, i) => keep.has(c.id) || world.cellCount[i] === 0);
   world.preset = "lesson";
+  // Frame the tutorial on the player's own neighbourhood. The map's bounds are
+  // the whole world; fitting to them put a pinprick of land in a field of ocean.
+  let x0 = 1e9;
+  let y0 = 1e9;
+  let x1 = -1e9;
+  let y1 = -1e9;
+  for (let i = 0; i < world.size; i++) {
+    const o = world.owner[i];
+    if (o < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  world.lessonBounds = x1 >= x0 ? { x0, y0, x1, y1 } : world.bounds;
   lessonSim.world = world;
   lessonSim.playerDef = egypt;
+  lessonSim.rivals = [...keep].filter((id) => id !== egypt.id).map((id) => world.countries[id]).slice(0, 2);
   return world;
 }
 
@@ -2365,29 +2443,73 @@ function mountLessonExercise(host, page, done) {
   lessonCleanup();
   const world = lessonWorld();
   const cv = document.createElement("canvas");
-  cv.width = 520;
-  cv.height = 360;
   cv.className = "lesson-canvas";
-  // The renderer sizes itself from the element, so the buffer is set by the
-  // stylesheet instead of by a resize call: the demo map must not jump around
-  // while a slider is being dragged.
   cv.style.width = "100%";
   cv.style.height = "100%";
   cv.style.display = "block";
-  cv.getBoundingClientRect = () => ({ width: 520, height: 360, top: 0, left: 0, right: 520, bottom: 360, x: 0, y: 0 });
   host.appendChild(cv);
+  // Size from the panel the map actually lives in, not from a fixed 520×360
+  // buffer: on a phone that buffer was the whole screen and half the map fell
+  // outside it. Falling back to a sane box keeps the renderer happy before the
+  // first layout pass.
+  const box = () => {
+    const r = host.getBoundingClientRect();
+    return { width: Math.max(320, Math.round(r.width || 520)), height: Math.max(240, Math.round(r.height || 360)) };
+  };
+  const b0 = box();
+  cv.width = b0.width;
+  cv.height = b0.height;
+  cv.getBoundingClientRect = () => {
+    const b = box();
+    return { width: b.width, height: b.height, top: 0, left: 0, right: b.width, bottom: b.height, x: 0, y: 0 };
+  };
   const renderer = new Renderer(cv, world, pickStubGame(world));
   lessonSim.renderer = renderer;
-  const bounds = world.bounds;
-  requestAnimationFrame(() => {
+  renderer.labels = true;
+  renderer.time = 0;
+  const egypt = lessonSim.playerDef;
+  const rivals = (lessonSim.rivals || []).filter((c) => c && c.id !== egypt.id);
+  const rival = rivals[0] || world.playable().find((c) => c.id !== egypt.id);
+  // A slow clock: the map is a still picture with one or two things moving on
+  // it; nothing in the tutorial is a real match.
+  let pulseId = 0;
+  const pulse = () => {
+    renderer.time = (renderer.time || 0) + 0.03;
+    renderer.dirty = true;
+    renderer.render();
+    pulseId = requestAnimationFrame(pulse);
+  };
+  lessonSim.cleanups.push(() => cancelAnimationFrame(pulseId));
+
+  // Fit on the neighbourhood, not the whole planet.
+  const fit = () => {
     renderer.resize();
-    renderer.fitTo(bounds, 0.95);
+    if (renderer.viewW < 320) return;
+    const b = world.lessonBounds || world.bounds;
+    // A little air around the player's own country, in cells, so the ring and
+    // the neighbours are comfortably inside the frame at any canvas size.
+    const pad = Math.max(18, Math.round((b.x1 - b.x0) * 0.16));
+    // Framed by hand rather than with fitTo(): on the tall, narrow panel the
+    // lesson uses, fitTo's square-ish ratio left the neighbourhood floating in
+    // a third of the panel. The map should reach the edges.
+    const spanX = b.x1 - b.x0 + pad * 2;
+    const spanY = b.y1 - b.y0 + pad * 2;
+    const zoom = Math.min((renderer.viewW * 0.99) / spanX, (renderer.viewH * 0.96) / spanY);
+    const cam = renderer.cam;
+    cam.zoom = Math.max(renderer.minZoom(), Math.min(renderer.maxZoom(), zoom));
+    cam.x = (b.x0 + b.x1) / 2 - renderer.viewW / (2 * cam.zoom);
+    // a hair higher than centre: the caption chip sits along the bottom edge
+    cam.y = (b.y0 + b.y1) / 2 - renderer.viewH / (2 * cam.zoom) - spanY * 0.02;
+    renderer.clampCam();
     renderer.renderBase(true);
     renderer.render();
-  });
-  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
-  const cx = egypt.x;
-  const cy = egypt.y;
+  };
+  requestAnimationFrame(fit);
+  // The lesson can start on a narrow window and be resized: refit with it.
+  const onResize = () => fit();
+  window.addEventListener("resize", onResize);
+  lessonSim.cleanups.push(() => window.removeEventListener("resize", onResize));
+
   const cellAt = (e) => {
     const r = cv.getBoundingClientRect();
     return renderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
@@ -2398,8 +2520,18 @@ function mountLessonExercise(host, page, done) {
     let sel = null;
     const caption = document.createElement("div");
     caption.className = "lesson-cap";
-    caption.textContent = t("اضغط الدولة الحمراء مرتين");
+    caption.textContent = rival ? `${t("اضغط الدولة الحمراء مرتين")} — ${nationName(rival)}` : t("اضغط الدولة الحمراء مرتين");
     host.appendChild(caption);
+    // Point at the enemy: a pulsing red outline on the country to be attacked,
+    // and a gold one around the player's own, so "your country" and "the target"
+    // are obvious before a single tap.
+    renderer.lessonFX = {
+      ring: rival ? rival.id : null,
+      ringColor: "#ff6a5a",
+      wash: rival ? "#e0382a" : null,
+      tag: rival ? `${nationName(egypt)} ← ${nationName(rival)}` : nationName(egypt),
+    };
+    pulse();
     const onClick = (e) => {
       const cell = cellAt(e);
       if (cell < 0) return;
@@ -2408,15 +2540,25 @@ function mountLessonExercise(host, page, done) {
       const c = world.countries[owner];
       if (owner === egypt.id) {
         caption.textContent = t("هذه دولتك — اضغط جارك الأحمر");
+        renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)} — ${t("دولتك")}` };
+        renderer.render();
         return;
       }
       if (sel === owner) {
         caption.textContent = t("تم! هكذا يأمر الهجوم.");
         caption.classList.add("ok");
+        renderer.lessonFX = { ring: owner, ringColor: "#8ed98a", tag: t("هجوم!") };
+        // Show the strike on the map: the same red front the real game draws.
+        const front = world.owner.reduce((acc, o, i) => (o === owner && acc < 0 ? i : acc), -1);
+        if (front >= 0) {
+          renderer.lessonFX.placed = [{ cell: front, key: "base" }];
+        }
+        renderer.render();
         done();
       } else {
         sel = owner;
         renderer.selected = owner;
+        renderer.lessonFX = { ring: owner, ringColor: "#ffd166", tag: `${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}` };
         renderer.render();
         caption.textContent = `${t("اخترت")} ${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}`;
       }
@@ -2429,24 +2571,29 @@ function mountLessonExercise(host, page, done) {
     caption.className = "lesson-cap";
     caption.textContent = t("اضغط داخل أرضك لوضع مصنع");
     host.appendChild(caption);
-    renderer.brush = "factory";
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)} — ${t("أرضك")}` };
+    renderer.hoverCell = -1;
+    pulse();
     const onMove = (e) => {
       const cell = cellAt(e);
-      renderer.hoverCell = cell;
-      renderer.brush = "factory";
+      renderer.hoverCell = cell >= 0 && world.owner[cell] === egypt.id ? cell : -1;
+      renderer.brush = renderer.hoverCell >= 0 ? "factory" : null;
       renderer.render();
     };
     const onClick = (e) => {
       const cell = cellAt(e);
       if (cell < 0 || world.owner[cell] !== egypt.id) {
-        caption.textContent = t("داخل أرضك فقط — اختر خلية خضراء");
+        caption.textContent = t("داخل أرضك فقط — اختر خلية من أرضك");
+        caption.classList.remove("ok");
         return;
       }
       if (placed) return;
       placed = true;
       renderer.brush = null;
-      renderer.brushSpots = [...(renderer.brushSpots || []), { key: "factory", cell }];
-      world.brushMark = cell;
+      renderer.hoverCell = -1;
+      // Drawn by the renderer's lesson layer, which is the part that knows how
+      // to put a real factory sprite on a cell.
+      renderer.lessonFX = { ring: egypt.id, ringColor: "#8ed98a", placed: [{ cell, key: "factory" }], tag: t("مصنع ✓") };
       renderer.render();
       caption.textContent = t("تم بناء المصنع ✓ (في اللعبة الحقيقية يرفع دخلك)");
       caption.classList.add("ok");
@@ -2465,17 +2612,22 @@ function mountLessonExercise(host, page, done) {
     const st = { tax: 4, wages: 5, shopTax: 4 };
     const moodNow = () => Math.max(0, Math.min(100, 62 + (st.wages - 5) * 7.5 - (st.tax - 4) * 9 - (st.shopTax - 4) * 3.2));
     const goldMult = () => 1 + st.tax * 0.055 - st.wages * 0.012;
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)}` };
+    pulse();
     const paint = () => {
       const mood = Math.round(moodNow());
+      // The map answers the sliders: production falls as the mood does.
+      renderer.lessonFX.tone = mood;
       panel.innerHTML = `
         <label>${t("الضرائب")} <b>${arNum(st.tax * 10)}%</b></label>
         <input type="range" class="range" id="lp-tax" min="0" max="10" value="${st.tax}" />
         <label>${t("أجور العمال")} <b>${arNum(st.wages * 10)}%</b></label>
         <input type="range" class="range" id="lp-wages" min="0" max="10" value="${st.wages}" />
         <div class="lp-out">
-          <span>${t("دخل النقود")}: <b>${t("×")}${(goldMult()).toFixed(2)}</b></span>
+          <span>${t("دخل النقود")}: <b>${t("×")}${goldMult().toFixed(2)}</b></span>
           <span class="${mood < 35 ? "bad" : mood > 70 ? "good" : ""}">${t("سعادة الشعب")}: <b>${arNum(mood)}%</b></span>
-        </div>`;
+        </div>
+        <div class="lp-bar"><i style="width:${mood}%;background:${mood < 35 ? "#e04a3a" : "#8ed98a"}"></i></div>`;
       for (const key of ["tax", "wages"]) {
         const el = panel.querySelector(`#lp-${key}`);
         if (!el) continue;
@@ -2499,6 +2651,7 @@ function mountLessonExercise(host, page, done) {
     let phase = "calm";
     let raf = 0;
     let last = performance.now();
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)}` };
     const paint = () => {
       const pctMood = Math.max(0, Math.min(100, Math.round(mood)));
       panel.innerHTML = `
@@ -2517,6 +2670,8 @@ function mountLessonExercise(host, page, done) {
           tax = Number(el.value);
           if (tax <= 5 && phase === "revolt") {
             phase = "fixed";
+            renderer.lessonFX = { ring: egypt.id, ringColor: "#8ed98a", tag: t("هدأ الشعب") };
+            renderer.render();
             done();
           }
           paint();
@@ -2530,9 +2685,9 @@ function mountLessonExercise(host, page, done) {
       mood += Math.sign(target - mood) * Math.min(Math.abs(target - mood), 18 * dt);
       if (mood <= 0 && phase === "calm") {
         phase = "revolt";
-        // Paint the player's country red for a moment: the map itself tells the
-        // story before the words do.
-        renderer.revoltGlow = true;
+        // Paint the player's country red: the map itself tells the story before
+        // the words do.
+        renderer.lessonFX = { burning: egypt.id, tag: t("⚠️ الشعب يثور") };
         renderer.render();
       }
       paint();
@@ -2542,6 +2697,16 @@ function mountLessonExercise(host, page, done) {
     paint();
     raf = requestAnimationFrame(tick);
     lessonSim.cleanups.push(() => cancelAnimationFrame(raf));
+  } else {
+    // A page with no exercise still gets the map: a picture of the country the
+    // lesson is talking about, with its name on it.
+    const rivalName = rival ? nationName(rival) : "";
+    renderer.lessonFX = {
+      ring: egypt.id,
+      ringColor: "#ffd166",
+      tag: rivalName ? `${nationName(egypt)} ↔ ${rivalName}` : nationName(egypt),
+    };
+    renderer.render();
   }
 }
 
@@ -5204,6 +5369,7 @@ async function boot() {
   if ($("#btn-direct-host"))
     $("#btn-direct-host").onclick = async () => {
       const client = directNet();
+      ensurePickWorld();
       showDirect("host");
       directStatus("#direct-host-status", t("جارٍ تجهيز الغرفة…"), "");
       try {
@@ -5211,6 +5377,9 @@ async function boot() {
         online.transport = "p2p";
         $("#direct-offer").value = offer;
         directStatus("#direct-host-status", `${t("غرفة")} ${code} — ${t("أرسل الكود لصديقك")}`, "ok");
+        // Straight into the lobby: the host can pick a nation and get ready
+        // while the code is on its way, instead of staring at a code box.
+        showDirectLobby();
       } catch (err) {
         directStatus("#direct-host-status", t("تعذّر تجهيز الغرفة — المتصفح لا يدعم الاتصال المباشر"), "bad");
         console.error(err);
@@ -5253,6 +5422,9 @@ async function boot() {
         $("#direct-answer").value = answer;
         $("#direct-answer-panel").hidden = false;
         directStatus("#direct-join-status", t("أرسل كود الرد لصاحب الغرفة"), "ok");
+        // The guest is in the room as soon as the link opens; until then show
+        // the lobby it is joining rather than an empty screen.
+        if (p2p && p2p.hostRoom) showDirectLobby();
       } catch (err) {
         directStatus("#direct-join-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
         console.error(err);

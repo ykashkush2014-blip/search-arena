@@ -2044,7 +2044,10 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* ================================ lesson ================================ */
 .screen.lesson { background: radial-gradient(1200px 600px at 50% 0%, #122036, #070b12 70%); }
 .lesson-wrap {
-  max-width: 1060px; margin: 0 auto; height: 100%; display: flex; flex-direction: column;
+  /* Wide enough for a readable map beside the text. The old 1060px box left the
+     map half the width and a third of the height, which is why the tutorial map
+     looked like a thumbnail. */
+  width: min(1420px, 100%); margin: 0 auto; height: 100%; display: flex; flex-direction: column;
   padding: 18px 22px 20px; gap: 12px;
 }
 .lesson-head { display: flex; align-items: center; gap: 14px; }
@@ -2056,14 +2059,26 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 }
 .lesson-dots i.on { background: var(--gold); }
 .lesson-body {
-  flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; min-height: 0;
+  /* The map gets the larger half: it is the thing being taught. */
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; min-height: 0;
+}
+@media (min-width: 1100px) {
+  .lesson-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
 }
 .lesson-card {
   border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
   background: linear-gradient(180deg, rgba(22,34,52,0.92), rgba(11,18,29,0.92));
   display: flex; flex-direction: column; gap: 8px; overflow: auto;
 }
-.lesson-card h2 { margin: 0; font-size: 21px; }
+.lesson-card h2 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 9px; }
+.lesson-card h2 .l-ico {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: rgba(244,210,122,0.12); border: 1px solid rgba(244,210,122,0.3); font-size: 18px;
+}
+.lesson-card .l-num {
+  font-size: 11px; letter-spacing: 0.08em; color: var(--gold); text-transform: uppercase;
+}
+.lesson-card ul li::marker { color: var(--gold); }
 .lesson-card p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
 .lesson-card ul { margin: 2px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
 .lesson-card li b { color: var(--text); }
@@ -2075,13 +2090,20 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .lesson-foot { display: flex; align-items: center; gap: 12px; }
 .lesson-hint { flex: 1; font-size: 12px; color: var(--muted); text-align: center; }
 .lesson-do {
-  border: 1px dashed rgba(244,210,122,0.45); border-radius: 10px; padding: 9px 12px;
-  font-size: 12.5px; color: var(--gold); background: rgba(244,210,122,0.06);
+  margin-top: auto;
+  border: 1px dashed rgba(244,210,122,0.45); border-radius: 10px; padding: 10px 12px;
+  font-size: 13px; color: var(--gold); background: rgba(244,210,122,0.06); line-height: 1.5;
 }
 .lesson-do.done { border-style: solid; border-color: rgba(142,217,138,0.5); color: var(--green); background: rgba(142,217,138,0.08); }
+.lesson-visual { min-height: 300px; }
 @media (max-width: 860px) {
-  .lesson-body { grid-template-columns: 1fr; }
-  .lesson-visual { display: none; }
+  .lesson-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(220px, 42vh); }
+  /* Only the decorative illustration is redundant when the text is stacked. */
+  .lesson-visual #lesson-art { display: none; }
+  /* Was `display: none`: the map is where the lesson is taught, so on a phone
+     the exercises have to stay on screen — they just stack under the text. */
+  .lesson-visual { display: block; min-height: 220px; }
+  .lesson-card { max-height: 46vh; }
 }
 
 /* The daily mission card on the menu. */
@@ -2131,6 +2153,24 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
   background: rgba(244,210,122,0.05);
 }
 .obj-mission b { color: var(--gold); }
+
+/* The lesson card: steps with a gold marker, one tip, and the task that stays
+   at the bottom so it is the last thing read before touching the map. */
+.lesson-card h2 .l-ico { flex: 0 0 auto; }
+.lesson-card .l-steps { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 7px; }
+.lesson-card .l-steps li {
+  position: relative; padding-inline-start: 26px; font-size: 13.5px; line-height: 1.55; color: var(--muted);
+}
+.lesson-card .l-steps li::before {
+  content: "✓"; position: absolute; inset-inline-start: 0; top: 0;
+  width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(142,217,138,0.14); color: var(--green); font-size: 11px; font-weight: 700;
+}
+.lesson-card .l-tip {
+  margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: var(--muted);
+  border-inline-start: 3px solid rgba(244,210,122,0.55); padding: 2px 0 2px 10px;
+}
+.lesson-card .l-tip b { color: var(--gold); }
 
 </style>
 
@@ -3240,6 +3280,33 @@ const EN = {
   "سعادة الشعب {n}% — اضغط للتحكم بالضرائب والأجور": "Happiness {n}% — click to set taxes and wages",
   "جرّب الخطوة أولًا — أو اضغط «التالي» مرة أخرى للتجاوز": "Try the step first — or press \"Next\" again to skip it",
   "الدرس التعليمي": "Tutorial",
+  "أنت حاكم دولة حقيقية على خريطة العالم. الناس في بلدك يعملون ويولدون ويغضبون، وجيرانك يتحركون حتى وأنت ساكت. خمس دقائق هنا تعلّمك كل ما تحتاجه: الهجوم، البناء، النقود، والثورة — وبعدها تختار مهنتك وتبدأ.": "You rule a real country on the world map. Your people work, grow and get angry, and your neighbours move even while you sit still. Five minutes here teach you everything you need: attacking, building, money and revolt — then you pick your profession and start.",
+  "النقود: ثلاثة خطوط تحكم بلدك": "Money: three lines run your country",
+  "دخلك في الثانية يأتي من المصانع والمواني ومن أرضك، ثم يضاعفه أو يخفضه مزاج الناس. اضغط شريط السعادة في الأعلى (أو لوحة شعبك) لتضبط ثلاثة خطوط: الضرائب، أجور العمال، وضرائب المحلات. الوسط مريح، والأطراف قرار.": "Your income per second comes from factories, ports and your land, and then the people's mood multiplies it up or down. Press the happiness chip at the top (or your people panel) to set three lines: taxes, workers' wages and shop tax. The middle is comfortable; the extremes are a decision.",
+  "الثورة: عندما ينتفض الشعب": "Revolt: when the people rise",
+  "إن تركت السعادة تنزل إلى الصفر يثور الشعب: يأخذ نصف أرضك، وجزءًا صغيرًا جدًا من جيشك (1%) يقف في وجهك، وتُسمّى دولتك «… الحرة». عندك طريقتان لإيقافها: أرضِهم — ارفع السعادة لتعود إليك الأرض — أو اهزم الثوار عسكريًا. إن استمرت الثورة دقيقة كاملة، تنقسم دولتك قسمين للأبد.": "If you let happiness fall to zero the people rise: they take about half your land, a tiny sliver of your army (1%) turns against you, and your country is renamed \"… Free\". You have two ways to stop it: appease them — raise happiness and the land returns to you — or beat the rebels militarily. If the revolt lasts a full minute, your country is split in two for good.",
+  "«ادفع الأجور» في لوحة الشعب يهدئ الشعب بالذهب.": "\"Pay the wages\" in the people panel calms the street with gold.",
+  "أرضِهم: كل أرض يأخذها الثوار تعود إليك عندما يعود الشعب راضيًا.": "Appease them: every cell the rebels took comes back to you once the people are content again.",
+  "الصبر أغلى من الحرب: إن طال الثورة تنقسم الدولة ولا تعود.": "Patience is dearer than war: a long revolt splits the country, and it does not come back.",
+  "الآن تختار مهنتك: بنّاء، تاجر، قائد، أو سياسي — لكلٍّ ميزة دائمة، ثم تختار دولتك وتبدأ. هذه المهنة تُحفظ وتبقى معك في كل المباريات، ومهمة اليوم تنتظرك كل يوم بخريطة جديدة.": "Now you choose your profession: builder, trader, commander or diplomat — each a permanent edge — then you pick your country and start. It is saved and stays with you in every match, and today's mission waits every day on a new map.",
+  "تجد «كيف تلعب» و«الدرس التعليمي» دائمًا في القائمة.": "\"How to play\" and \"Tutorial\" are always in the menu.",
+  "أرضك": "your land",
+  "دولتك": "your country",
+  "مصنع ✓": "Factory ✓",
+  "هجوم!": "Attack!",
+  "هدأ الشعب": "The people calmed",
+  "⚠️ الشعب يثور": "⚠️ The people are rising",
+  "داخل أرضك فقط — اختر خلية من أرضك": "Inside your land only — pick one of your own cells",
+  "🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب": "🤝 A truce with the rebels — the guns go quiet, but the land only returns when the people are content",
+  "🕊️ {x} ألقى السلاح وعادت الأرض إلى {n} — الشعب راضٍ": "🕊️ {x} laid down arms and the land returned to {n} — the people are content",
+  "🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب": "🕊️ The rebels went home — you pleased the people",
+  "⚠️ الشعب يثور — «مصر الحرة»!": "⚠️ The people are rising — \"Free Egypt\"!",
+  "لا تحتاج أن تفوز في اليوم الأول: كل خلية تأخذها تزيد دخلك وتبعدك عن الهزيمة.": "You do not have to win on day one: every cell you take raises your income and pushes defeat further away.",
+  "ابدأ بجار صغير: كل دولة تأخذها تفتح حدودًا جديدة، والدولة الكبيرة تفتح حدودًا أكثر.": "Start with a small neighbour: every country you take opens new borders, and a big one opens more of them.",
+  "ابنِ مصنعًا في كل مدينة تقريبًا: الدخل هو ما يشتري الجيش، والجيش هو ما يشتري الأرض.": "Build a factory near every city: income buys the army, and the army buys the land.",
+  "كل خط في المنتصف آمن. أقصى اليمين في أي خط يعني ثورة خلال نصف دقيقة.": "Every slider in the middle is safe. The far right of any slider means a revolt within half a minute.",
+  "الثورة لا تأخذ جيشك: تأخذ أرضك ووقتك. أرضِ الشعب قبل أن ينقسم البلد.": "A revolt does not take your army: it takes your land and your time. Appease the people before the country splits.",
+  "مهمة اليوم كل يوم على قارة مختلفة — ستلعب في مكان جديد كل مرة.": "Today's mission is on a different continent every day — you will play somewhere new each time.",
 };
 
 
@@ -5943,14 +6010,35 @@ function rebelColor(parentDef) {
 // The daily challenge's map: one continent, two rival alliances that will never
 // make peace, and a building cap. `seed` decides which continent so the whole
 // world plays the same one on the same day.
-function duelMap(daySeed) {
-  const regions = [
-    { key: "europe", ar: t("أوروبا"), en: "Europe" },
-    { key: "asia", ar: t("آسيا"), en: "Asia" },
-    { key: "africa", ar: t("أفريقيا"), en: "Africa" },
-    { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
-  ];
-  const r = regions[Math.abs(daySeed) % regions.length];
+const DUEL_REGIONS = [
+  { key: "europe", ar: t("أوروبا"), en: "Europe" },
+  { key: "asia", ar: t("آسيا"), en: "Asia" },
+  { key: "africa", ar: t("أفريقيا"), en: "Africa" },
+  { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
+  // No Oceania: the region has three playable states and a mission needs six.
+  // No Middle East either — Turkey and its neighbours are tagged "asia" by the
+  // map itself, and a mission there is the "same mission every time" the player
+  // complained about.
+];
+
+// A small deterministic hash: the same day gives the same mission on every
+// device, but consecutive days give genuinely different ones.
+function daySeedHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// The daily mission's map. `daySeed` is the day's own seed; `avoid` is a region
+// to keep away from (the player's own home), so the mission is somewhere new
+// instead of around the corner from their last match.
+function duelMap(daySeed, opts = {}) {
+  const pool = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
+  const usable = pool.length ? pool : DUEL_REGIONS;
+  const r = usable[Math.abs(daySeed) % usable.length];
   return {
     region: r.key,
     nameAr: r.ar,
@@ -5958,10 +6046,20 @@ function duelMap(daySeed) {
     // Two alliances, not two countries: 3 states a side, all of them already at
     // war with the other side and unable to sign anything.
     sideSize: 3,
-    maxBuildings: 10,
-    goal: 0.62,
+    // The cap moves with the day as well: 8..13 buildings. A fixed cap made
+    // every mission feel like the same mission.
+    maxBuildings: 8 + (Math.abs(daySeed) % 6),
+    goal: 0.58 + (Math.abs(daySeed >> 3) % 3) * 0.02,
     ceasePeace: true,
   };
+}
+
+// The region a country belongs to, for the "keep the mission away from home"
+// rule. The map bundle already tags every country, so this reads the same data
+// the map does instead of keeping a second list that can drift.
+function regionOfCountry(world, countryId) {
+  const c = world && world.countries && world.countries[countryId];
+  return c && c.region ? c.region : null;
 }
 
 // Pick the two sides on an already-built world: the biggest nation of the
@@ -5999,7 +6097,7 @@ function duelBuildingCap(game, n) {
 
 
 __exp.__done = true;
-return { usedCityNames, cityName, spawnRebelNation, duelMap, pickDuelSides, duelPeaceRefused, duelBuildingCap };
+return { usedCityNames, cityName, spawnRebelNation, daySeedHash, duelMap, regionOfCountry, pickDuelSides, duelPeaceRefused, duelBuildingCap };
 });
 
 __def("js/state.js", function (__req, __exp, __reexport) {
@@ -6430,7 +6528,14 @@ class Game {
     // A failed push at zero must not leave the country pinned to the floor:
     // nudge it off the bottom so the next attempt can actually happen.
     if (cur <= 0.2 && target > cur) n.happiness = 0.4;
-    if (cur === target) return;
+    // A country already sitting where its policy is pushing it still has to be
+    // able to rise: this used to return early at zero, so once a fleet of
+    // sliders had pinned a nation to the floor it never revolted again — the
+    // tyrant was safe exactly where the game says they should not be.
+    if (cur === target) {
+      if ((n.happiness ?? 0) <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+      return;
+    }
     // How fast a country changes its mood. Slow enough that a slider is a
     // decision with a consequence a few seconds later (not an instant switch),
     // fast enough that the player sees cause and effect inside one fight: the
@@ -6469,7 +6574,10 @@ class Game {
     // 26% of the army at a short, sharp crisis; 44% after a long one. Never
     // more than the crown keeps, so a revolt is survivable, and never so small
     // that the civil war is a formality.
-    const armyShare = 0.26 + Math.min(1, Math.max(0, n.grievance || 0)) * 0.18;
+    // The rebels take a token sliver of the standing army — 1% — because the
+    // army is still the crown's. A rebellion grows by recruiting, not by
+    // defection: what the player loses is land and time, not their divisions.
+    const armyShare = 0.01;
     const rebel = spawnRebelNation(this, n, { shareAt, armyShare });
     if (!rebel) return null;
     const entry = { by: n.id, rebelId: rebel.id, at: this.time };
@@ -6502,17 +6610,15 @@ class Game {
       this.onRevoltEnd?.(n, "crushed");
       return;
     }
-    // Pleasing the people is the other way out: once the mood is back and the
-    // rebel army has shrunk, the rebellion dissolves and the land returns. The
-    // player pays for it in production, which is the trade the design asks for.
-    const rebelShare = rebel.army / Math.max(1, n.army + rebel.army);
-    if ((n.happiness ?? 0) >= 52 && rebelShare < 0.34) {
+    // Pleasing the people is the other way out — and it has to be a real one.
+    // Once the mood is back to content, the rebellion dissolves and every cell
+    // the rebels took returns to the crown. Otherwise the player would calm the
+    // street and still be left with a grey, unowned country in the middle of
+    // their own territory, which is what the map looked like before this.
+    if ((n.happiness ?? 0) >= 48) {
       const land = Math.round(rebel.cells);
-      n.revolt = null;
-      n.revoltCooldown = 120;
-      n.grievance = 0;
-      rebel.alive = false;
-      this.log(t("🕊️ {x} ألقى السلاح وعاد إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
+      this.absorbRebels(n, rebel);
+      this.log(t("🕊️ {x} ألقى السلاح وعادت الأرض إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
         nation: n.id,
       });
       this.onRevoltEnd?.(n, "appeased", land);
@@ -6530,6 +6636,45 @@ class Game {
     rebel.alive = true;
     this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
     this.onRevoltEnd?.(n, "split");
+  }
+
+  // Peace with a rebellion is allowed (the diplomacy code will let a ceasefire
+  // through), but it never ends the rebellion: a truce only stops the shooting.
+  // The land still comes home when the people are content again, or the country
+  // still splits when the grace period runs out. This is what keeps a peace deal
+  // from turning a civil war into a silent, permanent grey hole on the map.
+  // Hand every rebel-held cell back to the crown, quietly: owners change, the
+  // rebel nation is retired, the revolt is over. Used when appeasement wins.
+  absorbRebels(n, rebel) {
+    const ids = [];
+    for (let i = 0; i < this.owners.length; i++) if (this.owners[i] === rebel.id) ids.push(i);
+    // The land goes home, whatever the capture rules would say about it: this is
+    // a reconciliation, not a conquest. setOwner is skipped because it can
+    // destroy buildings (a random 50% chance per cell) and count capitals as
+    // captured — a forgiving peace must not quietly burn the country down.
+    for (const i of ids) {
+      const prev = this.owners[i];
+      this.owners[i] = n.id;
+      const rn = this.byId[prev];
+      if (rn) rn.cells--;
+      n.cells++;
+      if (!this.dirtyCells) this.dirtyCells = [];
+      this.dirtyCells.push(i);
+    }
+    this.ownerVersion = (this.ownerVersion || 0) + 1;
+    n.revolt = null;
+    n.revoltCooldown = 120;
+    n.grievance = 0;
+    n.happiness = Math.max(n.happiness ?? 0, 55);
+    rebel.alive = false;
+    rebel.rebel = false;
+    n.war.delete(rebel.id);
+    rebel.war.delete(n.id);
+    this.warVersion = (this.warVersion || 0) + 1;
+    this.refreshAgg(n);
+    this.refreshAgg(rebel);
+    this.computeAllFrontiers();
+    return ids.length;
   }
 
   // What it costs to calm the street down by force (paying the wages due). The
@@ -6555,9 +6700,8 @@ class Game {
       // was a war the player may not be able to win — a softlock.
       const rebel = this.byId[n.revolt.rebelId];
       if (rebel && rebel.alive) {
-        const desert = Math.max(1, Math.floor(rebel.army * 0.45));
+        const desert = Math.max(1, Math.floor(rebel.army * 0.3));
         rebel.army = Math.max(1, rebel.army - desert);
-        n.army += Math.floor(desert * 0.5);
         n.happiness = Math.min(100, n.happiness + 8);
       }
       n.revoltCooldown = Math.max(n.revoltCooldown, 40);
@@ -6824,8 +6968,41 @@ class Game {
       if (this.mode === "history" || this.mode === "daily") {
         // nothing special; goal progress is land based
       }
+      // A nation can die with cells still pointing at its id (a rebellion that
+      // is absorbed, an elimination that races a capture). Those cells are what
+      // show up as grey, ownerless land in the middle of a country, so they are
+      // handed back to the ground they came from instead of being abandoned.
+      this.reclaimOrphans(n.id);
       this.checkGoal();
     }
+  }
+
+  // Hand every cell still owned by `id` back to the land under it. Called when
+  // a nation stops existing: a country's territory must never be grey.
+  reclaimOrphans(id) {
+    if (!this.world || !this.world.origin) return 0;
+    const owners = this.owners;
+    let n = 0;
+    const back = new Map();
+    for (let i = 0; i < owners.length; i++) {
+      if (owners[i] !== id) continue;
+      const origin = this.world.origin[i];
+      const to = origin >= 0 && origin !== id && this.byId[origin] && this.byId[origin].alive ? origin : -2;
+      back.set(i, to);
+      n++;
+    }
+    for (const [cell, to] of back) {
+      owners[cell] = to;
+      const dest = to >= 0 ? this.byId[to] : null;
+      if (dest) dest.cells++;
+      if (!this.dirtyCells) this.dirtyCells = [];
+      this.dirtyCells.push(cell);
+    }
+    if (back.size) {
+      this.ownerVersion = (this.ownerVersion || 0) + 1;
+      this.computeAllFrontiers?.();
+    }
+    return n;
   }
 
   // ---------------------------------------------------------------- build ---
@@ -8022,6 +8199,22 @@ class Game {
   // In a duel a peace offer is not just refused, it is explained: the two sides
   // are at war until one of them is gone.
   refusePeace(a, b) {
+    // A ceasefire with a rebellion is allowed — the shooting stops, the country
+    // breathes — but it does not end the revolt. The land still comes back when
+    // the people are content (or the country still splits when the clock runs
+    // out), and the map says so, so nobody is left staring at a grey hole.
+    const rebel = (a && a.rebel && a) || (b && b.rebel && b) || null;
+    if (rebel) {
+      const crown = rebel === a ? b : a;
+      if (crown && !crown.rebel) {
+        this.log(
+          t("🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب"),
+          "warn",
+          { nation: crown.id }
+        );
+        return false;
+      }
+    }
     if (!this.duel) return false;
     if (!duelPeaceRefused(this, a, b)) return false;
     if (a.isPlayer || b.isPlayer) {
@@ -8032,6 +8225,9 @@ class Game {
 
   makePeace(a, b) {
     if (this.refusePeace(a, b)) return;
+    // A truce with rebels is a pause, not an amnesty: if this pair was a
+    // rebellion, the revolt record stays put so the countdown, the banner and
+    // the eventual split still happen.
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;
@@ -9653,14 +9849,19 @@ class Renderer {
       buf[b + 2] = OFFMAP_LAND[2];
       return;
     }
+    // A nation object can be missing (or not yet marked alive) on screens that
+    // paint the map without a running game: the country picker and the lesson
+    // both render from a stub. Falling back to DEAD_LAND there painted every
+    // country grey — the picker and the whole tutorial were a field of dust.
+    // The map bundle carries each country's colour, so use it.
     const n = game.nations.get(o);
-    if (!n || !n.alive) {
+    if ((!n || !n.alive) && !world.countries[o]) {
       buf[b] = DEAD_LAND[0];
       buf[b + 1] = DEAD_LAND[1];
       buf[b + 2] = DEAD_LAND[2];
       return;
     }
-    const def = n.def || world.countries[o];
+    const def = (n && n.def) || world.countries[o];
     const col = def.color;
     const sh = world.shade[i] * 0.01;
     let r = col.r * sh;
@@ -9669,7 +9870,7 @@ class Renderer {
     // A player-made nation wears its flag on its territory: the same bands the
     // banner uses, painted across the land so the country is recognisable from
     // its shape *and* its colours at any zoom.
-    const flagTone = def.custom ? this.flagToneAt(def, i) : null;
+    const flagTone = def.custom && n ? this.flagToneAt(def, i) : null;
     if (flagTone) {
       r = flagTone.r * sh;
       g = flagTone.g * sh;
@@ -9687,7 +9888,7 @@ class Renderer {
       const o2 = world.owner[j];
       if (o2 === o) return;
       edge = 1;
-      if (o2 >= 0 && n.war && n.war.has(o2)) war = true;
+      if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };
     if (x > 0) chk(i - 1);
     if (x < w2 - 1) chk(i + 1);
@@ -9923,6 +10124,113 @@ class Renderer {
       // so the country's name keeps the position and the town steps aside.
       const taken = this.drawLabels(ctx, zoom);
       this.drawTownLabels(ctx, zoom, taken);
+    }
+  }
+
+  // The tutorial's own layer. The lesson hands the renderer a small description
+  // of what to point at — a pulsing ring around a country, a factory the player
+  // just placed, a red wash while the people rise — and this is the only place
+  // that knows how to draw it. Without it the exercises were changing state the
+  // renderer never read, so a tap looked like it did nothing.
+  drawLessonFX(ctx, zoom) {
+    const fx = this.lessonFX || {};
+    const { world } = this;
+    const w = world.w;
+    const toScreen = (cell) => ({ x: ((cell % w) - this.cam.x) * zoom, y: (((cell / w) | 0) - this.cam.y) * zoom });
+    const inView = (p) => p.x > -80 && p.y > -80 && p.x < this.viewW + 80 && p.y < this.viewH + 80;
+    const cellSize = Math.max(2, zoom);
+
+    // A country outlined in a colour that pulses: "this is the one". The wash
+    // behind the outline is what makes "the red country" literally red — the
+    // lesson's text can point at a colour only if the map shows that colour.
+    if (fx.ring != null && fx.wash) {
+      const ownerArr = world.owner;
+      ctx.save();
+      ctx.globalAlpha = 0.26;
+      ctx.fillStyle = fx.wash;
+      for (let i = 0; i < ownerArr.length; i++) {
+        if (ownerArr[i] !== fx.ring) continue;
+        const p = toScreen(i);
+        if (p.x < -4 || p.y < -4 || p.x > this.viewW + 4 || p.y > this.viewH + 4) continue;
+        ctx.fillRect(p.x, p.y, cellSize, cellSize);
+      }
+      ctx.restore();
+    }
+    if (fx.ring != null) {
+      const id = fx.ring;
+      const pulse = 0.7 + Math.sin((this.time || 0) * 3.2) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = fx.ringColor || "#ffd166";
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = Math.max(3, zoom * 0.9);
+      ctx.beginPath();
+      const owner = world.owner;
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== id) continue;
+        const p = toScreen(i);
+        if (!inView(p)) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        if (x === 0 || owner[i - 1] !== id) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + cellSize); }
+        if (x === w - 1 || owner[i + 1] !== id) { ctx.moveTo(p.x + cellSize, p.y); ctx.lineTo(p.x + cellSize, p.y + cellSize); }
+        if (y === 0 || owner[i - w] !== id) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + cellSize, p.y); }
+        if (y === world.h - 1 || owner[i + w] !== id) { ctx.moveTo(p.x, p.y + cellSize); ctx.lineTo(p.x + cellSize, p.y + cellSize); }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // A placed building, drawn with the real sprite so it is recognisably the
+    // thing the build bar sells.
+    for (const spot of fx.placed || []) {
+      const p = toScreen(spot.cell);
+      if (!inView(p)) continue;
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = "#ffe9a8";
+      ctx.beginPath();
+      ctx.arc(p.x + cellSize / 2, p.y + cellSize / 2, Math.max(10, zoom * 3), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this.drawIcon(ctx, { key: spot.key || "factory", level: 1 }, p.x - cellSize * 0.5, p.y - cellSize * 0.5, Math.max(zoom, 3.2), true);
+    }
+
+    // The country on fire: a red wash over its cells plus a capital ring.
+    if (fx.burning != null) {
+      const id = fx.burning;
+      const owner = world.owner;
+      ctx.save();
+      ctx.globalAlpha = 0.22 + Math.sin((this.time || 0) * 4) * 0.08;
+      ctx.fillStyle = "#ff5a48";
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== id) continue;
+        const p = toScreen(i);
+        if (p.x < -4 || p.y < -4 || p.x > this.viewW + 4 || p.y > this.viewH + 4) continue;
+        ctx.fillRect(p.x, p.y, cellSize, cellSize);
+      }
+      ctx.restore();
+    }
+
+    // The country's name in the corner of the map, so the demo always says what
+    // it is showing.
+    if (fx.tag) {
+      ctx.save();
+      ctx.font = '700 15px "Cairo", system-ui, sans-serif';
+      const tw = ctx.measureText(fx.tag).width;
+      const bx = 16;
+      const by = 30;
+      ctx.fillStyle = "rgba(8,14,24,0.85)";
+      ctx.strokeStyle = "rgba(244,210,122,0.4)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx - 10, by - 18, tw + 20, 30, 8) : ctx.rect(bx - 10, by - 18, tw + 20, 30);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe9a8";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(fx.tag, bx, by - 3);
+      ctx.restore();
     }
   }
 
@@ -10405,12 +10713,28 @@ class Renderer {
     const { game } = this;
     const w = this.world.w;
     this._badges = [];
+    this._capPts = [];
     for (const n of game.nations.values()) {
       if (!n.alive || n.capital < 0) continue;
       const x = ((n.capital % w) - this.cam.x) * zoom;
       const y = (((n.capital / w) | 0) - this.cam.y) * zoom;
       if (x < -40 || y < -40 || x > this.viewW + 40 || y > this.viewH + 40) continue;
       const size = Math.max(3.5, Math.min(9, zoom * 1.9));
+      // In a crowded neighbourhood (the Levant, the Balkans, Central America)
+      // neighbouring capitals land within a few pixels of each other and the
+      // markers drew through one another. One marker per patch of screen is
+      // enough to say "this is settled"; the player's own capital always keeps
+      // its marker and its flag.
+      if (!n.isPlayer) {
+        const near = this._capPts || (this._capPts = []);
+        const minD = zoom >= 3 ? 34 : 16;
+        let clash = false;
+        for (const p of near) {
+          if (Math.abs(p.x - x) < minD && Math.abs(p.y - y) < minD) { clash = true; break; }
+        }
+        if (clash) continue;
+        near.push({ x, y });
+      }
       ctx.save();
       ctx.translate(x, y - size * 0.7);
       // A player-made nation flies its flag over its capital, in the match and
@@ -10433,13 +10757,19 @@ class Renderer {
       // star — the reference map numbers its capitals — so the biggest empires
       // read as numbered powers. Far out the badge would be a smudge, and the
       // star carries the same "this is a capital" meaning at a glance.
-      const rank = zoom >= 2.4 ? this.capitalRank(n) : 0;
+      // Only a nation with enough land behind it earns a number. Running the
+      // rank on every capital painted 200 numbered badges on top of each other
+      // in Europe and the Middle East (a "1.67" landing on a "191"), which made
+      // whole neighbourhoods unreadable.
+      const rank = zoom >= 2.4 && n.cells >= 260 ? this.capitalRank(n) : 0;
       // Zoomed in, a real country's capital also flies its flag on a short pole,
       // under the rank badge: the map itself carries the flags, not just the
       // HUD and the lists. Small, because 236 flags at full size would bury the
       // borders the player is fighting over.
       const fiso = n.def ? (n.def.custom ? n.def.flagIso : n.def.iso) : null;
-      if (zoom >= 3.2 && fiso && flagSheet && FLAG_INDEX[String(fiso).toUpperCase()]) {
+      // A capital flag is a landmark, not a texture: on a two-cell island state
+      // it covered its neighbours' borders. Small nations keep the marker only.
+      if (zoom >= 3.2 && n.cells >= 220 && fiso && flagSheet && FLAG_INDEX[String(fiso).toUpperCase()]) {
         const fw = Math.max(16, Math.min(34, zoom * 3.4));
         const fh = fw * 0.65;
         const fy = -size * 0.7 - fh - (rank ? Math.max(12, Math.min(19, zoom * 2.5)) * 0.62 : 0);
@@ -10813,7 +11143,7 @@ class Renderer {
     // How many armies are on screen: the player's own offensives are the ones
     // they are watching, so they get the full line-up; distant AI wars get a
     // thin skirmish line so the map does not turn into confetti.
-    const want = Math.max(4, Math.round((involved ? 40 : 16) * share));
+    const want = Math.max(4, Math.round((involved ? 40 : 9) * share));
     // Sized in cells, not screen pixels: a banner ends up a bit under a cell,
     // like the buildings, so the armies belong to the map instead of looking
     // like UI laid over it — and a long border still reads as a map rather
@@ -10845,7 +11175,10 @@ class Renderer {
     // camera moves in. Distance is measured between kept points, not between
     // neighbours: a straight north-south front has every cell at x+0, so a
     // neighbour test only ever kept the first banner of the line.
-    const stepPx = Math.max(7, size * 2.15);
+    // Foreign wars keep a wider spacing: a dozen small conflicts inside one
+    // screen (the Levant, the Caucasus) turned the borders into a hedge of
+    // overlapping shields that buried the country names under them.
+    const stepPx = Math.max(7, size * (involved ? 2.15 : 3.1));
     const line = [];
     for (const p of pts) {
       const last = line[line.length - 1];
@@ -11014,6 +11347,22 @@ class Renderer {
     ctx.restore();
   }
 
+  // How many cells each country actually owns right now — cached, because the
+  // label pass runs on every frame and a full scan of the map is not free.
+  liveCellCounts() {
+    const rev = this.game && this.game.ownerVersion;
+    if (this._liveKey === rev && this._liveCounts) return this._liveCounts;
+    const { owner, countries } = this.world;
+    const counts = new Uint32Array(countries.length + 2);
+    for (let i = 0; i < owner.length; i++) {
+      const o = owner[i];
+      if (o >= 0 && o < counts.length) counts[o]++;
+    }
+    this._liveCounts = counts;
+    this._liveKey = rev;
+    return counts;
+  }
+
   drawLabels(ctx, zoom) {
     const { game, world } = this;
     ctx.save();
@@ -11025,6 +11374,19 @@ class Renderer {
     // labels on screen. Without the budget, zooming out drew a dozen names on
     // top of each other in Europe and none of them was readable.
     const list = [...game.nations.values()].sort((a, b) => b.cells - a.cells);
+    // Screens that paint the map without a running game (the picker, the lesson)
+    // have no nation objects. Fall back to the map bundle's own countries, so
+    // those screens show names rather than a silent field of colours.
+    if (!list.length) {
+      // Current ownership, not the bundle's original counts: a country wiped off
+      // this screen must not keep its name floating over somebody else's land.
+      const counts = this.liveCellCounts();
+      for (const c of world.countries) {
+        if (!counts[c.id]) continue;
+        list.push({ id: c.id, alive: true, cells: counts[c.id], ar: c.ar, name: c.name, def: c });
+      }
+      list.sort((a, b) => b.cells - a.cells);
+    }
     const budget = zoom > 3 ? 40 : zoom > 2 ? 22 : 10;
     let drawn = 0;
     // every name the caller must not paint a settlement label on top of
@@ -11032,10 +11394,13 @@ class Renderer {
     for (const n of list) {
       if (!n.alive) continue;
       if (drawn >= budget) break;
-      const c = n.def || world.countries[n.id];
+      const c = (n && n.def) || world.countries[n.id];
       // Threshold scales with the zoom: below it the name is smaller than its
       // own territory and would just overlap its neighbours.
-      if (n.cells * zoom * zoom < 2400) continue;
+      // A stub game has no live nations, so a country's size comes from the map
+      // bundle. Without this the tutorial had no labels at all.
+      const cells = n.cells || (world.cellCount ? world.cellCount[n.id] : 0) || 0;
+      if (cells * zoom * zoom < 2400) continue;
       const x0 = (c.x - this.cam.x) * zoom;
       const y = (c.y - this.cam.y) * zoom;
       // A capital badge is drawn on this spot; the name belongs beside it, not
@@ -11054,16 +11419,36 @@ class Renderer {
       if (badge && badge.above) {
         const up = badge.y - badge.h * 0.5 - size * 0.45;
         labelY = up > size ? up : badge.y + badge.h * 0.5 + size * 1.35;
+      } else if (zoom >= 1.5) {
+        // The capital marker (star, or the numbered badge in its place) is drawn
+        // on the country's anchor point. The name lifts just clear of it, so the
+        // two read as one block instead of the name being pushed off the land.
+        const lift = Math.max(size * 0.85, Math.min(10, zoom * 1.9) + size * 0.55);
+        labelY = y - lift;
       }
       if (x < -60 || labelY < -30 || x > this.viewW + 60 || labelY > this.viewH + 30) continue;
       const half = ctx.measureText(label).width / 2;
+      // Two names over the same pixels are worse than one name missing: the
+      // reference map drops the smaller of two colliding labels, and so does
+      // this (the player's own name is never dropped).
+      if (!n.isPlayer) {
+        const bx0 = x - half - 3, by0 = labelY - size * 0.72;
+        const bx1 = x + half + 3, by1 = labelY + size * 0.72;
+        let hit = false;
+        for (const r2 of taken) {
+          if (bx0 < r2.x1 && bx1 > r2.x0 && by0 < r2.y1 && by1 > r2.y0) { hit = true; break; }
+        }
+        if (hit) continue;
+      }
       // sit the name beside the number, not on it: the reference writes
       // "2  Hadramawt", number first, then the name with a small gap. In Arabic
       // that line starts on the right, so the number keeps the right side and
       // the name hangs to its left.
-      if (badge && !badge.above) {
-        x = getLang() === "ar" ? x0 - badge.half - size * 0.5 - half : x0 + badge.half + size * 0.5 + half;
-      }
+      // A rank badge is small enough to sit under the name; stepping the label
+      // sideways for it used to throw the name right off a narrow country and
+      // into its neighbour (Syria's name landed on Jordan). Only a flag banner
+      // is wide enough to be worth shifting for, and those are marked `above`.
+      void 0;
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(8,10,16,0.75)";
       ctx.strokeText(label, x, labelY);
@@ -11116,8 +11501,11 @@ class Renderer {
           d[b + 2] = 54;
         } else {
           const n = nations.get(o);
-          if (n && n.alive) {
-            const c = n.def.color;
+          // Same rule as paintCell: no stub nation, but a real country on the
+          // map means "this is country o", not "this is dead land".
+          const def = (n && n.alive && n.def) || (world.countries && world.countries[o]) || null;
+          if (def) {
+            const c = def.color;
             d[b] = c.r;
             d[b + 1] = c.g;
             d[b + 2] = c.b;
@@ -11192,10 +11580,11 @@ class Renderer {
     ctx.drawImage(this.baseCanvas, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawDynamic(ctx, this.cam.zoom);
-    // Keep one frame alive even when the game loop is paused or between ticks:
-    // the hover square has to be on screen the instant the pointer moves, not on
-    // the next simulation frame. Cheap (drawImage of a ready base layer).
-    this.requestFrame();
+    // NB: no requestFrame() here. render() is driven by the game loop every
+    // frame *and* scheduled by pointer moves; asking for another frame from
+    // inside render drew the whole scene twice per frame, forever, on every
+    // screen — the "everything lags" complaint. Pointer-driven redraws still go
+    // through requestFrame() from their own handlers.
   }
 
   // Coalesce redraws into one per animation frame. Anything that changes the
@@ -11426,6 +11815,9 @@ class Renderer {
 
   drawDynamic(ctx, zoom) {
     const game = this.game;
+    // The lesson's layer first: it is the bottom of the overlay stack, so the
+    // enemy outline is never hidden under a brush square or a label.
+    if (this.lessonFX) this.drawLessonFX(ctx, zoom);
     this.drawRevoltGlow(ctx, zoom);
     const id = this.selected != null ? this.selected : this.highlight;
     if (id != null) {
@@ -11705,8 +12097,10 @@ const LESSON_KEY = "lesson";
 const LESSON_PAGES = [
   {
     id: "welcome",
+    tip: t("لا تحتاج أن تفوز في اليوم الأول: كل خلية تأخذها تزيد دخلك وتبعدك عن الهزيمة."),
+    icon: "🌍",
     title: t("أهلًا بك في Conquest"),
-    body: t("أنت حاكم دولة حقيقية على خريطة العالم. الناس في بلدك يعملون ويولدون ويغضبون، وجيرانك يتحركون حتى وأنت ساكت. هذا الدرس يعلّمك كل ما تحتاجه في ست دقائق — وبعدها تختار مهنتك وتبدأ."),
+    body: t("أنت حاكم دولة حقيقية على خريطة العالم. الناس في بلدك يعملون ويولدون ويغضبون، وجيرانك يتحركون حتى وأنت ساكت. خمس دقائق هنا تعلّمك كل ما تحتاجه: الهجوم، البناء، النقود، والثورة — وبعدها تختار مهنتك وتبدأ."),
     bullets: [
       t("الخريطة حقيقية: 236 دولة بحدودها الحقيقية."),
       t("هدفك النسبة أعلى الشاشة (افتراضيًا 50% من الأرض)."),
@@ -11716,6 +12110,8 @@ const LESSON_PAGES = [
   },
   {
     id: "attack",
+    tip: t("ابدأ بجار صغير: كل دولة تأخذها تفتح حدودًا جديدة، والدولة الكبيرة تفتح حدودًا أكثر."),
+    icon: "⚔️",
     title: t("الهجوم: اضغط العدو مرتين"),
     body: t("اضغط دولة مجاورة مرة لتحديدها، ثم اضغطها مرة ثانية لتأمر بالهجوم. شريط «قوة الهجوم» في الأسفل يحدد كم من جيشك يذهب — 50% يكفي غالبًا، ولا ترسل كل جيشك في معركة واحدة."),
     bullets: [
@@ -11728,20 +12124,24 @@ const LESSON_PAGES = [
   },
   {
     id: "build",
+    tip: t("ابنِ مصنعًا في كل مدينة تقريبًا: الدخل هو ما يشتري الجيش، والجيش هو ما يشتري الأرض."),
+    icon: "🏗️",
     title: t("البناء: مصنع أولًا، ثم مدينة"),
     body: t("اختر بناءً من الشريط السفلي ثم اضغط داخل أرضك لوضعه. المصنع يرفع دخلك، والمدينة ترفع سقف جيشك وتؤوي سكانها، والقاعدة العسكرية تسرّع التجنيد. كل مبنى تبنيه يجعل التالي أغلى — ابنِ بذكاء لا بسرعة."),
     bullets: [
       t("الميناء على الشاطئ فقط، والمخبأ يقوّي دفاع حدودك."),
       t("Shift مع السحب يبني مساحة كاملة (مستطيل)."),
-      t("اضغط مبنى موجودًا لترقيته حتى المستوى 5."),
+      t("اضغط مبنى موجودًا لترقيتها حتى المستوى 5."),
     ],
     task: t("جرّب الآن: ابنِ مصنعًا واحدًا داخل أرضك."),
     art: "build",
   },
   {
     id: "money",
-    title: t("النقود: الأرقام التي تحكم بلدك"),
-    body: t("دخلك في الثانية يأتي من المصانع والمواني ومن أرضك، ثم يضاعفه أو يخفضه مزاج الناس. الأمم المتحدة… أقصد: اقتصادك كله يتحرك بالمزاج. اضغط شريط الذهب في الأعلى (أو لوحة شعبك) لتضبط ثلاثة خطوط: الضرائب، أجور العمال، وضرائب المحلات."),
+    tip: t("كل خط في المنتصف آمن. أقصى اليمين في أي خط يعني ثورة خلال نصف دقيقة."),
+    icon: "⚖️",
+    title: t("النقود: ثلاثة خطوط تحكم بلدك"),
+    body: t("دخلك في الثانية يأتي من المصانع والمواني ومن أرضك، ثم يضاعفه أو يخفضه مزاج الناس. اضغط شريط السعادة في الأعلى (أو لوحة شعبك) لتضبط ثلاثة خطوط: الضرائب، أجور العمال، وضرائب المحلات. الوسط مريح، والأطراف قرار."),
     bullets: [
       t("ضرائب عالية: نقود أكثر الآن، وشعب أسرع غضبًا."),
       t("أجور عالية: شعب سعيد، ونقود أقل قليلًا."),
@@ -11752,23 +12152,28 @@ const LESSON_PAGES = [
   },
   {
     id: "revolt",
-    title: t("الثورة: عندما يصمت الشعب أو ينتفض"),
-    body: t("إن تركت السعادة تنزل إلى الصفر يثور الشعب: يأخذ نصف أرضك، وجزءًا من جيشك يقف في وجهك، وتُسمّى دولتك «… الحرة». عندك طريقتان لإيقافها: أرضِهم (ادفع الأجور ونزّل الضرائب)، أو اهزم الثوار عسكريًا. إن استمرت الثورة دقيقة كاملة، تنقسم دولتك قسمين للأبد."),
+    tip: t("الثورة لا تأخذ جيشك: تأخذ أرضك ووقتك. أرضِ الشعب قبل أن ينقسم البلد."),
+    icon: "🔥",
+    title: t("الثورة: عندما ينتفض الشعب"),
+    body: t("إن تركت السعادة تنزل إلى الصفر يثور الشعب: يأخذ نصف أرضك، وجزءًا صغيرًا جدًا من جيشك (1%) يقف في وجهك، وتُسمّى دولتك «… الحرة». عندك طريقتان لإيقافها: أرضِهم — ارفع السعادة لتعود إليك الأرض — أو اهزم الثوار عسكريًا. إن استمرت الثورة دقيقة كاملة، تنقسم دولتك قسمين للأبد."),
     bullets: [
       t("السعادة تنزل تدريجيًا مع الوقت — لا تنزل فجأة."),
-      t("زر «ادفع الأجور» في لوحة الشعب يهدئ الشعب بالذهب."),
-      t("سحق الثورة يعيد الأمان… مع أرض أقل وجيش أقل."),
+      t("«ادفع الأجور» في لوحة الشعب يهدئ الشعب بالذهب."),
+      t("أرضِهم: كل أرض يأخذها الثوار تعود إليك عندما يعود الشعب راضيًا."),
+      t("الصبر أغلى من الحرب: إن طال الثورة تنقسم الدولة ولا تعود."),
     ],
     task: t("جرّب الآن: اسحب الضرائب إلى أقصى اليمين وراقب السعادة والتحذير."),
     art: "revolt",
   },
   {
     id: "ready",
+    tip: t("مهمة اليوم كل يوم على قارة مختلفة — ستلعب في مكان جديد كل مرة."),
+    icon: "♛",
     title: t("مستعد؟"),
-    body: t("الآن تختار مهنتك: بنّاء، تاجر، قائد، أو سياسي — لكلٍّ ميزة دائمة، ثم تختار دولتك وتبدأ. هذه المهنة تُحفظ وتبقى معك في كل المباريات."),
+    body: t("الآن تختار مهنتك: بنّاء، تاجر، قائد، أو سياسي — لكلٍّ ميزة دائمة، ثم تختار دولتك وتبدأ. هذه المهنة تُحفظ وتبقى معك في كل المباريات، ومهمة اليوم تنتظرك كل يوم بخريطة جديدة."),
     bullets: [
       t("الدرس لن يعيد نفسه بعد إتمامه أو تخطّيه."),
-      t("تجد «كيف تلعب» دائمًا في القائمة الرئيسية."),
+      t("تجد «كيف تلعب» و«الدرس التعليمي» دائمًا في القائمة."),
       t("مهمة اليوم: قارة واحدة ومعسكران لا سلام بينهما."),
     ],
     art: "ready",
@@ -11785,6 +12190,12 @@ const lesson = {
   done: false,
   ran: new Set(),
 };
+
+// The lesson's own page counter: Arabic-Indic digits in Arabic, plain in English.
+function arDigits(n) {
+  const s = String(n);
+  return getLang() === "ar" ? s.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]) : s;
+}
 
 function lessonCompleted(profile) {
   return !!(profile && profile[LESSON_KEY]);
@@ -11836,12 +12247,14 @@ function render() {
     : "";
   body.innerHTML = `
     <div class="lesson-card">
-      <h2>${escapeHtml(page.title)}</h2>
+      <span class="l-num">${escapeHtml(t("الدرس"))} ${arDigits(lesson.index + 1)} / ${arDigits(LESSON_PAGES.length)}</span>
+      <h2><span class="l-ico">${page.icon || "✦"}</span>${escapeHtml(page.title)}</h2>
       <p>${escapeHtml(page.body)}</p>
-      <ul>${page.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+      <ul class="l-steps">${page.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+      ${page.tip ? `<div class="l-tip"><b>${escapeHtml(t("نصيحة"))}:</b> ${escapeHtml(page.tip)}</div>` : ""}
       ${task}
     </div>
-    <div class="lesson-visual" id="lesson-visual"><canvas id="lesson-art" width="520" height="360"></canvas></div>
+    <div class="lesson-visual" id="lesson-visual"></div>
   `;
   // Hands-on page: the exercise takes over the right half.
   if (page.task && lesson.mount) {
@@ -11867,6 +12280,14 @@ function render() {
       // A broken exercise must never trap the player in the lesson.
       console.error(err);
       done();
+    }
+  } else if (lesson.mount) {
+    // A page with no exercise still shows the real map, through the same door:
+    // a small picture of the country the page is about beats a painted one.
+    try {
+      lesson.mount($("#lesson-visual"), page, () => {});
+    } catch (err) {
+      console.error(err);
     }
   } else {
     drawArt($("#lesson-art"), page.art, lesson.index);
@@ -14318,6 +14739,9 @@ class P2PClient extends NetClient {
     // host's own HostRoom instance lives in `host` so the two cannot collide.
     this.hostRoom = null;
     this.code = ""; // the four letters players share
+    // Exposed for the browser test harness (tests/_t-online3): the room/lobby
+    // gap it covers only exists in this transport.
+    if (typeof window !== "undefined") window.__p2p = this;
     this.offerBlob = ""; // host: paste this to the friend
     this.answerBlob = ""; // guest: paste this back to the host
     this.launched = false;
@@ -14981,7 +15405,7 @@ const { Game, REVOLT_GRACE } = __req("js/state.js");
 const { Renderer } = __req("js/render.js");
 const { AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES, OPENING_TRUCE, RANKS, RESEARCH } = __req("js/data.js");
 const { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } = __req("js/campaigns.js");
-const { duelMap, pickDuelSides } = __req("js/unrest.js");
+const { duelMap, pickDuelSides, daySeedHash, regionOfCountry } = __req("js/unrest.js");
 const { buildCityNames, resetCityNames, cityCount } = __req("js/cities.js");
 const { LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish, lessonNext, lessonBack, lessonCurrent, lessonIsActive } = __req("js/lesson.js");
 const { Rng } = __req("js/rng.js");
@@ -15518,9 +15942,11 @@ function lobbyCanvas() {
 function setupLobbyRenderer(view) {
   const canvas = lobbyCanvas();
   if (!canvas) return;
+  const world = ensurePickWorld(view && view.map, view && view.era);
+  if (online.lobbyRenderer && online.lobbyRenderer.world !== world) online.lobbyRenderer = null;
   if (!online.lobbyRenderer || online.lobbyRenderer.canvas !== canvas) {
     // The lobby map reuses the picker renderer, just on another canvas.
-    online.lobbyRenderer = new Renderer(canvas, app.pickWorld, pickStubGame(app.pickWorld));
+    online.lobbyRenderer = new Renderer(canvas, world, pickStubGame(world));
     online.lobbyRenderer.labels = true;
     canvas.dataset.bound = "";
     bindLobbyCanvas(canvas);
@@ -15628,12 +16054,38 @@ function roomLabel() {
   return roomNet();
 }
 
+// The room a client is actually in. `NetClient.room` is set from the server's
+// lobby message, but the direct transport has no server: on the P2P path the
+// code lives in `code`, and `room` only catches up once a lobby broadcast has
+// come back. A player who tapped a nation in that window got "لم يتم الاتصال
+// بالغرفة بعد" and nothing else — the picker looked broken. Read both.
+function roomCodeOf(client) {
+  if (!client) return "";
+  return String(client.room || client.code || "");
+}
+
+// The lobby's nation list, the lobby map and the picker all read `app.pickWorld`.
+// It used to be created only on the *server* path, so a player who hosted or
+// joined a direct (no-server) room arrived in a lobby with an empty nation list
+// and could not choose a country at all. Every online entry point now goes
+// through here first.
+function ensurePickWorld(map, era) {
+  const preset = map || app.preset || "world";
+  const theEra = era || app.era || "modern";
+  const stale = !app.pickWorld || app.pickWorld.preset !== preset || app.pickWorld.era !== theEra;
+  if (stale) {
+    app.pickWorld = new World(preset, theEra);
+    app.pickRenderer = null;
+  }
+  return app.pickWorld;
+}
+
 function renderNationList() {
   const box = $("#nation-list");
-  if (!box || !app.pickWorld) return;
-  const world = app.pickWorld;
+  if (!box) return;
   const view = online.lobby;
   if (!view) return;
+  const world = ensurePickWorld(view.map, view.era);
   const q = ($("#nation-search") ? $("#nation-search").value : "").trim();
   const mySeat = roomSeat();
   const mine = view.seats.find((s) => s.seat === mySeat);
@@ -15660,7 +16112,7 @@ function renderNationList() {
       return `<button class="${cls}" data-nation="${c.id}" ${taken ? "disabled" : ""}>
         <i class="swatch" style="background:rgb(${c.color.r},${c.color.g},${c.color.b})"></i>
         <span class="nm">${escapeHtml(nationName(c))}</span>
-        <span class="meta">${num(c.cells)} ${t("خلية")}</span>
+        <span class="meta">${arNum(c.cells)} ${t("خلية")}</span>
         <span class="stars">${nationStars(world, c.id)}</span>
       </button>`;
     })
@@ -15682,12 +16134,16 @@ function bindNationSearch() {
 
 function pickLobbyNation(nationId) {
   const client = roomLabel();
-  if (!client.room) {
+  if (!roomCodeOf(client)) {
     // Never drop the tap silently — that is what made this look broken.
     toast(t("لم يتم الاتصال بالغرفة بعد"), "bad");
     return;
   }
-  if (client.lobby && client.lobby.phase && client.lobby.phase !== "lobby") {
+  // Phase comes from the view the screen was rendered from, not from the client:
+  // the direct transport keeps no lobby object of its own, so a match that had
+  // already started still let a player re-pick their country.
+  const view = client.lobby || online.lobby;
+  if (view && view.phase && view.phase !== "lobby") {
     toast(t("المباراة بدأت — لا يمكن تغيير الدولة"));
     return;
   }
@@ -15754,7 +16210,7 @@ function renderLobby(view) {
     .join("");
 
   paintFlagCanvases(seatsEl);
-  renderChatLog($("#lobby-chat"), view.chat);
+  renderChatLog($("#lobby-chat"), view.chat || []);
   setupLobbyRenderer(view);
   bindNationSearch();
   renderNationList();
@@ -16941,17 +17397,38 @@ const DUEL_KEY = "conquest.duel";
 
 function todayDuel() {
   const day = new Date().toISOString().slice(0, 10);
-  const seed = Array.from(day).reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1000003, 7);
-  const map = duelMap(seed);
+  // The "why is it always Europe" complaint, in one line: a better hash spreads
+  // days across regions evenly, and the player's own region is skipped so the
+  // mission is somewhere new rather than next door to their last match.
+  const seed = daySeedHash(day + "|" + (getLang() || "ar"));
+  let avoid = null;
+  try {
+    const home = app.lastCountry || app.selectedId;
+    if (home != null && app.pickWorld) avoid = regionOfCountry(app.pickWorld, home);
+  } catch {
+    avoid = null;
+  }
+  if (!avoid) avoid = app.homeRegion || null;
+  const map = duelMap(seed, { avoid });
   const twist = DUEL_TWISTS[seed % DUEL_TWISTS.length];
   return { day, seed, map, twist, dateKey: day };
 }
 
 function startDuel() {
-  const duel = todayDuel();
+  let duel = todayDuel();
+  let world = new World(duel.map.region, "modern");
+  // A region can be too small for a six-state mission (or the player's home
+  // region was skipped and landed on a region that is). Rather than refuse to
+  // start, step to the next region in the rotation: today's mission always
+  // exists, it is only its map that moves.
+  let tries = 0;
+  while (world.playable().length < 6 && tries < 4) {
+    tries++;
+    const next = (duel.seed + tries * 7919) % 4;
+    duel = { ...duel, map: duelMap(next, { avoid: duel.map.region }) };
+    world = new World(duel.map.region, "modern");
+  }
   app.duel = duel;
-  const world = new World(duel.map.region, "modern");
-  const sides = pickDuelSides(world, { float: () => Math.random() });
   // Two camps of comparable weight: a mission where one side is a runaway
   // giant (Russia in a European map) is not a duel, it is a countdown. Each
   // side gets three states, and the player's side is the one that is not the
@@ -16971,8 +17448,6 @@ function startDuel() {
     else if (rivalAllies.length < duel.map.sideSize - 1) rivalAllies.push(c);
     if (allies.length >= duel.map.sideSize - 1 && rivalAllies.length >= duel.map.sideSize - 1) break;
   }
-  void sides;
-
   const game = new Game({
     world,
     era: "modern",
@@ -17282,20 +17757,47 @@ function lessonCleanup() {
 // Build the little world once per lesson and reuse it across pages.
 function lessonWorld() {
   if (lessonSim.world) return lessonSim.world;
+  // The tutorial map is a real neighbourhood — Egypt and every land neighbour
+  // it has — not a three-country island. The old version kept Egypt plus two
+  // neighbours and wiped the rest, which left a mostly empty sea with a small
+  // blob in the middle: it taught nothing about borders, and it looked broken.
+  // Now the player sees their country, the countries it touches, and the sea,
+  // framed tightly around them.
   const world = new World("world", "modern");
   const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
-  // A three-nation sandbox: the player and two neighbours that are weak enough
-  // to make the lesson about the *controls*, not about surviving.
   const keep = new Set([egypt.id]);
-  for (const nb of egypt.neighbors.slice(0, 2)) keep.add(nb);
+  for (const nb of egypt.neighbors || []) keep.add(nb);
+  // Sea neighbours are not land, but a couple of them are worth keeping as
+  // scenery (their cells are only drawn if they still own land).
   for (const c of world.countries) {
     if (!keep.has(c.id)) {
       for (let i = 0; i < world.size; i++) if (world.owner[i] === c.id) world.owner[i] = -1;
     }
   }
+  // Only the neighbourhood is "active". A country that owns no land is left
+  // active so it still renders its label and flag, exactly like the picker.
+  world.active = world.countries.map((c, i) => keep.has(c.id) || world.cellCount[i] === 0);
   world.preset = "lesson";
+  // Frame the tutorial on the player's own neighbourhood. The map's bounds are
+  // the whole world; fitting to them put a pinprick of land in a field of ocean.
+  let x0 = 1e9;
+  let y0 = 1e9;
+  let x1 = -1e9;
+  let y1 = -1e9;
+  for (let i = 0; i < world.size; i++) {
+    const o = world.owner[i];
+    if (o < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  world.lessonBounds = x1 >= x0 ? { x0, y0, x1, y1 } : world.bounds;
   lessonSim.world = world;
   lessonSim.playerDef = egypt;
+  lessonSim.rivals = [...keep].filter((id) => id !== egypt.id).map((id) => world.countries[id]).slice(0, 2);
   return world;
 }
 
@@ -17305,29 +17807,73 @@ function mountLessonExercise(host, page, done) {
   lessonCleanup();
   const world = lessonWorld();
   const cv = document.createElement("canvas");
-  cv.width = 520;
-  cv.height = 360;
   cv.className = "lesson-canvas";
-  // The renderer sizes itself from the element, so the buffer is set by the
-  // stylesheet instead of by a resize call: the demo map must not jump around
-  // while a slider is being dragged.
   cv.style.width = "100%";
   cv.style.height = "100%";
   cv.style.display = "block";
-  cv.getBoundingClientRect = () => ({ width: 520, height: 360, top: 0, left: 0, right: 520, bottom: 360, x: 0, y: 0 });
   host.appendChild(cv);
+  // Size from the panel the map actually lives in, not from a fixed 520×360
+  // buffer: on a phone that buffer was the whole screen and half the map fell
+  // outside it. Falling back to a sane box keeps the renderer happy before the
+  // first layout pass.
+  const box = () => {
+    const r = host.getBoundingClientRect();
+    return { width: Math.max(320, Math.round(r.width || 520)), height: Math.max(240, Math.round(r.height || 360)) };
+  };
+  const b0 = box();
+  cv.width = b0.width;
+  cv.height = b0.height;
+  cv.getBoundingClientRect = () => {
+    const b = box();
+    return { width: b.width, height: b.height, top: 0, left: 0, right: b.width, bottom: b.height, x: 0, y: 0 };
+  };
   const renderer = new Renderer(cv, world, pickStubGame(world));
   lessonSim.renderer = renderer;
-  const bounds = world.bounds;
-  requestAnimationFrame(() => {
+  renderer.labels = true;
+  renderer.time = 0;
+  const egypt = lessonSim.playerDef;
+  const rivals = (lessonSim.rivals || []).filter((c) => c && c.id !== egypt.id);
+  const rival = rivals[0] || world.playable().find((c) => c.id !== egypt.id);
+  // A slow clock: the map is a still picture with one or two things moving on
+  // it; nothing in the tutorial is a real match.
+  let pulseId = 0;
+  const pulse = () => {
+    renderer.time = (renderer.time || 0) + 0.03;
+    renderer.dirty = true;
+    renderer.render();
+    pulseId = requestAnimationFrame(pulse);
+  };
+  lessonSim.cleanups.push(() => cancelAnimationFrame(pulseId));
+
+  // Fit on the neighbourhood, not the whole planet.
+  const fit = () => {
     renderer.resize();
-    renderer.fitTo(bounds, 0.95);
+    if (renderer.viewW < 320) return;
+    const b = world.lessonBounds || world.bounds;
+    // A little air around the player's own country, in cells, so the ring and
+    // the neighbours are comfortably inside the frame at any canvas size.
+    const pad = Math.max(18, Math.round((b.x1 - b.x0) * 0.16));
+    // Framed by hand rather than with fitTo(): on the tall, narrow panel the
+    // lesson uses, fitTo's square-ish ratio left the neighbourhood floating in
+    // a third of the panel. The map should reach the edges.
+    const spanX = b.x1 - b.x0 + pad * 2;
+    const spanY = b.y1 - b.y0 + pad * 2;
+    const zoom = Math.min((renderer.viewW * 0.99) / spanX, (renderer.viewH * 0.96) / spanY);
+    const cam = renderer.cam;
+    cam.zoom = Math.max(renderer.minZoom(), Math.min(renderer.maxZoom(), zoom));
+    cam.x = (b.x0 + b.x1) / 2 - renderer.viewW / (2 * cam.zoom);
+    // a hair higher than centre: the caption chip sits along the bottom edge
+    cam.y = (b.y0 + b.y1) / 2 - renderer.viewH / (2 * cam.zoom) - spanY * 0.02;
+    renderer.clampCam();
     renderer.renderBase(true);
     renderer.render();
-  });
-  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
-  const cx = egypt.x;
-  const cy = egypt.y;
+  };
+  requestAnimationFrame(fit);
+  // The lesson can start on a narrow window and be resized: refit with it.
+  const onResize = () => fit();
+  window.addEventListener("resize", onResize);
+  lessonSim.cleanups.push(() => window.removeEventListener("resize", onResize));
+
   const cellAt = (e) => {
     const r = cv.getBoundingClientRect();
     return renderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
@@ -17338,8 +17884,18 @@ function mountLessonExercise(host, page, done) {
     let sel = null;
     const caption = document.createElement("div");
     caption.className = "lesson-cap";
-    caption.textContent = t("اضغط الدولة الحمراء مرتين");
+    caption.textContent = rival ? `${t("اضغط الدولة الحمراء مرتين")} — ${nationName(rival)}` : t("اضغط الدولة الحمراء مرتين");
     host.appendChild(caption);
+    // Point at the enemy: a pulsing red outline on the country to be attacked,
+    // and a gold one around the player's own, so "your country" and "the target"
+    // are obvious before a single tap.
+    renderer.lessonFX = {
+      ring: rival ? rival.id : null,
+      ringColor: "#ff6a5a",
+      wash: rival ? "#e0382a" : null,
+      tag: rival ? `${nationName(egypt)} ← ${nationName(rival)}` : nationName(egypt),
+    };
+    pulse();
     const onClick = (e) => {
       const cell = cellAt(e);
       if (cell < 0) return;
@@ -17348,15 +17904,25 @@ function mountLessonExercise(host, page, done) {
       const c = world.countries[owner];
       if (owner === egypt.id) {
         caption.textContent = t("هذه دولتك — اضغط جارك الأحمر");
+        renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)} — ${t("دولتك")}` };
+        renderer.render();
         return;
       }
       if (sel === owner) {
         caption.textContent = t("تم! هكذا يأمر الهجوم.");
         caption.classList.add("ok");
+        renderer.lessonFX = { ring: owner, ringColor: "#8ed98a", tag: t("هجوم!") };
+        // Show the strike on the map: the same red front the real game draws.
+        const front = world.owner.reduce((acc, o, i) => (o === owner && acc < 0 ? i : acc), -1);
+        if (front >= 0) {
+          renderer.lessonFX.placed = [{ cell: front, key: "base" }];
+        }
+        renderer.render();
         done();
       } else {
         sel = owner;
         renderer.selected = owner;
+        renderer.lessonFX = { ring: owner, ringColor: "#ffd166", tag: `${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}` };
         renderer.render();
         caption.textContent = `${t("اخترت")} ${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}`;
       }
@@ -17369,24 +17935,29 @@ function mountLessonExercise(host, page, done) {
     caption.className = "lesson-cap";
     caption.textContent = t("اضغط داخل أرضك لوضع مصنع");
     host.appendChild(caption);
-    renderer.brush = "factory";
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)} — ${t("أرضك")}` };
+    renderer.hoverCell = -1;
+    pulse();
     const onMove = (e) => {
       const cell = cellAt(e);
-      renderer.hoverCell = cell;
-      renderer.brush = "factory";
+      renderer.hoverCell = cell >= 0 && world.owner[cell] === egypt.id ? cell : -1;
+      renderer.brush = renderer.hoverCell >= 0 ? "factory" : null;
       renderer.render();
     };
     const onClick = (e) => {
       const cell = cellAt(e);
       if (cell < 0 || world.owner[cell] !== egypt.id) {
-        caption.textContent = t("داخل أرضك فقط — اختر خلية خضراء");
+        caption.textContent = t("داخل أرضك فقط — اختر خلية من أرضك");
+        caption.classList.remove("ok");
         return;
       }
       if (placed) return;
       placed = true;
       renderer.brush = null;
-      renderer.brushSpots = [...(renderer.brushSpots || []), { key: "factory", cell }];
-      world.brushMark = cell;
+      renderer.hoverCell = -1;
+      // Drawn by the renderer's lesson layer, which is the part that knows how
+      // to put a real factory sprite on a cell.
+      renderer.lessonFX = { ring: egypt.id, ringColor: "#8ed98a", placed: [{ cell, key: "factory" }], tag: t("مصنع ✓") };
       renderer.render();
       caption.textContent = t("تم بناء المصنع ✓ (في اللعبة الحقيقية يرفع دخلك)");
       caption.classList.add("ok");
@@ -17405,17 +17976,22 @@ function mountLessonExercise(host, page, done) {
     const st = { tax: 4, wages: 5, shopTax: 4 };
     const moodNow = () => Math.max(0, Math.min(100, 62 + (st.wages - 5) * 7.5 - (st.tax - 4) * 9 - (st.shopTax - 4) * 3.2));
     const goldMult = () => 1 + st.tax * 0.055 - st.wages * 0.012;
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)}` };
+    pulse();
     const paint = () => {
       const mood = Math.round(moodNow());
+      // The map answers the sliders: production falls as the mood does.
+      renderer.lessonFX.tone = mood;
       panel.innerHTML = `
         <label>${t("الضرائب")} <b>${arNum(st.tax * 10)}%</b></label>
         <input type="range" class="range" id="lp-tax" min="0" max="10" value="${st.tax}" />
         <label>${t("أجور العمال")} <b>${arNum(st.wages * 10)}%</b></label>
         <input type="range" class="range" id="lp-wages" min="0" max="10" value="${st.wages}" />
         <div class="lp-out">
-          <span>${t("دخل النقود")}: <b>${t("×")}${(goldMult()).toFixed(2)}</b></span>
+          <span>${t("دخل النقود")}: <b>${t("×")}${goldMult().toFixed(2)}</b></span>
           <span class="${mood < 35 ? "bad" : mood > 70 ? "good" : ""}">${t("سعادة الشعب")}: <b>${arNum(mood)}%</b></span>
-        </div>`;
+        </div>
+        <div class="lp-bar"><i style="width:${mood}%;background:${mood < 35 ? "#e04a3a" : "#8ed98a"}"></i></div>`;
       for (const key of ["tax", "wages"]) {
         const el = panel.querySelector(`#lp-${key}`);
         if (!el) continue;
@@ -17439,6 +18015,7 @@ function mountLessonExercise(host, page, done) {
     let phase = "calm";
     let raf = 0;
     let last = performance.now();
+    renderer.lessonFX = { ring: egypt.id, ringColor: "#ffd166", tag: `${nationName(egypt)}` };
     const paint = () => {
       const pctMood = Math.max(0, Math.min(100, Math.round(mood)));
       panel.innerHTML = `
@@ -17457,6 +18034,8 @@ function mountLessonExercise(host, page, done) {
           tax = Number(el.value);
           if (tax <= 5 && phase === "revolt") {
             phase = "fixed";
+            renderer.lessonFX = { ring: egypt.id, ringColor: "#8ed98a", tag: t("هدأ الشعب") };
+            renderer.render();
             done();
           }
           paint();
@@ -17470,9 +18049,9 @@ function mountLessonExercise(host, page, done) {
       mood += Math.sign(target - mood) * Math.min(Math.abs(target - mood), 18 * dt);
       if (mood <= 0 && phase === "calm") {
         phase = "revolt";
-        // Paint the player's country red for a moment: the map itself tells the
-        // story before the words do.
-        renderer.revoltGlow = true;
+        // Paint the player's country red: the map itself tells the story before
+        // the words do.
+        renderer.lessonFX = { burning: egypt.id, tag: t("⚠️ الشعب يثور") };
         renderer.render();
       }
       paint();
@@ -17482,6 +18061,16 @@ function mountLessonExercise(host, page, done) {
     paint();
     raf = requestAnimationFrame(tick);
     lessonSim.cleanups.push(() => cancelAnimationFrame(raf));
+  } else {
+    // A page with no exercise still gets the map: a picture of the country the
+    // lesson is talking about, with its name on it.
+    const rivalName = rival ? nationName(rival) : "";
+    renderer.lessonFX = {
+      ring: egypt.id,
+      ringColor: "#ffd166",
+      tag: rivalName ? `${nationName(egypt)} ↔ ${rivalName}` : nationName(egypt),
+    };
+    renderer.render();
   }
 }
 
@@ -20144,6 +20733,7 @@ async function boot() {
   if ($("#btn-direct-host"))
     $("#btn-direct-host").onclick = async () => {
       const client = directNet();
+      ensurePickWorld();
       showDirect("host");
       directStatus("#direct-host-status", t("جارٍ تجهيز الغرفة…"), "");
       try {
@@ -20151,6 +20741,9 @@ async function boot() {
         online.transport = "p2p";
         $("#direct-offer").value = offer;
         directStatus("#direct-host-status", `${t("غرفة")} ${code} — ${t("أرسل الكود لصديقك")}`, "ok");
+        // Straight into the lobby: the host can pick a nation and get ready
+        // while the code is on its way, instead of staring at a code box.
+        showDirectLobby();
       } catch (err) {
         directStatus("#direct-host-status", t("تعذّر تجهيز الغرفة — المتصفح لا يدعم الاتصال المباشر"), "bad");
         console.error(err);
@@ -20193,6 +20786,9 @@ async function boot() {
         $("#direct-answer").value = answer;
         $("#direct-answer-panel").hidden = false;
         directStatus("#direct-join-status", t("أرسل كود الرد لصاحب الغرفة"), "ok");
+        // The guest is in the room as soon as the link opens; until then show
+        // the lobby it is joining rather than an empty screen.
+        if (p2p && p2p.hostRoom) showDirectLobby();
       } catch (err) {
         directStatus("#direct-join-status", t("الكود غير صالح — تأكد أنك نسخته كاملًا"), "bad");
         console.error(err);

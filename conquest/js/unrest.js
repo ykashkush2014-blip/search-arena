@@ -207,14 +207,35 @@ function rebelColor(parentDef) {
 // The daily challenge's map: one continent, two rival alliances that will never
 // make peace, and a building cap. `seed` decides which continent so the whole
 // world plays the same one on the same day.
-export function duelMap(daySeed) {
-  const regions = [
-    { key: "europe", ar: t("أوروبا"), en: "Europe" },
-    { key: "asia", ar: t("آسيا"), en: "Asia" },
-    { key: "africa", ar: t("أفريقيا"), en: "Africa" },
-    { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
-  ];
-  const r = regions[Math.abs(daySeed) % regions.length];
+const DUEL_REGIONS = [
+  { key: "europe", ar: t("أوروبا"), en: "Europe" },
+  { key: "asia", ar: t("آسيا"), en: "Asia" },
+  { key: "africa", ar: t("أفريقيا"), en: "Africa" },
+  { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
+  // No Oceania: the region has three playable states and a mission needs six.
+  // No Middle East either — Turkey and its neighbours are tagged "asia" by the
+  // map itself, and a mission there is the "same mission every time" the player
+  // complained about.
+];
+
+// A small deterministic hash: the same day gives the same mission on every
+// device, but consecutive days give genuinely different ones.
+export function daySeedHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// The daily mission's map. `daySeed` is the day's own seed; `avoid` is a region
+// to keep away from (the player's own home), so the mission is somewhere new
+// instead of around the corner from their last match.
+export function duelMap(daySeed, opts = {}) {
+  const pool = DUEL_REGIONS.filter((r) => r.key !== opts.avoid);
+  const usable = pool.length ? pool : DUEL_REGIONS;
+  const r = usable[Math.abs(daySeed) % usable.length];
   return {
     region: r.key,
     nameAr: r.ar,
@@ -222,10 +243,20 @@ export function duelMap(daySeed) {
     // Two alliances, not two countries: 3 states a side, all of them already at
     // war with the other side and unable to sign anything.
     sideSize: 3,
-    maxBuildings: 10,
-    goal: 0.62,
+    // The cap moves with the day as well: 8..13 buildings. A fixed cap made
+    // every mission feel like the same mission.
+    maxBuildings: 8 + (Math.abs(daySeed) % 6),
+    goal: 0.58 + (Math.abs(daySeed >> 3) % 3) * 0.02,
     ceasePeace: true,
   };
+}
+
+// The region a country belongs to, for the "keep the mission away from home"
+// rule. The map bundle already tags every country, so this reads the same data
+// the map does instead of keeping a second list that can drift.
+export function regionOfCountry(world, countryId) {
+  const c = world && world.countries && world.countries[countryId];
+  return c && c.region ? c.region : null;
 }
 
 // Pick the two sides on an already-built world: the biggest nation of the

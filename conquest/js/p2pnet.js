@@ -23,6 +23,9 @@ export class P2PClient extends NetClient {
     // host's own HostRoom instance lives in `host` so the two cannot collide.
     this.hostRoom = null;
     this.code = ""; // the four letters players share
+    // Exposed for the browser test harness (tests/_t-online3): the room/lobby
+    // gap it covers only exists in this transport.
+    if (typeof window !== "undefined") window.__p2p = this;
     this.offerBlob = ""; // host: paste this to the friend
     this.answerBlob = ""; // guest: paste this back to the host
     this.launched = false;

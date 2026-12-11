@@ -425,7 +425,14 @@ export class Game {
     // A failed push at zero must not leave the country pinned to the floor:
     // nudge it off the bottom so the next attempt can actually happen.
     if (cur <= 0.2 && target > cur) n.happiness = 0.4;
-    if (cur === target) return;
+    // A country already sitting where its policy is pushing it still has to be
+    // able to rise: this used to return early at zero, so once a fleet of
+    // sliders had pinned a nation to the floor it never revolted again — the
+    // tyrant was safe exactly where the game says they should not be.
+    if (cur === target) {
+      if ((n.happiness ?? 0) <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+      return;
+    }
     // How fast a country changes its mood. Slow enough that a slider is a
     // decision with a consequence a few seconds later (not an instant switch),
     // fast enough that the player sees cause and effect inside one fight: the
@@ -464,7 +471,10 @@ export class Game {
     // 26% of the army at a short, sharp crisis; 44% after a long one. Never
     // more than the crown keeps, so a revolt is survivable, and never so small
     // that the civil war is a formality.
-    const armyShare = 0.26 + Math.min(1, Math.max(0, n.grievance || 0)) * 0.18;
+    // The rebels take a token sliver of the standing army — 1% — because the
+    // army is still the crown's. A rebellion grows by recruiting, not by
+    // defection: what the player loses is land and time, not their divisions.
+    const armyShare = 0.01;
     const rebel = spawnRebelNation(this, n, { shareAt, armyShare });
     if (!rebel) return null;
     const entry = { by: n.id, rebelId: rebel.id, at: this.time };
@@ -497,17 +507,15 @@ export class Game {
       this.onRevoltEnd?.(n, "crushed");
       return;
     }
-    // Pleasing the people is the other way out: once the mood is back and the
-    // rebel army has shrunk, the rebellion dissolves and the land returns. The
-    // player pays for it in production, which is the trade the design asks for.
-    const rebelShare = rebel.army / Math.max(1, n.army + rebel.army);
-    if ((n.happiness ?? 0) >= 52 && rebelShare < 0.34) {
+    // Pleasing the people is the other way out — and it has to be a real one.
+    // Once the mood is back to content, the rebellion dissolves and every cell
+    // the rebels took returns to the crown. Otherwise the player would calm the
+    // street and still be left with a grey, unowned country in the middle of
+    // their own territory, which is what the map looked like before this.
+    if ((n.happiness ?? 0) >= 48) {
       const land = Math.round(rebel.cells);
-      n.revolt = null;
-      n.revoltCooldown = 120;
-      n.grievance = 0;
-      rebel.alive = false;
-      this.log(t("🕊️ {x} ألقى السلاح وعاد إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
+      this.absorbRebels(n, rebel);
+      this.log(t("🕊️ {x} ألقى السلاح وعادت الأرض إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
         nation: n.id,
       });
       this.onRevoltEnd?.(n, "appeased", land);
@@ -525,6 +533,45 @@ export class Game {
     rebel.alive = true;
     this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
     this.onRevoltEnd?.(n, "split");
+  }
+
+  // Peace with a rebellion is allowed (the diplomacy code will let a ceasefire
+  // through), but it never ends the rebellion: a truce only stops the shooting.
+  // The land still comes home when the people are content again, or the country
+  // still splits when the grace period runs out. This is what keeps a peace deal
+  // from turning a civil war into a silent, permanent grey hole on the map.
+  // Hand every rebel-held cell back to the crown, quietly: owners change, the
+  // rebel nation is retired, the revolt is over. Used when appeasement wins.
+  absorbRebels(n, rebel) {
+    const ids = [];
+    for (let i = 0; i < this.owners.length; i++) if (this.owners[i] === rebel.id) ids.push(i);
+    // The land goes home, whatever the capture rules would say about it: this is
+    // a reconciliation, not a conquest. setOwner is skipped because it can
+    // destroy buildings (a random 50% chance per cell) and count capitals as
+    // captured — a forgiving peace must not quietly burn the country down.
+    for (const i of ids) {
+      const prev = this.owners[i];
+      this.owners[i] = n.id;
+      const rn = this.byId[prev];
+      if (rn) rn.cells--;
+      n.cells++;
+      if (!this.dirtyCells) this.dirtyCells = [];
+      this.dirtyCells.push(i);
+    }
+    this.ownerVersion = (this.ownerVersion || 0) + 1;
+    n.revolt = null;
+    n.revoltCooldown = 120;
+    n.grievance = 0;
+    n.happiness = Math.max(n.happiness ?? 0, 55);
+    rebel.alive = false;
+    rebel.rebel = false;
+    n.war.delete(rebel.id);
+    rebel.war.delete(n.id);
+    this.warVersion = (this.warVersion || 0) + 1;
+    this.refreshAgg(n);
+    this.refreshAgg(rebel);
+    this.computeAllFrontiers();
+    return ids.length;
   }
 
   // What it costs to calm the street down by force (paying the wages due). The
@@ -550,9 +597,8 @@ export class Game {
       // was a war the player may not be able to win — a softlock.
       const rebel = this.byId[n.revolt.rebelId];
       if (rebel && rebel.alive) {
-        const desert = Math.max(1, Math.floor(rebel.army * 0.45));
+        const desert = Math.max(1, Math.floor(rebel.army * 0.3));
         rebel.army = Math.max(1, rebel.army - desert);
-        n.army += Math.floor(desert * 0.5);
         n.happiness = Math.min(100, n.happiness + 8);
       }
       n.revoltCooldown = Math.max(n.revoltCooldown, 40);
@@ -819,8 +865,41 @@ export class Game {
       if (this.mode === "history" || this.mode === "daily") {
         // nothing special; goal progress is land based
       }
+      // A nation can die with cells still pointing at its id (a rebellion that
+      // is absorbed, an elimination that races a capture). Those cells are what
+      // show up as grey, ownerless land in the middle of a country, so they are
+      // handed back to the ground they came from instead of being abandoned.
+      this.reclaimOrphans(n.id);
       this.checkGoal();
     }
+  }
+
+  // Hand every cell still owned by `id` back to the land under it. Called when
+  // a nation stops existing: a country's territory must never be grey.
+  reclaimOrphans(id) {
+    if (!this.world || !this.world.origin) return 0;
+    const owners = this.owners;
+    let n = 0;
+    const back = new Map();
+    for (let i = 0; i < owners.length; i++) {
+      if (owners[i] !== id) continue;
+      const origin = this.world.origin[i];
+      const to = origin >= 0 && origin !== id && this.byId[origin] && this.byId[origin].alive ? origin : -2;
+      back.set(i, to);
+      n++;
+    }
+    for (const [cell, to] of back) {
+      owners[cell] = to;
+      const dest = to >= 0 ? this.byId[to] : null;
+      if (dest) dest.cells++;
+      if (!this.dirtyCells) this.dirtyCells = [];
+      this.dirtyCells.push(cell);
+    }
+    if (back.size) {
+      this.ownerVersion = (this.ownerVersion || 0) + 1;
+      this.computeAllFrontiers?.();
+    }
+    return n;
   }
 
   // ---------------------------------------------------------------- build ---
@@ -2017,6 +2096,22 @@ export class Game {
   // In a duel a peace offer is not just refused, it is explained: the two sides
   // are at war until one of them is gone.
   refusePeace(a, b) {
+    // A ceasefire with a rebellion is allowed — the shooting stops, the country
+    // breathes — but it does not end the revolt. The land still comes back when
+    // the people are content (or the country still splits when the clock runs
+    // out), and the map says so, so nobody is left staring at a grey hole.
+    const rebel = (a && a.rebel && a) || (b && b.rebel && b) || null;
+    if (rebel) {
+      const crown = rebel === a ? b : a;
+      if (crown && !crown.rebel) {
+        this.log(
+          t("🤝 هدنة مع الثوار — السلاح صامت، لكن الأرض لا تعود إلا عندما يرضى الشعب"),
+          "warn",
+          { nation: crown.id }
+        );
+        return false;
+      }
+    }
     if (!this.duel) return false;
     if (!duelPeaceRefused(this, a, b)) return false;
     if (a.isPlayer || b.isPlayer) {
@@ -2027,6 +2122,9 @@ export class Game {
 
   makePeace(a, b) {
     if (this.refusePeace(a, b)) return;
+    // A truce with rebels is a pause, not an amnesty: if this pair was a
+    // rebellion, the revolt record stays put so the countdown, the banner and
+    // the eventual split still happen.
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;

@@ -502,14 +502,19 @@ export class Renderer {
       buf[b + 2] = OFFMAP_LAND[2];
       return;
     }
+    // A nation object can be missing (or not yet marked alive) on screens that
+    // paint the map without a running game: the country picker and the lesson
+    // both render from a stub. Falling back to DEAD_LAND there painted every
+    // country grey — the picker and the whole tutorial were a field of dust.
+    // The map bundle carries each country's colour, so use it.
     const n = game.nations.get(o);
-    if (!n || !n.alive) {
+    if ((!n || !n.alive) && !world.countries[o]) {
       buf[b] = DEAD_LAND[0];
       buf[b + 1] = DEAD_LAND[1];
       buf[b + 2] = DEAD_LAND[2];
       return;
     }
-    const def = n.def || world.countries[o];
+    const def = (n && n.def) || world.countries[o];
     const col = def.color;
     const sh = world.shade[i] * 0.01;
     let r = col.r * sh;
@@ -518,7 +523,7 @@ export class Renderer {
     // A player-made nation wears its flag on its territory: the same bands the
     // banner uses, painted across the land so the country is recognisable from
     // its shape *and* its colours at any zoom.
-    const flagTone = def.custom ? this.flagToneAt(def, i) : null;
+    const flagTone = def.custom && n ? this.flagToneAt(def, i) : null;
     if (flagTone) {
       r = flagTone.r * sh;
       g = flagTone.g * sh;
@@ -536,7 +541,7 @@ export class Renderer {
       const o2 = world.owner[j];
       if (o2 === o) return;
       edge = 1;
-      if (o2 >= 0 && n.war && n.war.has(o2)) war = true;
+      if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };
     if (x > 0) chk(i - 1);
     if (x < w2 - 1) chk(i + 1);
@@ -772,6 +777,113 @@ export class Renderer {
       // so the country's name keeps the position and the town steps aside.
       const taken = this.drawLabels(ctx, zoom);
       this.drawTownLabels(ctx, zoom, taken);
+    }
+  }
+
+  // The tutorial's own layer. The lesson hands the renderer a small description
+  // of what to point at — a pulsing ring around a country, a factory the player
+  // just placed, a red wash while the people rise — and this is the only place
+  // that knows how to draw it. Without it the exercises were changing state the
+  // renderer never read, so a tap looked like it did nothing.
+  drawLessonFX(ctx, zoom) {
+    const fx = this.lessonFX || {};
+    const { world } = this;
+    const w = world.w;
+    const toScreen = (cell) => ({ x: ((cell % w) - this.cam.x) * zoom, y: (((cell / w) | 0) - this.cam.y) * zoom });
+    const inView = (p) => p.x > -80 && p.y > -80 && p.x < this.viewW + 80 && p.y < this.viewH + 80;
+    const cellSize = Math.max(2, zoom);
+
+    // A country outlined in a colour that pulses: "this is the one". The wash
+    // behind the outline is what makes "the red country" literally red — the
+    // lesson's text can point at a colour only if the map shows that colour.
+    if (fx.ring != null && fx.wash) {
+      const ownerArr = world.owner;
+      ctx.save();
+      ctx.globalAlpha = 0.26;
+      ctx.fillStyle = fx.wash;
+      for (let i = 0; i < ownerArr.length; i++) {
+        if (ownerArr[i] !== fx.ring) continue;
+        const p = toScreen(i);
+        if (p.x < -4 || p.y < -4 || p.x > this.viewW + 4 || p.y > this.viewH + 4) continue;
+        ctx.fillRect(p.x, p.y, cellSize, cellSize);
+      }
+      ctx.restore();
+    }
+    if (fx.ring != null) {
+      const id = fx.ring;
+      const pulse = 0.7 + Math.sin((this.time || 0) * 3.2) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = fx.ringColor || "#ffd166";
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = Math.max(3, zoom * 0.9);
+      ctx.beginPath();
+      const owner = world.owner;
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== id) continue;
+        const p = toScreen(i);
+        if (!inView(p)) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        if (x === 0 || owner[i - 1] !== id) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + cellSize); }
+        if (x === w - 1 || owner[i + 1] !== id) { ctx.moveTo(p.x + cellSize, p.y); ctx.lineTo(p.x + cellSize, p.y + cellSize); }
+        if (y === 0 || owner[i - w] !== id) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + cellSize, p.y); }
+        if (y === world.h - 1 || owner[i + w] !== id) { ctx.moveTo(p.x, p.y + cellSize); ctx.lineTo(p.x + cellSize, p.y + cellSize); }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // A placed building, drawn with the real sprite so it is recognisably the
+    // thing the build bar sells.
+    for (const spot of fx.placed || []) {
+      const p = toScreen(spot.cell);
+      if (!inView(p)) continue;
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = "#ffe9a8";
+      ctx.beginPath();
+      ctx.arc(p.x + cellSize / 2, p.y + cellSize / 2, Math.max(10, zoom * 3), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this.drawIcon(ctx, { key: spot.key || "factory", level: 1 }, p.x - cellSize * 0.5, p.y - cellSize * 0.5, Math.max(zoom, 3.2), true);
+    }
+
+    // The country on fire: a red wash over its cells plus a capital ring.
+    if (fx.burning != null) {
+      const id = fx.burning;
+      const owner = world.owner;
+      ctx.save();
+      ctx.globalAlpha = 0.22 + Math.sin((this.time || 0) * 4) * 0.08;
+      ctx.fillStyle = "#ff5a48";
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== id) continue;
+        const p = toScreen(i);
+        if (p.x < -4 || p.y < -4 || p.x > this.viewW + 4 || p.y > this.viewH + 4) continue;
+        ctx.fillRect(p.x, p.y, cellSize, cellSize);
+      }
+      ctx.restore();
+    }
+
+    // The country's name in the corner of the map, so the demo always says what
+    // it is showing.
+    if (fx.tag) {
+      ctx.save();
+      ctx.font = '700 15px "Cairo", system-ui, sans-serif';
+      const tw = ctx.measureText(fx.tag).width;
+      const bx = 16;
+      const by = 30;
+      ctx.fillStyle = "rgba(8,14,24,0.85)";
+      ctx.strokeStyle = "rgba(244,210,122,0.4)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx - 10, by - 18, tw + 20, 30, 8) : ctx.rect(bx - 10, by - 18, tw + 20, 30);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe9a8";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(fx.tag, bx, by - 3);
+      ctx.restore();
     }
   }
 
@@ -1254,12 +1366,28 @@ export class Renderer {
     const { game } = this;
     const w = this.world.w;
     this._badges = [];
+    this._capPts = [];
     for (const n of game.nations.values()) {
       if (!n.alive || n.capital < 0) continue;
       const x = ((n.capital % w) - this.cam.x) * zoom;
       const y = (((n.capital / w) | 0) - this.cam.y) * zoom;
       if (x < -40 || y < -40 || x > this.viewW + 40 || y > this.viewH + 40) continue;
       const size = Math.max(3.5, Math.min(9, zoom * 1.9));
+      // In a crowded neighbourhood (the Levant, the Balkans, Central America)
+      // neighbouring capitals land within a few pixels of each other and the
+      // markers drew through one another. One marker per patch of screen is
+      // enough to say "this is settled"; the player's own capital always keeps
+      // its marker and its flag.
+      if (!n.isPlayer) {
+        const near = this._capPts || (this._capPts = []);
+        const minD = zoom >= 3 ? 34 : 16;
+        let clash = false;
+        for (const p of near) {
+          if (Math.abs(p.x - x) < minD && Math.abs(p.y - y) < minD) { clash = true; break; }
+        }
+        if (clash) continue;
+        near.push({ x, y });
+      }
       ctx.save();
       ctx.translate(x, y - size * 0.7);
       // A player-made nation flies its flag over its capital, in the match and
@@ -1282,13 +1410,19 @@ export class Renderer {
       // star — the reference map numbers its capitals — so the biggest empires
       // read as numbered powers. Far out the badge would be a smudge, and the
       // star carries the same "this is a capital" meaning at a glance.
-      const rank = zoom >= 2.4 ? this.capitalRank(n) : 0;
+      // Only a nation with enough land behind it earns a number. Running the
+      // rank on every capital painted 200 numbered badges on top of each other
+      // in Europe and the Middle East (a "1.67" landing on a "191"), which made
+      // whole neighbourhoods unreadable.
+      const rank = zoom >= 2.4 && n.cells >= 260 ? this.capitalRank(n) : 0;
       // Zoomed in, a real country's capital also flies its flag on a short pole,
       // under the rank badge: the map itself carries the flags, not just the
       // HUD and the lists. Small, because 236 flags at full size would bury the
       // borders the player is fighting over.
       const fiso = n.def ? (n.def.custom ? n.def.flagIso : n.def.iso) : null;
-      if (zoom >= 3.2 && fiso && flagSheet && FLAG_INDEX[String(fiso).toUpperCase()]) {
+      // A capital flag is a landmark, not a texture: on a two-cell island state
+      // it covered its neighbours' borders. Small nations keep the marker only.
+      if (zoom >= 3.2 && n.cells >= 220 && fiso && flagSheet && FLAG_INDEX[String(fiso).toUpperCase()]) {
         const fw = Math.max(16, Math.min(34, zoom * 3.4));
         const fh = fw * 0.65;
         const fy = -size * 0.7 - fh - (rank ? Math.max(12, Math.min(19, zoom * 2.5)) * 0.62 : 0);
@@ -1662,7 +1796,7 @@ export class Renderer {
     // How many armies are on screen: the player's own offensives are the ones
     // they are watching, so they get the full line-up; distant AI wars get a
     // thin skirmish line so the map does not turn into confetti.
-    const want = Math.max(4, Math.round((involved ? 40 : 16) * share));
+    const want = Math.max(4, Math.round((involved ? 40 : 9) * share));
     // Sized in cells, not screen pixels: a banner ends up a bit under a cell,
     // like the buildings, so the armies belong to the map instead of looking
     // like UI laid over it — and a long border still reads as a map rather
@@ -1694,7 +1828,10 @@ export class Renderer {
     // camera moves in. Distance is measured between kept points, not between
     // neighbours: a straight north-south front has every cell at x+0, so a
     // neighbour test only ever kept the first banner of the line.
-    const stepPx = Math.max(7, size * 2.15);
+    // Foreign wars keep a wider spacing: a dozen small conflicts inside one
+    // screen (the Levant, the Caucasus) turned the borders into a hedge of
+    // overlapping shields that buried the country names under them.
+    const stepPx = Math.max(7, size * (involved ? 2.15 : 3.1));
     const line = [];
     for (const p of pts) {
       const last = line[line.length - 1];
@@ -1863,6 +2000,22 @@ export class Renderer {
     ctx.restore();
   }
 
+  // How many cells each country actually owns right now — cached, because the
+  // label pass runs on every frame and a full scan of the map is not free.
+  liveCellCounts() {
+    const rev = this.game && this.game.ownerVersion;
+    if (this._liveKey === rev && this._liveCounts) return this._liveCounts;
+    const { owner, countries } = this.world;
+    const counts = new Uint32Array(countries.length + 2);
+    for (let i = 0; i < owner.length; i++) {
+      const o = owner[i];
+      if (o >= 0 && o < counts.length) counts[o]++;
+    }
+    this._liveCounts = counts;
+    this._liveKey = rev;
+    return counts;
+  }
+
   drawLabels(ctx, zoom) {
     const { game, world } = this;
     ctx.save();
@@ -1874,6 +2027,19 @@ export class Renderer {
     // labels on screen. Without the budget, zooming out drew a dozen names on
     // top of each other in Europe and none of them was readable.
     const list = [...game.nations.values()].sort((a, b) => b.cells - a.cells);
+    // Screens that paint the map without a running game (the picker, the lesson)
+    // have no nation objects. Fall back to the map bundle's own countries, so
+    // those screens show names rather than a silent field of colours.
+    if (!list.length) {
+      // Current ownership, not the bundle's original counts: a country wiped off
+      // this screen must not keep its name floating over somebody else's land.
+      const counts = this.liveCellCounts();
+      for (const c of world.countries) {
+        if (!counts[c.id]) continue;
+        list.push({ id: c.id, alive: true, cells: counts[c.id], ar: c.ar, name: c.name, def: c });
+      }
+      list.sort((a, b) => b.cells - a.cells);
+    }
     const budget = zoom > 3 ? 40 : zoom > 2 ? 22 : 10;
     let drawn = 0;
     // every name the caller must not paint a settlement label on top of
@@ -1881,10 +2047,13 @@ export class Renderer {
     for (const n of list) {
       if (!n.alive) continue;
       if (drawn >= budget) break;
-      const c = n.def || world.countries[n.id];
+      const c = (n && n.def) || world.countries[n.id];
       // Threshold scales with the zoom: below it the name is smaller than its
       // own territory and would just overlap its neighbours.
-      if (n.cells * zoom * zoom < 2400) continue;
+      // A stub game has no live nations, so a country's size comes from the map
+      // bundle. Without this the tutorial had no labels at all.
+      const cells = n.cells || (world.cellCount ? world.cellCount[n.id] : 0) || 0;
+      if (cells * zoom * zoom < 2400) continue;
       const x0 = (c.x - this.cam.x) * zoom;
       const y = (c.y - this.cam.y) * zoom;
       // A capital badge is drawn on this spot; the name belongs beside it, not
@@ -1903,16 +2072,36 @@ export class Renderer {
       if (badge && badge.above) {
         const up = badge.y - badge.h * 0.5 - size * 0.45;
         labelY = up > size ? up : badge.y + badge.h * 0.5 + size * 1.35;
+      } else if (zoom >= 1.5) {
+        // The capital marker (star, or the numbered badge in its place) is drawn
+        // on the country's anchor point. The name lifts just clear of it, so the
+        // two read as one block instead of the name being pushed off the land.
+        const lift = Math.max(size * 0.85, Math.min(10, zoom * 1.9) + size * 0.55);
+        labelY = y - lift;
       }
       if (x < -60 || labelY < -30 || x > this.viewW + 60 || labelY > this.viewH + 30) continue;
       const half = ctx.measureText(label).width / 2;
+      // Two names over the same pixels are worse than one name missing: the
+      // reference map drops the smaller of two colliding labels, and so does
+      // this (the player's own name is never dropped).
+      if (!n.isPlayer) {
+        const bx0 = x - half - 3, by0 = labelY - size * 0.72;
+        const bx1 = x + half + 3, by1 = labelY + size * 0.72;
+        let hit = false;
+        for (const r2 of taken) {
+          if (bx0 < r2.x1 && bx1 > r2.x0 && by0 < r2.y1 && by1 > r2.y0) { hit = true; break; }
+        }
+        if (hit) continue;
+      }
       // sit the name beside the number, not on it: the reference writes
       // "2  Hadramawt", number first, then the name with a small gap. In Arabic
       // that line starts on the right, so the number keeps the right side and
       // the name hangs to its left.
-      if (badge && !badge.above) {
-        x = getLang() === "ar" ? x0 - badge.half - size * 0.5 - half : x0 + badge.half + size * 0.5 + half;
-      }
+      // A rank badge is small enough to sit under the name; stepping the label
+      // sideways for it used to throw the name right off a narrow country and
+      // into its neighbour (Syria's name landed on Jordan). Only a flag banner
+      // is wide enough to be worth shifting for, and those are marked `above`.
+      void 0;
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(8,10,16,0.75)";
       ctx.strokeText(label, x, labelY);
@@ -1965,8 +2154,11 @@ export class Renderer {
           d[b + 2] = 54;
         } else {
           const n = nations.get(o);
-          if (n && n.alive) {
-            const c = n.def.color;
+          // Same rule as paintCell: no stub nation, but a real country on the
+          // map means "this is country o", not "this is dead land".
+          const def = (n && n.alive && n.def) || (world.countries && world.countries[o]) || null;
+          if (def) {
+            const c = def.color;
             d[b] = c.r;
             d[b + 1] = c.g;
             d[b + 2] = c.b;
@@ -2041,10 +2233,11 @@ export class Renderer {
     ctx.drawImage(this.baseCanvas, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawDynamic(ctx, this.cam.zoom);
-    // Keep one frame alive even when the game loop is paused or between ticks:
-    // the hover square has to be on screen the instant the pointer moves, not on
-    // the next simulation frame. Cheap (drawImage of a ready base layer).
-    this.requestFrame();
+    // NB: no requestFrame() here. render() is driven by the game loop every
+    // frame *and* scheduled by pointer moves; asking for another frame from
+    // inside render drew the whole scene twice per frame, forever, on every
+    // screen — the "everything lags" complaint. Pointer-driven redraws still go
+    // through requestFrame() from their own handlers.
   }
 
   // Coalesce redraws into one per animation frame. Anything that changes the
@@ -2275,6 +2468,9 @@ export class Renderer {
 
   drawDynamic(ctx, zoom) {
     const game = this.game;
+    // The lesson's layer first: it is the bottom of the overlay stack, so the
+    // enemy outline is never hidden under a brush square or a label.
+    if (this.lessonFX) this.drawLessonFX(ctx, zoom);
     this.drawRevoltGlow(ctx, zoom);
     const id = this.selected != null ? this.selected : this.highlight;
     if (id != null) {
