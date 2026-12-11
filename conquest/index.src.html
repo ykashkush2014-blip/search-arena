@@ -53,13 +53,43 @@
           <span class="k">الأوسمة</span>
           <small id="medal-count">0 / 19</small>
         </button>
+        <button class="btn ghost" id="btn-profession"><span class="k">المهنة</span> <small id="prof-chip">🏗️ بنّاء</small></button>
         <button class="btn ghost" id="btn-howto">كيف تلعب</button>
+        <!-- The lesson is skippable and never repeats on its own, so it needs a
+             door that is not the first run. -->
+        <button class="btn ghost" id="btn-replay-lesson">الدرس التعليمي</button>
       </div>
 
       <footer class="menu-foot">
         <span>خريطة حقيقية • 236 دولة • 5 عصور • وضع الدبلوماسية</span>
       </footer>
     </div>
+  </section>
+
+  <!-- ============================ LESSON ============================== -->
+  <!-- First run: the lesson comes before the menu, not after it. Six screens,
+       four of them hands-on against a live map, skippable from the first frame.
+       Finishing (or skipping) it drops the player on the main menu with the
+       profession choice waiting there. -->
+  <section class="screen lesson" id="screen-lesson" hidden>
+    <div class="lesson-wrap">
+      <header class="lesson-head">
+        <div class="lesson-brand"><span class="crown">♛</span> <b id="lesson-brand">الدرس الأول</b></div>
+        <div class="lesson-dots" id="lesson-dots"></div>
+        <button class="btn ghost" id="lesson-skip" type="button">تخطّي الدرس</button>
+      </header>
+      <div class="lesson-body" id="lesson-body"></div>
+      <footer class="lesson-foot">
+        <button class="btn ghost" id="lesson-back" type="button">السابق</button>
+        <div class="lesson-hint" id="lesson-hint"></div>
+        <button class="btn gold" id="lesson-next" type="button">التالي</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- A small live map used by the map-based lesson pages. -->
+  <section class="screen lesson-map" id="screen-lesson-map" hidden>
+    <canvas id="lesson-canvas"></canvas>
   </section>
 
   <!-- ========================= COUNTRY SELECT ========================= -->
@@ -392,6 +422,12 @@
       </div>
       <div class="res" id="res-gold"><i class="ri">◈</i><b>0</b><small>+0/ث</small></div>
       <div class="res" id="res-army"><i class="ri">⚔</i><b>0</b><small>0%</small></div>
+      <!-- The people. Clickable: it opens the three policy lines (tax, wages,
+           shop tax) — the levers that fill the treasury and keep the street quiet. -->
+      <button class="res res-btn mood" id="res-mood" title="سعادة الشعب — اضغط للتحكم بالضرائب والأجور">
+        <i class="ri" id="mood-face">🙂</i><b id="mood-val">62%</b><small>سعادة</small>
+        <span class="mood-bar"><i id="mood-bar"></i></span>
+      </button>
       <button class="res res-btn" id="res-research" title="البحث (R)"><i class="ri">✦</i><b>0</b><small>بحث</small></button>
       <div class="goal-chip">
         <div class="gc-row"><span id="goal-label">الهدف: 50% من الأرض</span><b id="goal-pct">0%</b></div>
@@ -418,6 +454,10 @@
         <div class="bar"><i id="obj-bar"></i></div>
       </div>
       <div class="obj-sub" id="obj-sub">أرضك: 0 خلية • جيران: 0</div>
+      <!-- The right-hand block the player asked for: a live advisor, how many
+           wars are open, how many allies stand with you. -->
+      <div class="obj-mission" id="obj-mission" hidden></div>
+      <div class="obj-people" id="obj-people"></div>
       <div class="obj-tactics" id="obj-tactics"></div>
       <div class="obj-extra" id="obj-extra"></div>
     </div>
@@ -458,6 +498,37 @@
       </div>
     </footer>
 
+    <!-- The people's panel: three lines the player drags, and what each one
+         does to production and to how happy the country is. Opened from the
+         happiness chip. -->
+    <div class="panel policies" id="policies" hidden>
+      <div class="panel-title"><span>شعبك</span><b id="pol-mood">62%</b></div>
+      <div class="pol-row">
+        <label for="pol-tax">الضرائب <b id="pol-tax-val">40%</b></label>
+        <input type="range" id="pol-tax" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-wages">أجور العمال <b id="pol-wages-val">50%</b></label>
+        <input type="range" id="pol-wages" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-shop">ضرائب المحلات <b id="pol-shop-val">40%</b></label>
+        <input type="range" id="pol-shop" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-effect" id="pol-effect"></div>
+      <div class="pol-actions">
+        <button class="btn ghost" id="btn-calm">🕊️ ادفع الأجور لتهدئة الشعب</button>
+        <button class="btn ghost" id="btn-pol-close">إغلاق</button>
+      </div>
+    </div>
+
+    <!-- The revolution, made impossible to miss. -->
+    <div class="revolt-banner" id="revolt-banner" hidden>
+      <span id="revolt-text">🔥</span>
+      <button class="btn gold mini" id="revolt-calm">ادفع الأجور</button>
+      <button class="btn ghost mini" id="revolt-fight">اهزم الثوار</button>
+    </div>
+
     <!-- country tooltip -->
     <div class="tooltip" id="tooltip" hidden></div>
 
@@ -496,6 +567,16 @@
   </section>
 
   <!-- ============================ DIALOGS ============================ -->
+  <!-- Profession: picked after the lesson (and changeable here), it is the one
+       permanent edge a player carries into every match. -->
+  <div class="modal" id="modal-profession" hidden>
+    <div class="modal-card">
+      <header><h3>اختر مهنتك</h3><button class="icon-btn" data-close>✕</button></header>
+      <p class="hint">مهنة واحدة، ميزة دائمة صغيرة في كل مباراة. يمكنك تغييرها متى شئت من هنا.</p>
+      <div class="prof-grid" id="prof-grid"></div>
+    </div>
+  </div>
+
   <div class="modal" id="modal-research" hidden>
     <div class="modal-card">
       <header><h3>البحث</h3><span class="pts" id="research-pts">0 نقطة</span>

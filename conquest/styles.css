@@ -1278,3 +1278,165 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 }
 .direct-code:focus { border-color: var(--line-2); outline: none; }
 .direct-card .quick-row { margin: 8px 0; }
+
+/* ============================== the people ============================== */
+/* Happiness chip in the top bar: a face, a number and a thin bar, so the player
+   reads the country's mood at a glance without opening anything. */
+.res.mood { position: relative; padding-bottom: 9px; }
+.res.mood .mood-bar {
+  position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px;
+  background: rgba(255,255,255,0.12); border-radius: 2px; overflow: hidden;
+}
+.res.mood .mood-bar i {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, #e2705f, #e8c15a 45%, #8ed98a);
+  transition: width 0.35s ease;
+}
+.res.mood.low .mood-bar i { background: linear-gradient(90deg, #e04a3a, #f08a4b); }
+.res.mood.low { animation: moodPulse 1.6s ease-in-out infinite; }
+@keyframes moodPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224,74,58,0); }
+  50% { box-shadow: 0 0 0 3px rgba(224,74,58,0.28); }
+}
+
+/* The advisor block on the right: wars, allies and one piece of advice. */
+.obj-people { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.obj-people .op-row { display: flex; gap: 6px; }
+.obj-people .op-box {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px;
+  background: rgba(255,255,255,0.03); font-size: 10.5px; color: var(--muted);
+}
+.obj-people .op-box b { display: block; font-size: 14px; color: var(--text); }
+.obj-people .op-box.war b { color: var(--red); }
+.obj-people .op-box.ally b { color: var(--green); }
+.obj-people .opinion {
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px;
+  background: rgba(255,255,255,0.03); font-size: 11.5px; line-height: 1.45;
+}
+.obj-people .opinion b { color: var(--gold); font-weight: 700; }
+.obj-people .opinion.bad { border-color: rgba(224,74,58,0.45); background: rgba(224,74,58,0.08); }
+.obj-people .opinion.good { border-color: rgba(142,217,138,0.35); background: rgba(142,217,138,0.06); }
+.obj-people .opinion.warn { border-color: rgba(232,193,90,0.45); background: rgba(232,193,90,0.08); }
+
+/* The policy panel: three sliders and what they cost. */
+.panel.policies {
+  position: absolute; left: 12px; bottom: 128px; width: 296px; z-index: 14;
+  background: linear-gradient(180deg, rgba(13,22,36,0.97), rgba(8,14,24,0.97));
+  border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+}
+.panel.policies .pol-row { margin: 7px 0; }
+.panel.policies .pol-row label {
+  display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted);
+  margin-bottom: 3px;
+}
+.panel.policies .pol-row label b { color: var(--gold); }
+.panel.policies .pol-effect {
+  font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0;
+  border-top: 1px solid var(--line); padding-top: 7px;
+}
+.panel.policies .pol-effect em { font-style: normal; color: var(--text); font-weight: 700; }
+.panel.policies .pol-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.panel.policies .pol-actions .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+
+/* A revolt banner: the country is on fire and the player needs to know now. */
+.revolt-banner {
+  position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 15;
+  background: linear-gradient(180deg, rgba(120,26,20,0.96), rgba(84,16,12,0.96));
+  border: 1px solid rgba(255,140,120,0.5); border-radius: 11px;
+  padding: 8px 14px; font-size: 12.5px; color: #ffe9e2; display: flex; gap: 10px;
+  align-items: center; box-shadow: 0 8px 26px rgba(0,0,0,0.5);
+}
+.revolt-banner b { color: #fff; }
+.revolt-banner .mini { padding: 5px 9px; font-size: 11px; }
+
+/* ================================ lesson ================================ */
+.screen.lesson { background: radial-gradient(1200px 600px at 50% 0%, #122036, #070b12 70%); }
+.lesson-wrap {
+  max-width: 1060px; margin: 0 auto; height: 100%; display: flex; flex-direction: column;
+  padding: 18px 22px 20px; gap: 12px;
+}
+.lesson-head { display: flex; align-items: center; gap: 14px; }
+.lesson-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.lesson-brand .crown { color: var(--gold); }
+.lesson-dots { display: flex; gap: 5px; flex: 1; }
+.lesson-dots i {
+  width: 22px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14);
+}
+.lesson-dots i.on { background: var(--gold); }
+.lesson-body {
+  flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; min-height: 0;
+}
+.lesson-card {
+  border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  background: linear-gradient(180deg, rgba(22,34,52,0.92), rgba(11,18,29,0.92));
+  display: flex; flex-direction: column; gap: 8px; overflow: auto;
+}
+.lesson-card h2 { margin: 0; font-size: 21px; }
+.lesson-card p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+.lesson-card ul { margin: 2px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.lesson-card li b { color: var(--text); }
+.lesson-visual {
+  border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  background: #0a1220; display: grid; place-items: center; position: relative;
+}
+.lesson-visual canvas { width: 100%; height: 100%; display: block; }
+.lesson-foot { display: flex; align-items: center; gap: 12px; }
+.lesson-hint { flex: 1; font-size: 12px; color: var(--muted); text-align: center; }
+.lesson-do {
+  border: 1px dashed rgba(244,210,122,0.45); border-radius: 10px; padding: 9px 12px;
+  font-size: 12.5px; color: var(--gold); background: rgba(244,210,122,0.06);
+}
+.lesson-do.done { border-style: solid; border-color: rgba(142,217,138,0.5); color: var(--green); background: rgba(142,217,138,0.08); }
+@media (max-width: 860px) {
+  .lesson-body { grid-template-columns: 1fr; }
+  .lesson-visual { display: none; }
+}
+
+/* The daily mission card on the menu. */
+.mode-card.duel { border-color: rgba(244,210,122,0.35); }
+.duel-strip {
+  display: flex; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted);
+  margin-top: 4px;
+}
+.duel-strip b { color: var(--text); }
+.prof-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.prof-btn {
+  border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px;
+  background: rgba(255,255,255,0.04); text-align: start; font-size: 12px;
+}
+.prof-btn b { display: block; font-size: 13px; margin-bottom: 2px; }
+.prof-btn small { color: var(--muted); font-size: 10.5px; line-height: 1.4; }
+.prof-btn.on { border-color: var(--gold); background: rgba(244,210,122,0.12); }
+
+/* A hands-on lesson page: the map fills its half, the exercise sits over it. */
+.lesson-visual { display: block; position: relative; }
+.lesson-canvas { position: absolute; inset: 0; }
+.lesson-cap {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
+  background: rgba(8,14,24,0.92); border: 1px solid var(--line-2); border-radius: 9px;
+  padding: 7px 10px; font-size: 12px; color: var(--gold); text-align: center;
+}
+.lesson-cap.ok { color: var(--green); border-color: rgba(142,217,138,0.5); }
+.lesson-panel {
+  position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2;
+  background: rgba(8,14,24,0.94); border: 1px solid var(--line-2); border-radius: 11px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+}
+.lesson-panel label { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+.lesson-panel label b { color: var(--gold); }
+.lesson-panel .lp-out { display: flex; justify-content: space-between; font-size: 11.5px; margin-top: 4px; }
+.lesson-panel .lp-out b { color: var(--text); }
+.lesson-panel .lp-out .bad, .lesson-panel .lp-status.bad { color: var(--red); }
+.lesson-panel .lp-out .good, .lesson-panel .lp-status.good { color: var(--green); }
+.lesson-panel .lp-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.lesson-panel .lp-bar i { display: block; height: 100%; transition: width 0.2s linear; }
+.btn.pulse { animation: btnPulse 1.2s ease-in-out 3; }
+@keyframes btnPulse { 50% { box-shadow: 0 0 0 4px rgba(244,210,122,0.3); } }
+
+.obj-mission {
+  margin-top: 6px; border: 1px dashed rgba(244,210,122,0.4); border-radius: 8px;
+  padding: 5px 8px; font-size: 11px; line-height: 1.45; color: var(--muted);
+  background: rgba(244,210,122,0.05);
+}
+.obj-mission b { color: var(--gold); }

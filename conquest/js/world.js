@@ -161,6 +161,10 @@ export class World {
     }
     this.owner = owner;
 
+    // The ground's own country, frozen at match start: a town is named after the
+    // region it stands in, not after whoever conquered it. Berlin stays Berlin
+    // when a Turkish player takes Germany.
+    this.origin = Int16Array.from(owner);
     this.cellsOfActive = 0;
     this.cellCount = new Int32Array(this.countries.length);
     for (let i = 0; i < this.size; i++) if (owner[i] >= 0) this.cellCount[owner[i]]++;
@@ -175,6 +179,12 @@ export class World {
     this.buildShade();
     this.buildCoast();
     this.bounds = this.computeBounds();
+  }
+
+  // Which country the ground itself belongs to (before any conquest).
+  originAt(i) {
+    const o = this.origin ? this.origin[i] : this.owner[i];
+    return o >= 0 ? o : this.owner[i];
   }
 
   idx(x, y) {

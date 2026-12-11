@@ -4,6 +4,7 @@ import { BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MAX_TECH, OPENING_TRUCE, RAN
 import { t, tnum, getLang } from "./i18n.js";
 import { gridToRle, rleToGrid } from "./world.js";
 import { restoreCustomNation } from "./custom.js";
+import { spawnRebelNation, cityName, usedCityNames, duelPeaceRefused, duelBuildingCap } from "./unrest.js";
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
@@ -39,6 +40,11 @@ const OFFMAP = -3;
 
 let uidCounter = 1;
 
+const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// How long a revolt must last before the country is cut in two.
+export const REVOLT_GRACE = 75;
+
 export class Nation {
   constructor(def, isPlayer, world) {
     this.id = def.id;
@@ -71,6 +77,20 @@ export class Nation {
     this.lastAttackAt = -99;
     this.pendingOffers = new Map(); // nation id -> {type:'ceasefire'|'alliance', at}
     this.relationsDirty = true;
+    // --- the people ---
+    // Happiness is 0..100 and it is not decoration: it scales production, it
+    // can be spent to douse a revolt, and at zero the country splits in two.
+    // The three policy lines are the player's levers (0..10 each):
+    //   tax     — money now, grumbling later
+    //   wages   — the workers' share of the take
+    //   shopTax — money from the shops in the towns
+    this.happiness = 62;
+    this.tax = 4;
+    this.wages = 5;
+    this.shopTax = 4;
+    this.revolt = null; // {nation, share, shareAt, shareArmy, startedAt} or null
+    this.revoltCooldown = 0;
+    this.rankTitle = 0; // 0..4, how the country thinks of its ruler
   }
 
   get era() {
@@ -138,6 +158,11 @@ export class Game {
     this.surrendered = new Set();
     this.eliminatedSeats = new Map(); // seat -> {by, at}
     this.melt = false; // player "army -> gold" toggle
+    // ---- the people (see Nation.happiness) ----
+    this.happinessOf = null; // cached Map<nationId, number> per substep
+    this.revolts = []; // [{by, rebelId, at}] — for the HUD and the log
+    this.pendingPeace = []; // duels: a peace that the warring sides refuse
+    this.duel = opts.duel || null; // {region, rivalId, maxBuildings, ...}
     this.ceasefireUntil = 0;
     this.openedAt = 0;
     this.ownerVersion = 1;
@@ -244,6 +269,20 @@ export class Game {
     }
   }
 
+  // A nation object for a country that was added to the world after the match
+  // started (a rebellion, a partition). Everything else in the simulation looks
+  // a nation up by id, so this is all it takes for the rebels to be real.
+  addNationFromDef(def) {
+    const n = new Nation(def, false, this.world);
+    n._era = this.era;
+    n.def = def;
+    n.cells = 0;
+    n.capital = this.world.capitalCandidate(def.id);
+    this.nations.set(n.id, n);
+    this.byId[n.id] = n;
+    return n;
+  }
+
   buildIndex() {
     const { world } = this;
     this.owners = world.owner; // mutated in place
@@ -331,6 +370,202 @@ export class Game {
       (1 + n.tech.logistics * 0.12) * (1 + n.tech.population * 0.1));
   }
 
+  // ------------------------------------------------------------- the people ---
+  //
+  // One number drives a lot: happiness. It is quoted from the three policy
+  // lines (tax, wages, shop tax) every simulation step, then spent:
+  //
+  //   • production  — resourceRate() and troopRate() multiply by it, so a
+  //                   country that squeezes its people earns more for a while
+  //                   and less once they stop working;
+  //   • revolt      — at zero the people rise: the country is renamed
+  //                   "<name> الحرة", half its land and a share of its army go
+  //                   to the rebels, and the rebels take the field;
+  //   • partition   — a revolt that is still alive after the grace period
+  //                   splits the country: the rebels' half becomes its own
+  //                   nation for good.
+  //
+  // Costs and gains are tuned so the middle of every slider is comfortable and
+  // both extremes are a decision, not a free win (see balanceOf).
+  balanceOf(n) {
+    const tax = n.tax ?? 4;
+    const wages = n.wages ?? 5;
+    const shop = n.shopTax ?? 4;
+    // Tax money: 0 at zero, +55% gold at 10, but the people hate it.
+    const gold = 1 + tax * 0.055 - wages * 0.012;
+    // Worker happiness: wages buy it, both taxes cost it. Centred so the
+    // defaults (4 / 5 / 4) read ~ +2, i.e. the country is content to start.
+    const mood = (wages - 5) * 7.5 - (tax - 4) * 9 - (shop - 4) * 3.2;
+    // Jobs: the shops pay the treasury and keep the towns busy.
+    const shops = 1 + shop * 0.03;
+    // Armed forces obey a country that is not starving: a miserable army
+    // fights worse and a happy one a little better.
+    const morale = 0.78 + (Math.max(0, Math.min(100, n.happiness ?? 62)) / 100) * 0.34;
+    return { gold, mood, shops, morale };
+  }
+
+  // Where happiness settles for the current policy, ignoring the hit of a
+  // running revolt. The HUD shows this as the "target" so the player can see
+  // where a slider is taking them before they get there.
+  driftTarget(n) {
+    const b = this.balanceOf(n);
+    const base = 62 + b.mood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
+    return Math.max(0, Math.min(100, base));
+  }
+
+  // Happiness moves toward its target slowly, 1.6 points a second: a slider is
+  // a decision that plays out over half a minute, not an instant switch. At the
+  // bottom of a slider the wait is the point — the player has time to fix it
+  // before the country snaps, and time to watch it go wrong if they do not.
+  stepHappiness(n, dt) {
+    if (n.revoltCooldown > 0) n.revoltCooldown = Math.max(0, n.revoltCooldown - dt);
+    const target = this.driftTarget(n);
+    const cur = n.happiness ?? 62;
+    // A failed push at zero must not leave the country pinned to the floor:
+    // nudge it off the bottom so the next attempt can actually happen.
+    if (cur <= 0.2 && target > cur) n.happiness = 0.4;
+    if (cur === target) return;
+    // How fast a country changes its mood. Slow enough that a slider is a
+    // decision with a consequence a few seconds later (not an instant switch),
+    // fast enough that the player sees cause and effect inside one fight: the
+    // bottom of every slider is a revolt in about half a minute.
+    const rate = target < cur ? 6 : 3; // misery spreads faster than trust
+    const next = cur + clampNum(target - cur, -rate * dt, rate * dt);
+    n.happiness = Math.round(clampNum(next, 0, 100) * 10) / 10;
+    // Grievance: how long the country has been miserable, 0..1. The rebellion
+    // draws its soldiers from the player's own army, and this is what scales the
+    // share — a people squeezed for a minute turn more men than one squeezed for
+    // five seconds. It is also what the HUD reads to warn before the fall.
+    const g = n.grievance || 0;
+    if (n.happiness < 42) n.grievance = Math.min(1, g + dt / 45);
+    else if (n.happiness > 58) n.grievance = Math.max(0, g - dt / 60);
+    if (n.happiness <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+  }
+
+  // A revolution: the people take a share of the land and of the army. The
+  // share is the size of the grievance — a country at zero is half gone. The
+  // player keeps the other half and, crucially, keeps the crown: winning the
+  // civil war ends the revolt (see checkRevoltOutcome).
+  startRevolt(n) {
+    if (!n || !n.alive || n.revolt) return null;
+    n.happiness = 0;
+    // You cannot revolt against an empire you can see the edge of, but a
+    // country of a single cell has nothing to split.
+    if (n.cells < 40) {
+      n.revoltCooldown = 45;
+      n.happiness = 6;
+      return null;
+    }
+    // A country already at zero is as angry as it gets, so the share is fixed
+    // by how much of the army the people can turn rather than by the mood
+    // number at the instant of the revolt (which is always 0 here).
+    const shareAt = 0.46;
+    // 26% of the army at a short, sharp crisis; 44% after a long one. Never
+    // more than the crown keeps, so a revolt is survivable, and never so small
+    // that the civil war is a formality.
+    const armyShare = 0.26 + Math.min(1, Math.max(0, n.grievance || 0)) * 0.18;
+    const rebel = spawnRebelNation(this, n, { shareAt, armyShare });
+    if (!rebel) return null;
+    const entry = { by: n.id, rebelId: rebel.id, at: this.time };
+    n.revolt = { ...entry, share: shareAt, shareArmy: armyShare, startedAt: this.time };
+    this.revolts.push(entry);
+    n.revoltCooldown = 90;
+    this.declareWar(rebel, n, true);
+    this.declareWar(n, rebel, true);
+    this.log(t("🔥 الثورة! {n} انتفض شعبها — {x} الحرة عليها", { n: natName(n), x: natName(rebel) }), "bad", {
+      nation: n.id,
+    });
+    this.onRevolt?.(n, rebel);
+    return rebel;
+  }
+
+  // Revolts end two ways: the crown wins the civil war, or the rebels hold on
+  // for the whole grace period and the country is cut in two for good.
+  // The crown's own goal during a civil war: hold the capital and keep more than
+  // a third of the country. Doing that for the grace period is a win too.
+  checkRevoltOutcome(n) {
+    if (!n.revolt || !n.alive) return;
+    const rebel = this.byId[n.revolt.rebelId];
+    if (!rebel || !rebel.alive) {
+      // crushed: the people go quiet for a while, out of exhaustion
+      n.revolt = null;
+      n.revoltCooldown = 150;
+      n.happiness = Math.max(n.happiness, 34);
+      n.grievance = 0;
+      this.log(t("✅ سُحقت الثورة في {n} — الشعب هدأ", { n: natName(n) }), "good", { nation: n.id });
+      this.onRevoltEnd?.(n, "crushed");
+      return;
+    }
+    // Pleasing the people is the other way out: once the mood is back and the
+    // rebel army has shrunk, the rebellion dissolves and the land returns. The
+    // player pays for it in production, which is the trade the design asks for.
+    const rebelShare = rebel.army / Math.max(1, n.army + rebel.army);
+    if ((n.happiness ?? 0) >= 52 && rebelShare < 0.34) {
+      const land = Math.round(rebel.cells);
+      n.revolt = null;
+      n.revoltCooldown = 120;
+      n.grievance = 0;
+      rebel.alive = false;
+      this.log(t("🕊️ {x} ألقى السلاح وعاد إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
+        nation: n.id,
+      });
+      this.onRevoltEnd?.(n, "appeased", land);
+      return;
+    }
+    const elapsed = this.time - n.revolt.startedAt;
+    if (elapsed < REVOLT_GRACE) return;
+    // The country divides. The rebels keep what they hold and stop being
+    // rebels: from now on it is an ordinary rival on the map.
+    n.revolt = null;
+    n.revoltCooldown = 120;
+    n.happiness = Math.max(n.happiness, 22);
+    n.grievance = 0;
+    rebel.rebel = false;
+    rebel.alive = true;
+    this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
+    this.onRevoltEnd?.(n, "split");
+  }
+
+  // What it costs to calm the street down by force (paying the wages due). The
+  // price is in gold and grows with how angry the country is, so a rich empire
+  // can buy itself out of a crisis it caused.
+  calmCost(n) {
+    const anger = 100 - Math.max(0, Math.min(100, n.happiness ?? 62));
+    return Math.round((260 + n.cells * 0.55) * (0.55 + anger / 100));
+  }
+
+  // Pay it: happiness jumps, the revolt loses its opening momentum (it keeps
+  // its land — this is appeasement, not a victory).
+  calmPeople(n) {
+    if (!n) return t("لا شيء لتهدئته");
+    const cost = this.calmCost(n);
+    if (n.gold < cost) return t("الذهب غير كافٍ");
+    n.gold -= cost;
+    n.happiness = Math.min(100, (n.happiness ?? 0) + 26);
+    if (n.revolt) {
+      // Paying the wages is the peaceful way out of a civil war: the rebels
+      // lose their reason to fight, so a large part of their army goes home and
+      // the crown gets the credit. Without this the only way out of a revolt
+      // was a war the player may not be able to win — a softlock.
+      const rebel = this.byId[n.revolt.rebelId];
+      if (rebel && rebel.alive) {
+        const desert = Math.max(1, Math.floor(rebel.army * 0.45));
+        rebel.army = Math.max(1, rebel.army - desert);
+        n.army += Math.floor(desert * 0.5);
+        n.happiness = Math.min(100, n.happiness + 8);
+      }
+      n.revoltCooldown = Math.max(n.revoltCooldown, 40);
+    }
+    this.log(t("🕊️ حكومة {n} دفعت الأجور — الشعب هدأ", { n: natName(n) }), "good", { nation: n.id });
+    return null;
+  }
+
+  // How strongly the people's mood bites on the economy, 0.45..1.3.
+  productionMult(n) {
+    const h = Math.max(0, Math.min(100, n.happiness ?? 62));
+    return 0.45 + (h / 100) * 0.85;
+  }
+
   // Recompute cached building stats after any build/upgrade/destroy.
   refreshAgg(n) {
     const agg = {
@@ -384,9 +619,17 @@ export class Game {
   resourceRate(n) {
     const agg = n.agg || { factory: 0, port: 0, lab: 0 };
     const economy = n.tech.economy || 0;
+    // The people produce: the policy lines and their mood are a multiplier on
+    // everything the country earns, not a separate number in a panel. Push the
+    // tax line and the treasury fills faster — until the street pushes back.
+    const pol = this.balanceOf(n);
+    const mood = this.productionMult(n);
+    // Towns are where the shops are: each city also pays its share of shop tax.
+    const shops = (agg.city || 0) * 0.5 * pol.shops * (n.cells > 0 ? 1 : 0);
     const gold = (B.baseGoldRate + agg.factory * B.goldPerFactory + (agg.port || 0) * B.portGold +
-      n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1);
-    const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1);
+      shops + n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1) *
+      pol.gold * mood;
+    const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1) * mood;
     return { gold, research };
   }
 
@@ -397,7 +640,10 @@ export class Game {
     const eraMult = (ERAS[this.era] || ERAS.modern).armyMult;
     const base = (B.baseTroopRate + (agg.base || 0) * B.troopRatePerBase) * (0.35 + 0.85 * fill);
     const skill = n.ai ? n.ai.skill : 1;
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1);
+    // An army is made of people too: recruits arrive slowly in a country at
+    // war with itself and quickly in one that is content.
+    const morale = this.balanceOf(n).morale;
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale;
   }
 
   attackMult(n) {
@@ -586,6 +832,11 @@ export class Game {
     // A port is a harbour: it has to touch the sea. Allowed to be placed on any
     // owned coastal cell, since the fleet needs a shore on both ends.
     if (key === "port" && !this.isCoastalCell(cell)) return t("الميناء يُبنى على الشاطئ فقط");
+    // The daily duel caps how much a side may build: the fight is the point,
+    // not an economy race behind a wall of factories.
+    if (this.duel && n.buildings.length >= duelBuildingCap(this, n)) {
+      return t("وصلت إلى حد المباني في هذه المهمة");
+    }
     return null;
   }
 
@@ -610,6 +861,11 @@ export class Game {
     const cost = this.buildPrice(n, key, 1);
     n.gold -= cost;
     const b = { key, cell, level: 1, cd: 0 };
+    // A town is named after the country it stands in — Ankara in Turkey, Berlin
+    // in Germany — and never twice: the list wraps instead of numbering.
+    if (key === "city") {
+      b.name = this._townName(cell);
+    }
     n.buildings.push(b);
     this.refreshAgg(n);
     this.stats.built++;
@@ -652,7 +908,7 @@ export class Game {
         const i = y * world.w + x;
         if (!free(i)) continue;
         if (opts.paid !== false) n.gold -= cost;
-        n.buildings.push({ key, cell: i, level: 1, cd: 0 });
+        n.buildings.push({ key, cell: i, level: 1, cd: 0, ...(key === "city" ? { name: this._townName(i) } : {}) });
         this.refreshAgg(n);
         return true;
       }
@@ -666,11 +922,20 @@ export class Game {
       const i = y * world.w + x;
       if (!free(i)) continue;
       if (opts.paid !== false) n.gold -= cost;
-      n.buildings.push({ key, cell: i, level: 1, cd: 0 });
+      n.buildings.push({ key, cell: i, level: 1, cd: 0, ...(key === "city" ? { name: this._townName(i) } : {}) });
       this.refreshAgg(n);
       return true;
     }
     return false;
+  }
+
+  // The name for a town built on this cell: the country that owns the ground
+  // decides the language of the names, the country's own list decides which.
+  _townName(cell) {
+    if (!this._cityUsed) this._cityUsed = usedCityNames(this);
+    // Named for the region, not the flag: build in Germany as Turkey and the
+    // town is still Berlin or Munich.
+    return cityName(this.world, this.world.originAt(cell), this._cityUsed);
   }
 
   upgradeBuilding(n, b) {
@@ -688,6 +953,9 @@ export class Game {
   canDeclare(a, b) {
     if (!a || !b || !a.alive || !b.alive) return false;
     if (a.id === b.id) return false;
+    // A duel is two camps that will not sit at the same table: no treaty, no
+    // alliance, no peace offer. The only end is a winner.
+    if (this.duel && duelPeaceRefused(this, a, b)) return true;
     if (a.ally.has(b.id)) return false;
     if (this.ceasefireLeft > 0) return false; // opening truce is sacred
     return true;
@@ -1745,7 +2013,19 @@ export class Game {
     return null;
   }
 
+  // In a duel a peace offer is not just refused, it is explained: the two sides
+  // are at war until one of them is gone.
+  refusePeace(a, b) {
+    if (!this.duel) return false;
+    if (!duelPeaceRefused(this, a, b)) return false;
+    if (a.isPlayer || b.isPlayer) {
+      this.log(t("🚫 المهمة اليومية: لا سلام بين المعسكرين — الحرب حتى النهاية"), "info", { nation: a.isPlayer ? a.id : b.id });
+    }
+    return true;
+  }
+
   makePeace(a, b) {
+    if (this.refusePeace(a, b)) return;
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;
@@ -2035,6 +2315,12 @@ export class Game {
       }
       if (n.army < 0) n.army = 0;
 
+      // The people: mood drifts toward what the policy earns it, and a country
+      // pushed to zero rises up. Bots run the same machinery, so an AI that
+      // fleeces its citizens can lose half its land to its own rebels.
+      this.stepHappiness(n, dt);
+      if (n.revolt) this.checkRevoltOutcome(n);
+
       // building cooldowns
       for (const b of n.buildings) {
         if (b.cd > 0) b.cd = Math.max(0, b.cd - dt);
@@ -2046,6 +2332,14 @@ export class Game {
       // players were the only thing happening. The lobby only matters during
       // the lobby phase, which is already frozen above (onlinePhase check).
       if (!n.isPlayer && n.ai && !n.ai.lite) this.stepAI(n, dt);
+      if (!n.isPlayer && n.ai) {
+        // Bots are not immune to their own people: they keep a policy line too,
+        // centred on the same defaults a player starts with, and a warlord
+        // personality now and then squeezes harder (and pays for it).
+        n.tax = n.ai.personality === "trader" ? 5 : n.ai.personality === "warlord" ? 6 : 4;
+        n.wages = n.ai.personality === "warlord" ? 4 : 5;
+        n.shopTax = n.ai.personality === "builder" ? 5 : 4;
+      }
     }
 
     // combat
@@ -2712,7 +3006,14 @@ export class Game {
         // who the human has touched — without it a reload would make the bots
         // forget they are allowed to fight back
         provoked: n.provoked ? [...n.provoked] : [],
-        buildings: n.buildings.map((b) => [b.key, b.cell, b.level, Math.round(b.cd * 10) / 10]),
+        buildings: n.buildings.map((b) => [b.key, b.cell, b.level, Math.round(b.cd * 10) / 10, b.name || null]),
+        happiness: Math.round((n.happiness ?? 62) * 10) / 10,
+        tax: n.tax, wages: n.wages, shopTax: n.shopTax,
+        revolt: n.revolt ? { rebelId: n.revolt.rebelId, startedAt: n.revolt.startedAt } : null,
+        revoltCooldown: n.revoltCooldown,
+        grievance: Math.round((n.grievance || 0) * 100) / 100,
+        duelSide: n.duelSide || 0,
+        rebel: !!n.rebel,
         stats: n.stats,
         originalCells: n.originalCells,
         ai: n.ai
@@ -2801,7 +3102,16 @@ export class Game {
         stats: ns.stats,
         originalCells: ns.originalCells,
       });
-      n.buildings = ns.buildings.map(([key, cell, level, cd]) => ({ key, cell, level, cd }));
+      n.buildings = ns.buildings.map(([key, cell, level, cd, name]) => ({ key, cell, level, cd, name: name || null }));
+      n.happiness = ns.happiness ?? 62;
+      n.grievance = ns.grievance || 0;
+      if (ns.tax != null) n.tax = ns.tax;
+      if (ns.wages != null) n.wages = ns.wages;
+      if (ns.shopTax != null) n.shopTax = ns.shopTax;
+      n.revoltCooldown = ns.revoltCooldown || 0;
+      n.duelSide = ns.duelSide || 0;
+      n.rebel = !!ns.rebel;
+      if (ns.revolt) n.revolt = { ...ns.revolt, share: 0.42, shareArmy: 0.3 };
       if (ns.ai) n.ai = { ...ns.ai, target: -1 };
       game.nations.set(n.id, n);
       game.byId[n.id] = n;

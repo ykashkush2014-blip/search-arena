@@ -206,3 +206,13 @@ export function dailyChallenge(dateKey) {
   const nationIdx = (seed >>> 5) % 236;
   return { ...twist, seed, nationIdx, dateKey };
 }
+
+// Twists for the daily mission (two camps, one continent). Kept small and
+// legible: each one changes how the mission must be fought, not the rules.
+export const DUEL_TWISTS = [
+  { id: "plain", ar: t("حرب مباشرة"), blurb: "لا مفاجآت: ابنِ ما يكفي وقاتل.", extraBuildings: 0 },
+  { id: "siege", ar: t("حصار"), blurb: "حدّ بناء أقل — الاقتصاد في الخلفية.", extraBuildings: -4 },
+  { id: "rush", ar: t("هجوم خاطف"), blurb: "تبدأ بذهب إضافي لبناء أول جيش.", extraBuildings: 0, gold: 2600 },
+  { id: "fortress", ar: t("خط محصّن"), blurb: "تبدأ بمخابئ على الحدود.", extraBuildings: 1, startBuildings: ["bunker", "bunker"] },
+  { id: "industry", ar: t("قاعدة صناعية"), blurb: "مصنعان مجانًا، لكن العدو أكبر.", extraBuildings: 2, startBuildings: ["factory", "factory"] },
+];

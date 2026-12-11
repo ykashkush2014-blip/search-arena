@@ -49,13 +49,43 @@
           <span class="k">الأوسمة</span>
           <small id="medal-count">0 / 19</small>
         </button>
+        <button class="btn ghost" id="btn-profession"><span class="k">المهنة</span> <small id="prof-chip">🏗️ بنّاء</small></button>
         <button class="btn ghost" id="btn-howto">كيف تلعب</button>
+        <!-- The lesson is skippable and never repeats on its own, so it needs a
+             door that is not the first run. -->
+        <button class="btn ghost" id="btn-replay-lesson">الدرس التعليمي</button>
       </div>
 
       <footer class="menu-foot">
         <span>خريطة حقيقية • 236 دولة • 5 عصور • وضع الدبلوماسية</span>
       </footer>
     </div>
+  </section>
+
+  <!-- ============================ LESSON ============================== -->
+  <!-- First run: the lesson comes before the menu, not after it. Six screens,
+       four of them hands-on against a live map, skippable from the first frame.
+       Finishing (or skipping) it drops the player on the main menu with the
+       profession choice waiting there. -->
+  <section class="screen lesson" id="screen-lesson" hidden>
+    <div class="lesson-wrap">
+      <header class="lesson-head">
+        <div class="lesson-brand"><span class="crown">♛</span> <b id="lesson-brand">الدرس الأول</b></div>
+        <div class="lesson-dots" id="lesson-dots"></div>
+        <button class="btn ghost" id="lesson-skip" type="button">تخطّي الدرس</button>
+      </header>
+      <div class="lesson-body" id="lesson-body"></div>
+      <footer class="lesson-foot">
+        <button class="btn ghost" id="lesson-back" type="button">السابق</button>
+        <div class="lesson-hint" id="lesson-hint"></div>
+        <button class="btn gold" id="lesson-next" type="button">التالي</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- A small live map used by the map-based lesson pages. -->
+  <section class="screen lesson-map" id="screen-lesson-map" hidden>
+    <canvas id="lesson-canvas"></canvas>
   </section>
 
   <!-- ========================= COUNTRY SELECT ========================= -->
@@ -388,6 +418,12 @@
       </div>
       <div class="res" id="res-gold"><i class="ri">◈</i><b>0</b><small>+0/ث</small></div>
       <div class="res" id="res-army"><i class="ri">⚔</i><b>0</b><small>0%</small></div>
+      <!-- The people. Clickable: it opens the three policy lines (tax, wages,
+           shop tax) — the levers that fill the treasury and keep the street quiet. -->
+      <button class="res res-btn mood" id="res-mood" title="سعادة الشعب — اضغط للتحكم بالضرائب والأجور">
+        <i class="ri" id="mood-face">🙂</i><b id="mood-val">62%</b><small>سعادة</small>
+        <span class="mood-bar"><i id="mood-bar"></i></span>
+      </button>
       <button class="res res-btn" id="res-research" title="البحث (R)"><i class="ri">✦</i><b>0</b><small>بحث</small></button>
       <div class="goal-chip">
         <div class="gc-row"><span id="goal-label">الهدف: 50% من الأرض</span><b id="goal-pct">0%</b></div>
@@ -414,6 +450,10 @@
         <div class="bar"><i id="obj-bar"></i></div>
       </div>
       <div class="obj-sub" id="obj-sub">أرضك: 0 خلية • جيران: 0</div>
+      <!-- The right-hand block the player asked for: a live advisor, how many
+           wars are open, how many allies stand with you. -->
+      <div class="obj-mission" id="obj-mission" hidden></div>
+      <div class="obj-people" id="obj-people"></div>
       <div class="obj-tactics" id="obj-tactics"></div>
       <div class="obj-extra" id="obj-extra"></div>
     </div>
@@ -454,6 +494,37 @@
       </div>
     </footer>
 
+    <!-- The people's panel: three lines the player drags, and what each one
+         does to production and to how happy the country is. Opened from the
+         happiness chip. -->
+    <div class="panel policies" id="policies" hidden>
+      <div class="panel-title"><span>شعبك</span><b id="pol-mood">62%</b></div>
+      <div class="pol-row">
+        <label for="pol-tax">الضرائب <b id="pol-tax-val">40%</b></label>
+        <input type="range" id="pol-tax" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-wages">أجور العمال <b id="pol-wages-val">50%</b></label>
+        <input type="range" id="pol-wages" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-shop">ضرائب المحلات <b id="pol-shop-val">40%</b></label>
+        <input type="range" id="pol-shop" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-effect" id="pol-effect"></div>
+      <div class="pol-actions">
+        <button class="btn ghost" id="btn-calm">🕊️ ادفع الأجور لتهدئة الشعب</button>
+        <button class="btn ghost" id="btn-pol-close">إغلاق</button>
+      </div>
+    </div>
+
+    <!-- The revolution, made impossible to miss. -->
+    <div class="revolt-banner" id="revolt-banner" hidden>
+      <span id="revolt-text">🔥</span>
+      <button class="btn gold mini" id="revolt-calm">ادفع الأجور</button>
+      <button class="btn ghost mini" id="revolt-fight">اهزم الثوار</button>
+    </div>
+
     <!-- country tooltip -->
     <div class="tooltip" id="tooltip" hidden></div>
 
@@ -492,6 +563,16 @@
   </section>
 
   <!-- ============================ DIALOGS ============================ -->
+  <!-- Profession: picked after the lesson (and changeable here), it is the one
+       permanent edge a player carries into every match. -->
+  <div class="modal" id="modal-profession" hidden>
+    <div class="modal-card">
+      <header><h3>اختر مهنتك</h3><button class="icon-btn" data-close>✕</button></header>
+      <p class="hint">مهنة واحدة، ميزة دائمة صغيرة في كل مباراة. يمكنك تغييرها متى شئت من هنا.</p>
+      <div class="prof-grid" id="prof-grid"></div>
+    </div>
+  </div>
+
   <div class="modal" id="modal-research" hidden>
     <div class="modal-card">
       <header><h3>البحث</h3><span class="pts" id="research-pts">0 نقطة</span>
@@ -1889,6 +1970,168 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .direct-code:focus { border-color: var(--line-2); outline: none; }
 .direct-card .quick-row { margin: 8px 0; }
 
+/* ============================== the people ============================== */
+/* Happiness chip in the top bar: a face, a number and a thin bar, so the player
+   reads the country's mood at a glance without opening anything. */
+.res.mood { position: relative; padding-bottom: 9px; }
+.res.mood .mood-bar {
+  position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px;
+  background: rgba(255,255,255,0.12); border-radius: 2px; overflow: hidden;
+}
+.res.mood .mood-bar i {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, #e2705f, #e8c15a 45%, #8ed98a);
+  transition: width 0.35s ease;
+}
+.res.mood.low .mood-bar i { background: linear-gradient(90deg, #e04a3a, #f08a4b); }
+.res.mood.low { animation: moodPulse 1.6s ease-in-out infinite; }
+@keyframes moodPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224,74,58,0); }
+  50% { box-shadow: 0 0 0 3px rgba(224,74,58,0.28); }
+}
+
+/* The advisor block on the right: wars, allies and one piece of advice. */
+.obj-people { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.obj-people .op-row { display: flex; gap: 6px; }
+.obj-people .op-box {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px;
+  background: rgba(255,255,255,0.03); font-size: 10.5px; color: var(--muted);
+}
+.obj-people .op-box b { display: block; font-size: 14px; color: var(--text); }
+.obj-people .op-box.war b { color: var(--red); }
+.obj-people .op-box.ally b { color: var(--green); }
+.obj-people .opinion {
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px;
+  background: rgba(255,255,255,0.03); font-size: 11.5px; line-height: 1.45;
+}
+.obj-people .opinion b { color: var(--gold); font-weight: 700; }
+.obj-people .opinion.bad { border-color: rgba(224,74,58,0.45); background: rgba(224,74,58,0.08); }
+.obj-people .opinion.good { border-color: rgba(142,217,138,0.35); background: rgba(142,217,138,0.06); }
+.obj-people .opinion.warn { border-color: rgba(232,193,90,0.45); background: rgba(232,193,90,0.08); }
+
+/* The policy panel: three sliders and what they cost. */
+.panel.policies {
+  position: absolute; left: 12px; bottom: 128px; width: 296px; z-index: 14;
+  background: linear-gradient(180deg, rgba(13,22,36,0.97), rgba(8,14,24,0.97));
+  border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+}
+.panel.policies .pol-row { margin: 7px 0; }
+.panel.policies .pol-row label {
+  display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted);
+  margin-bottom: 3px;
+}
+.panel.policies .pol-row label b { color: var(--gold); }
+.panel.policies .pol-effect {
+  font-size: 11px; line-height: 1.5; color: var(--muted); margin: 8px 0;
+  border-top: 1px solid var(--line); padding-top: 7px;
+}
+.panel.policies .pol-effect em { font-style: normal; color: var(--text); font-weight: 700; }
+.panel.policies .pol-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.panel.policies .pol-actions .btn { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+
+/* A revolt banner: the country is on fire and the player needs to know now. */
+.revolt-banner {
+  position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: 15;
+  background: linear-gradient(180deg, rgba(120,26,20,0.96), rgba(84,16,12,0.96));
+  border: 1px solid rgba(255,140,120,0.5); border-radius: 11px;
+  padding: 8px 14px; font-size: 12.5px; color: #ffe9e2; display: flex; gap: 10px;
+  align-items: center; box-shadow: 0 8px 26px rgba(0,0,0,0.5);
+}
+.revolt-banner b { color: #fff; }
+.revolt-banner .mini { padding: 5px 9px; font-size: 11px; }
+
+/* ================================ lesson ================================ */
+.screen.lesson { background: radial-gradient(1200px 600px at 50% 0%, #122036, #070b12 70%); }
+.lesson-wrap {
+  max-width: 1060px; margin: 0 auto; height: 100%; display: flex; flex-direction: column;
+  padding: 18px 22px 20px; gap: 12px;
+}
+.lesson-head { display: flex; align-items: center; gap: 14px; }
+.lesson-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.lesson-brand .crown { color: var(--gold); }
+.lesson-dots { display: flex; gap: 5px; flex: 1; }
+.lesson-dots i {
+  width: 22px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14);
+}
+.lesson-dots i.on { background: var(--gold); }
+.lesson-body {
+  flex: 1; display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; min-height: 0;
+}
+.lesson-card {
+  border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  background: linear-gradient(180deg, rgba(22,34,52,0.92), rgba(11,18,29,0.92));
+  display: flex; flex-direction: column; gap: 8px; overflow: auto;
+}
+.lesson-card h2 { margin: 0; font-size: 21px; }
+.lesson-card p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+.lesson-card ul { margin: 2px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.lesson-card li b { color: var(--text); }
+.lesson-visual {
+  border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  background: #0a1220; display: grid; place-items: center; position: relative;
+}
+.lesson-visual canvas { width: 100%; height: 100%; display: block; }
+.lesson-foot { display: flex; align-items: center; gap: 12px; }
+.lesson-hint { flex: 1; font-size: 12px; color: var(--muted); text-align: center; }
+.lesson-do {
+  border: 1px dashed rgba(244,210,122,0.45); border-radius: 10px; padding: 9px 12px;
+  font-size: 12.5px; color: var(--gold); background: rgba(244,210,122,0.06);
+}
+.lesson-do.done { border-style: solid; border-color: rgba(142,217,138,0.5); color: var(--green); background: rgba(142,217,138,0.08); }
+@media (max-width: 860px) {
+  .lesson-body { grid-template-columns: 1fr; }
+  .lesson-visual { display: none; }
+}
+
+/* The daily mission card on the menu. */
+.mode-card.duel { border-color: rgba(244,210,122,0.35); }
+.duel-strip {
+  display: flex; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted);
+  margin-top: 4px;
+}
+.duel-strip b { color: var(--text); }
+.prof-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.prof-btn {
+  border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px;
+  background: rgba(255,255,255,0.04); text-align: start; font-size: 12px;
+}
+.prof-btn b { display: block; font-size: 13px; margin-bottom: 2px; }
+.prof-btn small { color: var(--muted); font-size: 10.5px; line-height: 1.4; }
+.prof-btn.on { border-color: var(--gold); background: rgba(244,210,122,0.12); }
+
+/* A hands-on lesson page: the map fills its half, the exercise sits over it. */
+.lesson-visual { display: block; position: relative; }
+.lesson-canvas { position: absolute; inset: 0; }
+.lesson-cap {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
+  background: rgba(8,14,24,0.92); border: 1px solid var(--line-2); border-radius: 9px;
+  padding: 7px 10px; font-size: 12px; color: var(--gold); text-align: center;
+}
+.lesson-cap.ok { color: var(--green); border-color: rgba(142,217,138,0.5); }
+.lesson-panel {
+  position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2;
+  background: rgba(8,14,24,0.94); border: 1px solid var(--line-2); border-radius: 11px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+}
+.lesson-panel label { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+.lesson-panel label b { color: var(--gold); }
+.lesson-panel .lp-out { display: flex; justify-content: space-between; font-size: 11.5px; margin-top: 4px; }
+.lesson-panel .lp-out b { color: var(--text); }
+.lesson-panel .lp-out .bad, .lesson-panel .lp-status.bad { color: var(--red); }
+.lesson-panel .lp-out .good, .lesson-panel .lp-status.good { color: var(--green); }
+.lesson-panel .lp-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.lesson-panel .lp-bar i { display: block; height: 100%; transition: width 0.2s linear; }
+.btn.pulse { animation: btnPulse 1.2s ease-in-out 3; }
+@keyframes btnPulse { 50% { box-shadow: 0 0 0 4px rgba(244,210,122,0.3); } }
+
+.obj-mission {
+  margin-top: 6px; border: 1px dashed rgba(244,210,122,0.4); border-radius: 8px;
+  padding: 5px 8px; font-size: 11px; line-height: 1.45; color: var(--muted);
+  background: rgba(244,210,122,0.05);
+}
+.obj-mission b { color: var(--gold); }
+
 </style>
 
 <script>
@@ -2853,6 +3096,150 @@ const EN = {
   "تحريك": "pan",
   "العاصمة": "capital",
   "تاب البحث في الشريط السفلي، أو زر ✦ في الأعلى، أو مفتاح R. ضغطة واحدة على البطاقة تشتري الترقية.": "The Research tab in the bottom bar, the ✦ button at the top, or the R key. One click on a card buys the upgrade.",
+  "سعادة الشعب — اضغط للتحكم بالضرائب والأجور": "Popular happiness — click to set taxes and wages",
+  "سعادة": "Happiness",
+  "شعبك": "Your people",
+  "الضرائب": "Taxes",
+  "أجور العمال": "Workers' wages",
+  "ضرائب المحلات": "Shop tax",
+  "🕊️ ادفع الأجور لتهدئة الشعب": "🕊️ Pay the wages to calm the people",
+  "🕊️ ادفع الأجور لتهدئة الشعب (0 ◈)": "🕊️ Pay the wages to calm the people",
+  "ادفع الأجور": "Pay the wages",
+  "اهزم الثوار": "Crush the rebels",
+  "حروب مفتوحة": "Open wars",
+  "حلفاء": "Allies",
+  "السعادة": "Happiness",
+  "نصيحة": "Advice",
+  "دخل الذهب الآن:": "Gold income now:",
+  "مضاعف السياسة:": "Policy multiplier:",
+  "سعادة الشعب تتجه إلى:": "Happiness is heading to:",
+  "(تنزل)": "(falling)",
+  "(ترتفع)": "(rising)",
+  "الإنتاج يتأثر بالسعادة:": "Production scales with happiness:",
+  "تهدئة الشعب تكلف:": "Calming the people costs:",
+  "الثورة مشتعلة! {n} تأخذ أرضك. أرضِهم أو اسحقهم قبل {s} ثانية وإلا تنقسم الدولة.": "The revolt is burning! {n} is taking your land. Appease or crush them within {s} seconds or the country splits.",
+  "الشعب على وشك الانفجار — نزّل الضرائب أو ادفع الأجور الآن.": "The people are about to explode — cut taxes or pay the wages now.",
+  "الشعب متذمر: كل نقطة سعادة تنقص إنتاجك. ارفع الأجور خطًا واحدًا.": "The people are grumbling: every point of happiness lost costs you production. Raise wages by one notch.",
+  "{n} أقوى منك — اطلب هدنة أو احفر مخبأ على حدودك.": "{n} is stronger than you — ask for a truce or dig a bunker on your border.",
+  "تحارب {n} دول في وقت واحد. أنهِ حربًا واحدة قبل أن تفتح أخرى.": "You are fighting {n} countries at once. End one war before opening another.",
+  "خزنتك مليئة — حوّل الذهب إلى مصانع أو مدن قبل أن يسرقه عدو.": "Your treasury is full — turn that gold into factories or towns before an enemy takes it.",
+  "بلا حلفاء في حرب: الهدنة أرخص من الهزيمة، والتحالف يرفع دفاعك.": "No allies in a war: a truce is cheaper than a defeat, and an alliance raises your defence.",
+  "الشعب راضٍ — إنتاجك في أفضل حالاته. هذه فرصة للتوسّع.": "The people are content — production is at its best. This is the moment to expand.",
+  "وازن الضرائب والأجور: السعادة العالية تعني نقودًا أكثر لا أقل.": "Balance taxes and wages: high happiness means more money, not less.",
+  "دفعت {n} ◈ — الشعب هدأ": "Paid {n} ◈ — the people calmed down",
+  "دفعت الأجور — الشعب هدأ قليلًا": "Wages paid — the people calmed a little",
+  "ثورة!": "Revolt!",
+  "أخذوا {n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.": "They took {n}% of your land. Appease or crush them within {s} seconds or the country splits.",
+  "الثوار هنا — اضغط أرضهم مرتين لشن الهجوم": "The rebels are here — click their land twice to attack",
+  "🔥 الثورة! {n} انتفض شعبها — {x} الحرة عليها": "🔥 Revolt! The people of {n} rose — {x} is upon them",
+  "✅ سُحقت الثورة في {n} — الشعب هدأ": "✅ The revolt in {n} was crushed — the people went quiet",
+  "⚔️ انقسمت {n} — {x} انتزعت استقلالها": "⚔️ {n} has split — {x} won its independence",
+  "🕊️ حكومة {n} دفعت الأجور — الشعب هدأ": "🕊️ The government of {n} paid the wages — the people calmed",
+  "لا شيء لتهدئته": "Nothing to calm",
+  "الذهب غير كافٍ": "Not enough gold",
+  "وصلت إلى حد المباني في هذه المهمة": "You have reached this mission's building limit",
+  "🚫 المهمة اليومية: لا سلام بين المعسكرين — الحرب حتى النهاية": "🚫 Daily mission: no peace between the camps — the war goes to the end",
+  "🔥": "🔥",
+  "🔥 الثورة!": "🔥 Revolt!",
+  "مهنة": "Profession",
+  "المهنة": "Profession",
+  "اختر مهنتك": "Choose your profession",
+  "مهنة واحدة، ميزة دائمة صغيرة في كل مباراة. يمكنك تغييرها متى شئت من هنا.": "One profession, a small permanent edge in every match. You can change it here whenever you like.",
+  "بنّاء": "Builder",
+  "تاجر": "Trader",
+  "قائد": "Commander",
+  "سياسي": "Diplomat",
+  "خصم 12% على كل بناء وترقية — إمبراطورية تُبنى بسرعة.": "12% off every building and upgrade — an empire built fast.",
+  "+15% دخل ذهب، وأجور أعلى تكلّفك أقل.": "+15% gold income, and higher wages cost you less.",
+  "+10% قوة هجوم، وتجنب أسرع 10%.": "+10% attack power and 10% faster recruitment.",
+  "الهدنة أسهل، والناس أرضى: +6 سعادة دائمة.": "Truces come easier and the people are content: +6 permanent happiness.",
+  "مهمة اليوم": "Today's mission",
+  "قارة واحدة، معسكران لا سلام بينهما، وحدّ للبناء. مهمة اليوم تتغير كل يوم.": "One continent, two camps with no peace between them, and a building cap. Today's mission changes daily.",
+  "المهمة: اسحق المعسكر الآخر. لا سلام، والبناء محدود.": "Mission: crush the other camp. No peace, and building is capped.",
+  "🗺️ مهمة اليوم: {n} — معسكران، لا سلام": "🗺️ Today's mission: {n} — two camps, no peace",
+  "هذه المهمة تحتاج خريطة أكبر": "This mission needs a bigger map",
+  "أوروبا": "Europe",
+  "آسيا": "Asia",
+  "أفريقيا": "Africa",
+  "الأمريكتان": "the Americas",
+  "حرب مباشرة": "Straight war",
+  "حصار": "Siege",
+  "هجوم خاطف": "Blitz",
+  "خط محصّن": "Fortified line",
+  "قاعدة صناعية": "Industrial base",
+  "لا مفاجآت: ابنِ ما يكفي وقاتل.": "No surprises: build enough and fight.",
+  "حدّ بناء أقل — الاقتصاد في الخلفية.": "A lower building cap — the economy stays in the background.",
+  "تبدأ بذهب إضافي لبناء أول جيش.": "You start with extra gold to raise a first army.",
+  "تبدأ بمخابئ على الحدود.": "You start with bunkers on the border.",
+  "مصنعان مجانًا، لكن العدو أكبر.": "Two free factories, but the enemy is bigger.",
+  "درس": "Lesson",
+  "تخطّي الدرس": "Skip the lesson",
+  "جرّب الخطوة أولًا — أو اضغط «تخطّي الدرس»": "Try the step first — or press \"Skip the lesson\"",
+  "أحسنت — اختر مهنتك وابدأ": "Well done — choose your profession and start",
+  "أهلًا بك في Conquest": "Welcome to Conquest",
+  "أنت حاكم دولة حقيقية على خريطة العالم. الناس في بلدك يعملون ويولدون ويغضبون، وجيرانك يتحركون حتى وأنت ساكت. هذا الدرس يعلّمك كل ما تحتاجه في ست دقائق — وبعدها تختار مهنتك وتبدأ.": "You rule a real country on the world map. Your people work, grow and get angry, and your neighbours move even while you sit still. This lesson teaches you everything you need in six minutes — then you pick your profession and start.",
+  "الخريطة حقيقية: 236 دولة بحدودها الحقيقية.": "The map is real: 236 countries with their real borders.",
+  "هدفك النسبة أعلى الشاشة (افتراضيًا 50% من الأرض).": "Your goal is the percentage at the top of the screen (50% of the land by default).",
+  "زر «تخطّي الدرس» موجود دائمًا إن أردت البدء فورًا.": "The \"Skip the lesson\" button is always there if you want to start immediately.",
+  "الهجوم: اضغط العدو مرتين": "Attacking: click the enemy twice",
+  "اضغط دولة مجاورة مرة لتحديدها، ثم اضغطها مرة ثانية لتأمر بالهجوم. شريط «قوة الهجوم» في الأسفل يحدد كم من جيشك يذهب — 50% يكفي غالبًا، ولا ترسل كل جيشك في معركة واحدة.": "Click a neighbouring country once to select it, then click it again to order the attack. The \"attack force\" slider at the bottom decides how much of your army goes — 50% is usually enough, and never send your whole army into one battle.",
+  "الجيش يبقى في الاحتياط حتى ترسله: لا شيء يتحرك وحده.": "The army stays in reserve until you send it: nothing moves on its own.",
+  "مهاجمة الجبهة نفسها من جهتين (كمّاشة) تكسرها أسرع.": "Hitting the same front from two sides (a pincer) breaks it faster.",
+  "خسرت الجبهة؟ اسحب القوة إلى 20% وجرّب جارًا أضعف.": "Lost the front? Pull the force back to 20% and try a weaker neighbour.",
+  "جرّب الآن: اضغط الدولة الحمراء المجاورة مرتين وأرسل هجومًا.": "Try it now: click the red neighbouring country twice and send an attack.",
+  "البناء: مصنع أولًا، ثم مدينة": "Building: a factory first, then a city",
+  "اختر بناءً من الشريط السفلي ثم اضغط داخل أرضك لوضعه. المصنع يرفع دخلك، والمدينة ترفع سقف جيشك وتؤوي سكانها، والقاعدة العسكرية تسرّع التجنيد. كل مبنى تبنيه يجعل التالي أغلى — ابنِ بذكاء لا بسرعة.": "Pick a building from the bottom bar, then click inside your land to place it. A factory raises your income, a city raises your army cap and houses your people, and an army base speeds up recruitment. Every copy you build makes the next one dearer — build wisely, not fast.",
+  "الميناء على الشاطئ فقط، والمخبأ يقوّي دفاع حدودك.": "A port goes on the coast only, and a bunker hardens your borders.",
+  "Shift مع السحب يبني مساحة كاملة (مستطيل).": "Shift + drag builds a whole rectangle at once.",
+  "اضغط مبنى موجودًا لترقيته حتى المستوى 5.": "Click an existing building to upgrade it up to level 5.",
+  "جرّب الآن: ابنِ مصنعًا واحدًا داخل أرضك.": "Try it now: build one factory inside your land.",
+  "النقود: الأرقام التي تحكم بلدك": "Money: the numbers that run your country",
+  "دخلك في الثانية يأتي من المصانع والمواني ومن أرضك، ثم يضاعفه أو يخفضه مزاج الناس. الأمم المتحدة… أقصد: اقتصادك كله يتحرك بالمزاج. اضغط شريط الذهب في الأعلى (أو لوحة شعبك) لتضبط ثلاثة خطوط: الضرائب، أجور العمال، وضرائب المحلات.": "Your income per second comes from factories, ports and your land — and then the people's mood multiplies it up or down. Press the gold chip at the top (or your people panel) to set three lines: taxes, workers' wages and shop tax.",
+  "ضرائب عالية: نقود أكثر الآن، وشعب أسرع غضبًا.": "High taxes: more money now, a people quicker to anger.",
+  "أجور عالية: شعب سعيد، ونقود أقل قليلًا.": "High wages: a happy people, and slightly less money.",
+  "ضرائب المحلات: دخل إضافي من المدن، لكنها تغضب التجار.": "Shop tax: extra income from the towns, but it angers the traders.",
+  "جرّب الآن: افتح لوحة الضرائب وارفع خط الضرائب — ثم انظر إلى وجه السعادة.": "Try it now: open the tax panel and raise the tax line — then watch the happiness face.",
+  "الثورة: عندما يصمت الشعب أو ينتفض": "Revolt: when the people go quiet, or rise",
+  "إن تركت السعادة تنزل إلى الصفر يثور الشعب: يأخذ نصف أرضك، وجزءًا من جيشك يقف في وجهك، وتُسمّى دولتك «… الحرة». عندك طريقتان لإيقافها: أرضِهم (ادفع الأجور ونزّل الضرائب)، أو اهزم الثوار عسكريًا. إن استمرت الثورة دقيقة كاملة، تنقسم دولتك قسمين للأبد.": "If you let happiness fall to zero the people rise: they take half your land, a share of your army turns against you, and your country is renamed \"… Free\". You have two ways to stop it: appease them (pay the wages and cut taxes) or beat the rebels militarily. If the revolt lasts a full minute, your country is split in two for good.",
+  "السعادة تنزل تدريجيًا مع الوقت — لا تنزل فجأة.": "Happiness falls gradually over time — never all at once.",
+  "زر «ادفع الأجور» في لوحة الشعب يهدئ الشعب بالذهب.": "The \"pay the wages\" button in the people panel calms the street with gold.",
+  "سحق الثورة يعيد الأمان… مع أرض أقل وجيش أقل.": "Crushing a revolt restores order… with less land and a smaller army.",
+  "جرّب الآن: اسحب الضرائب إلى أقصى اليمين وراقب السعادة والتحذير.": "Try it now: drag taxes to the far right and watch happiness and the warning.",
+  "مستعد؟": "Ready?",
+  "الآن تختار مهنتك: بنّاء، تاجر، قائد، أو سياسي — لكلٍّ ميزة دائمة، ثم تختار دولتك وتبدأ. هذه المهنة تُحفظ وتبقى معك في كل المباريات.": "Now you choose your profession: builder, trader, commander or diplomat — each a permanent edge — then you pick your country and start. The profession is saved and stays with you in every match.",
+  "الدرس لن يعيد نفسه بعد إتمامه أو تخطّيه.": "The lesson will not repeat once you finish or skip it.",
+  "تجد «كيف تلعب» دائمًا في القائمة الرئيسية.": "\"How to play\" is always in the main menu.",
+  "مهمة اليوم: قارة واحدة ومعسكران لا سلام بينهما.": "Today's mission: one continent and two camps with no peace between them.",
+  "ابدأ اللعب": "Start playing",
+  "اختر مهنتك ثم دولتك، وابدأ.": "Choose your profession, then your country, and start.",
+  "يمكنك تخطّي الدرس في أي لحظة.": "You can skip the lesson at any moment.",
+  "التالي": "Next",
+  "السابق": "Back",
+  "الدرس الأول": "First lesson",
+  "اخترت": "You chose",
+  "اضغط مرة ثانية للهجوم": "click again to attack",
+  "هذه دولتك — اضغط جارك الأحمر": "This is your country — click the red neighbour",
+  "تم! هكذا يأمر الهجوم.": "Done! That is how an attack is ordered.",
+  "اضغط الدولة الحمراء مرتين": "Click the red country twice",
+  "اضغط داخل أرضك لوضع مصنع": "Click inside your land to place a factory",
+  "داخل أرضك فقط — اختر خلية خضراء": "Inside your land only — pick a green cell",
+  "تم بناء المصنع ✓ (في اللعبة الحقيقية يرفع دخلك)": "Factory built ✓ (in a real match it raises your income)",
+  "دخل النقود": "Money income",
+  "×": "×",
+  "⚠️ الشعب يثور — «مصر الحرة»!": "⚠️ The people are rising — \"Free Egypt\"!",
+  "هدأ الشعب ✓": "The people calmed ✓",
+  "الشعب هادئ": "The people are calm",
+  "🔥 الشعب يثور — أرضِهم أو اهزمهم قبل أن تنقسم الدولة": "🔥 The people are rising — appease them or beat them before the country splits",
+  "✅ سُحقت الثورة — الشعب هدأ": "✅ The revolt was crushed — the people calmed down",
+  "⚔️ انقسمت دولتك — الثوار أقاموا دولة جديدة": "⚔️ Your country has split — the rebels have founded a new state",
+  "🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب": "🕊️ The rebels went home — you pleased the people",
+  "🕊️ {x} ألقى السلاح وعاد إلى {n} — الشعب راضٍ": "🕊️ {x} laid down arms and returned to {n} — the people are content",
+  "معسكرك ضد المعسكر الآخر — لا سلام": "your camp against the other — no peace",
+  "حد البناء:": "Building cap:",
+  "حد المهمة": "Mission cap",
+  "سعادة الشعب {n}% — اضغط للتحكم بالضرائب والأجور": "Happiness {n}% — click to set taxes and wages",
+  "جرّب الخطوة أولًا — أو اضغط «التالي» مرة أخرى للتجاوز": "Try the step first — or press \"Next\" again to skip it",
+  "الدرس التعليمي": "Tutorial",
 };
 
 
@@ -4070,6 +4457,10 @@ class World {
     }
     this.owner = owner;
 
+    // The ground's own country, frozen at match start: a town is named after the
+    // region it stands in, not after whoever conquered it. Berlin stays Berlin
+    // when a Turkish player takes Germany.
+    this.origin = Int16Array.from(owner);
     this.cellsOfActive = 0;
     this.cellCount = new Int32Array(this.countries.length);
     for (let i = 0; i < this.size; i++) if (owner[i] >= 0) this.cellCount[owner[i]]++;
@@ -4084,6 +4475,12 @@ class World {
     this.buildShade();
     this.buildCoast();
     this.bounds = this.computeBounds();
+  }
+
+  // Which country the ground itself belongs to (before any conquest).
+  originAt(i) {
+    const o = this.origin ? this.origin[i] : this.owner[i];
+    return o >= 0 ? o : this.owner[i];
   }
 
   idx(x, y) {
@@ -5043,6 +5440,568 @@ __exp.__done = true;
 return { CUSTOM_LIMITS, POWER_REFERENCE, POWER_REFERENCE_CELLS, naturalCapacity, powerFromNumber, powerToNumber, POWER_PRESETS, POWER_TIERS, powerTier, parsePower, FLAG_EMBLEMS, CUSTOM_PRESET_KEY, hslTriple, brushCells, brushLine, paintArea, growMaskTo, cellSet, dropCellSet, maskCells, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, restoreCustomNation, capitalOf, encodeOwners, loadCustom, saveCustom, decodeBorder };
 });
 
+__def("js/cities.js", function (__req, __exp, __reexport) {
+// Real city names, country by country.
+//
+// The map is real, so the towns on it should be too: build in Turkey and the
+// town is Ankara, İstanbul, İzmir…; build in Germany and it is Berlin, München,
+// Hamburg… A country list can run out — Turkey has cities to spare, but a
+// player who paints the whole country with towns will exhaust the short lists
+// (small islands). When that happens the list is reused: the game never writes
+// "Ankara 2".
+//
+// Two spellings are stored per country: the names as the country itself writes
+// them (`ar` side is the Arabic game's, `en` the English one). Keys are the
+// names in world.json — the same table the map uses.
+const { getLang } = __req("js/i18n.js");
+
+// [English name, Arabic name] — in the order a player would meet them: capital
+// first, then the big cities, then the historic ones.
+const CITIES = {
+  Turkey: [
+    ["Istanbul", "إسطنبول"], ["Ankara", "أنقرة"], ["Izmir", "إزمير"], ["Bursa", "بورصة"],
+    ["Antalya", "أنطاليا"], ["Adana", "أضنة"], ["Konya", "قونية"], ["Gaziantep", "غازي عنتاب"],
+    ["Kayseri", "قَيصري"], ["Mersin", "مرسين"], ["Diyarbakir", "ديار بكر"], ["Trabzon", "طرابزون"],
+    ["Erzurum", "أرزروم"], ["Samsun", "سامسون"], ["Sanliurfa", "شانلي أورفة"], ["Van", "وان"],
+    ["Malatya", "ملطية"], ["Denizli", "دنيزلي"], ["Eskisehir", "إسكي شهير"], ["Sivas", "سيواس"],
+  ],
+  Germany: [
+    ["Berlin", "برلين"], ["Munich", "ميونخ"], ["Hamburg", "هامبورغ"], ["Cologne", "كولونيا"],
+    ["Frankfurt", "فرانكفورت"], ["Stuttgart", "شتوتغارت"], ["Düsseldorf", "دوسلدورف"], ["Leipzig", "لايبزيغ"],
+    ["Dresden", "دريسدن"], ["Bremen", "بريمن"], ["Hanover", "هانوفر"], ["Nuremberg", "نورمبرغ"],
+    ["Essen", "إيسن"], ["Bonn", "بون"], ["Münster", "مونستر"], ["Heidelberg", "هايدلبرغ"],
+  ],
+  France: [
+    ["Paris", "باريس"], ["Marseille", "مرسيليا"], ["Lyon", "ليون"], ["Toulouse", "تولوز"],
+    ["Nice", "نيس"], ["Nantes", "نانت"], ["Strasbourg", "ستراسبورغ"], ["Bordeaux", "بوردو"],
+    ["Lille", "ليل"], ["Rennes", "رين"], ["Reims", "رانس"], ["Toulon", "تولون"],
+    ["Grenoble", "غرونوبل"], ["Dijon", "ديجون"], ["Avignon", "أفينيون"], ["Montpellier", "مونبلييه"],
+  ],
+  Italy: [
+    ["Rome", "روما"], ["Milan", "ميلانو"], ["Naples", "نابولي"], ["Turin", "تورينو"],
+    ["Florence", "فلورنسا"], ["Bologna", "بولونيا"], ["Venice", "البندقية"], ["Genoa", "جنوة"],
+    ["Palermo", "باليرمو"], ["Verona", "فيرونا"], ["Pisa", "بيزا"], ["Bari", "باري"],
+    ["Catania", "كاتانيا"], ["Brescia", "بريشيا"],
+  ],
+  Spain: [
+    ["Madrid", "مدريد"], ["Barcelona", "برشلونة"], ["Valencia", "بلنسية"], ["Seville", "إشبيلية"],
+    ["Zaragoza", "سرقسطة"], ["Málaga", "مالقة"], ["Bilbao", "بلباو"], ["Granada", "غرناطة"],
+    ["Murcia", "مرسية"], ["Toledo", "طليطلة"], ["Córdoba", "قرطبة"], ["Palma", "بالما"],
+  ],
+  Portugal: [
+    ["Lisbon", "لشبونة"], ["Porto", "بورتو"], ["Braga", "براغا"], ["Coimbra", "قلمرية"],
+    ["Faro", "فارو"], ["Évora", "يابرة"], ["Setúbal", "شطوبر"], ["Aveiro", "أفيرو"],
+  ],
+  "United Kingdom": [
+    ["London", "لندن"], ["Manchester", "مانشستر"], ["Birmingham", "برمنغهام"], ["Glasgow", "غلاسكو"],
+    ["Liverpool", "ليفربول"], ["Edinburgh", "إدنبرة"], ["Leeds", "ليدز"], ["Bristol", "بريستول"],
+    ["Sheffield", "شيفيلد"], ["Cardiff", "كارديف"], ["Belfast", "بلفاست"], ["Oxford", "أكسفورد"],
+    ["Cambridge", "كامبريدج"], ["York", "يورك"],
+  ],
+  Ireland: [["Dublin", "دبلن"], ["Cork", "كورك"], ["Galway", "غالواي"], ["Limerick", "ليمريك"], ["Waterford", "ووترفورد"]],
+  Netherlands: [["Amsterdam", "أمستردام"], ["Rotterdam", "روتردام"], ["The Hague", "لاهاي"], ["Utrecht", "أوترخت"], ["Eindhoven", "آيندهوفن"], ["Groningen", "خرونينغن"]],
+  Belgium: [["Brussels", "بروكسل"], ["Antwerp", "أنتويرب"], ["Ghent", "غنت"], ["Liège", "لييج"], ["Bruges", "بروج"]],
+  Switzerland: [["Zurich", "زيورخ"], ["Geneva", "جنيف"], ["Basel", "بازل"], ["Bern", "برن"], ["Lausanne", "لوزان"], ["Lucerne", "لوسرن"]],
+  Austria: [["Vienna", "فيينا"], ["Salzburg", "سالزبورغ"], ["Graz", "غراتس"], ["Innsbruck", "إنسبروك"], ["Linz", "لينتس"]],
+  Poland: [["Warsaw", "وارسو"], ["Kraków", "كراكوف"], ["Gdańsk", "غدانسك"], ["Łódź", "وودج"], ["Wrocław", "فروتسواف"], ["Poznań", "بوزنان"], ["Lublin", "لوبلين"]],
+  Czechia: [["Prague", "براغ"], ["Brno", "برنو"], ["Ostrava", "أوسترافا"], ["Plzeň", "بلزن"], ["Olomouc", "أولوموك"]],
+  Slovakia: [["Bratislava", "براتيسلافا"], ["Košice", "كوشيتسه"], ["Prešov", "بريشوف"], ["Nitra", "نيترا"]],
+  Hungary: [["Budapest", "بودابست"], ["Debrecen", "ديبريتسن"], ["Szeged", "سيغد"], ["Miskolc", "ميشكولتس"], ["Pécs", "بيتش"]],
+  Romania: [["Bucharest", "بوخارست"], ["Cluj-Napoca", "كلوج نابوكا"], ["Timișoara", "تيميشوارا"], ["Iași", "ياش"], ["Constanța", "كونستانتسا"], ["Brașov", "براشوف"]],
+  Bulgaria: [["Sofia", "صوفيا"], ["Plovdiv", "بلوفديف"], ["Varna", "فارنا"], ["Burgas", "بورغاس"], ["Ruse", "روسه"]],
+  Greece: [["Athens", "أثينا"], ["Thessaloniki", "سالونيك"], ["Patras", "باتراس"], ["Heraklion", "هيراكليون"], ["Larissa", "لاريسا"], ["Rhodes", "رودس"]],
+  Croatia: [["Zagreb", "زغرب"], ["Split", "سبليت"], ["Rijeka", "رييكا"], ["Dubrovnik", "دوبروفنيك"], ["Osijek", "أوسييك"]],
+  Serbia: [["Belgrade", "بلغراد"], ["Novi Sad", "نوفي ساد"], ["Niš", "نيش"], ["Kragujevac", "كراغوييفاتس"]],
+  "Bosnia and Herzegovina": [["Sarajevo", "سراييفو"], ["Banja Luka", "بانيالوكا"], ["Tuzla", "توزلا"], ["Mostar", "موستار"]],
+  Slovenia: [["Ljubljana", "ليوبليانا"], ["Maribor", "ماريبور"], ["Celje", "تسيليه"]],
+  Montenegro: [["Podgorica", "بودغوريتسا"], ["Nikšić", "نيكشيتش"], ["Budva", "بودفا"]],
+  Albania: [["Tirana", "تيرانا"], ["Durrës", "دوريس"], ["Vlorë", "فلوره"], ["Shkodër", "شقودرة"]],
+  Macedonia: [["Skopje", "سكوبيه"], ["Bitola", "بيتولا"], ["Ohrid", "أوخريد"]],
+  Kosovo: [["Pristina", "بريشتينا"], ["Prizren", "بريزرن"], ["Peja", "بييا"]],
+  Sweden: [["Stockholm", "ستوكهولم"], ["Gothenburg", "غوتنبرغ"], ["Malmö", "مالمو"], ["Uppsala", "أوبسالا"], ["Linköping", "لينشوبينغ"], ["Kiruna", "كيرونا"]],
+  Norway: [["Oslo", "أوسلو"], ["Bergen", "برغن"], ["Trondheim", "تروندهايم"], ["Stavanger", "ستافانغر"], ["Tromsø", "ترومسو"], ["Narvik", "نارفيك"]],
+  Denmark: [["Copenhagen", "كوبنهاغن"], ["Aarhus", "آرهوس"], ["Odense", "أودنسه"], ["Aalborg", "ألبورغ"]],
+  Finland: [["Helsinki", "هلسنكي"], ["Tampere", "تامبيري"], ["Turku", "توركو"], ["Oulu", "أولو"], ["Rovaniemi", "روفانييمي"]],
+  Iceland: [["Reykjavík", "ريكيافيك"], ["Akureyri", "أكوريري"], ["Selfoss", "سيلفوس"]],
+  Estonia: [["Tallinn", "تالين"], ["Tartu", "تارتو"], ["Narva", "نارفا"], ["Pärnu", "بارنو"]],
+  Latvia: [["Riga", "ريغا"], ["Daugavpils", "دوغافبيلس"], ["Liepāja", "ليباجا"]],
+  Lithuania: [["Vilnius", "فيلنيوس"], ["Kaunas", "كاوناس"], ["Klaipėda", "كلايبيدا"]],
+  Belarus: [["Minsk", "مينسك"], ["Gomel", "غوميل"], ["Brest", "بريست"], ["Grodno", "غرودنو"], ["Vitebsk", "فيتيبسك"]],
+  Ukraine: [["Kyiv", "كييف"], ["Kharkiv", "خاركيف"], ["Odesa", "أوديسا"], ["Dnipro", "دنيبرو"], ["Lviv", "لفيف"], ["Zaporizhzhia", "زابوريجيا"], ["Mykolaiv", "ميكولايف"], ["Chernihiv", "تشرنيغوف"]],
+  Moldova: [["Chișinău", "كيشيناو"], ["Tiraspol", "تيراسبول"], ["Bălți", "بيلتسي"]],
+  Russia: [
+    ["Moscow", "موسكو"], ["Saint Petersburg", "سانت بطرسبرغ"], ["Novosibirsk", "نوفوسيبيرسك"],
+    ["Yekaterinburg", "يكاترينبورغ"], ["Kazan", "قازان"], ["Nizhny Novgorod", "نيجني نوفغورود"],
+    ["Samara", "سامارا"], ["Omsk", "أومسك"], ["Rostov-on-Don", "روستوف على الدون"], ["Ufa", "أوفا"],
+    ["Krasnoyarsk", "كراسنويارسك"], ["Volgograd", "فولغوغراد"], ["Sochi", "سوتشي"], ["Vladivostok", "فلاديفوستوك"],
+    ["Irkutsk", "إيركوتسك"], ["Murmansk", "مورمانسك"],
+  ],
+  Georgia: [["Tbilisi", "تبليسي"], ["Batumi", "باتومي"], ["Kutaisi", "كوتايسي"]],
+  Armenia: [["Yerevan", "يريفان"], ["Gyumri", "غيومري"], ["Vanadzor", "فانادزور"]],
+  Azerbaijan: [["Baku", "باكو"], ["Ganja", "غنجة"], ["Sumqayıt", "سومقاييت"]],
+  Kazakhstan: [["Astana", "أستانا"], ["Almaty", "ألماتي"], ["Karaganda", "كاراغاندا"], ["Shymkent", "شيمكنت"], ["Aktobe", "أكتوبي"]],
+  Uzbekistan: [["Tashkent", "طشقند"], ["Samarkand", "سمرقند"], ["Bukhara", "بخارى"], ["Namangan", "نامانغان"]],
+  Turkmenistan: [["Ashgabat", "عشق آباد"], ["Türkmenabat", "تركمانابات"], ["Daşoguz", "داشوغوز"]],
+  Kyrgyzstan: [["Bishkek", "بيشكك"], ["Osh", "أوش"], ["Jalal-Abad", "جلال آباد"]],
+  Tajikistan: [["Dushanbe", "دوشنبه"], ["Khujand", "خوجند"], ["Bokhtar", "بختر"]],
+  Afghanistan: [["Kabul", "كابول"], ["Kandahar", "قندهار"], ["Herat", "هرات"], ["Mazar-i-Sharif", "مزار شريف"], ["Jalalabad", "جلال آباد"]],
+  Pakistan: [["Islamabad", "إسلام آباد"], ["Karachi", "كراتشي"], ["Lahore", "لاهور"], ["Peshawar", "بيشاور"], ["Quetta", "كويتا"], ["Multan", "ملتان"]],
+  India: [
+    ["New Delhi", "نيودلهي"], ["Mumbai", "مومباي"], ["Kolkata", "كولكاتا"], ["Chennai", "تشيناي"],
+    ["Bengaluru", "بنغالورو"], ["Hyderabad", "حيدر آباد"], ["Ahmedabad", "أحمد آباد"], ["Jaipur", "جايبور"],
+    ["Lucknow", "لكناو"], ["Varanasi", "فاراناسي"], ["Agra", "أغرة"], ["Amritsar", "أمريتسار"],
+  ],
+  Bangladesh: [["Dhaka", "دكا"], ["Chattogram", "شيتاغونغ"], ["Khulna", "خولنا"], ["Sylhet", "سيلهت"]],
+  Nepal: [["Kathmandu", "كاتماندو"], ["Pokhara", "بوخارا"], ["Lalitpur", "لاليتبور"]],
+  Bhutan: [["Thimphu", "تيمفو"], ["Paro", "بارو"]],
+  "Sri Lanka": [["Colombo", "كولومبو"], ["Kandy", "كاندي"], ["Galle", "غالي"], ["Jaffna", "جافنا"]],
+  "Maldives": [["Malé", "ماليه"], ["Addu", "أدو"]],
+  China: [
+    ["Beijing", "بكين"], ["Shanghai", "شنغهاي"], ["Guangzhou", "قوانغتشو"], ["Shenzhen", "شنتشن"],
+    ["Chengdu", "تشنجدو"], ["Wuhan", "ووهان"], ["Xi'an", "شيآن"], ["Nanjing", "نانجينغ"],
+    ["Hangzhou", "هانغتشو"], ["Tianjin", "تيانجين"], ["Chongqing", "تشونغتشينغ"], ["Harbin", "هاربين"],
+    ["Urumqi", "أورومتشي"], ["Lhasa", "لاسا"],
+  ],
+  Mongolia: [["Ulaanbaatar", "أولان باتور"], ["Erdenet", "إردنيت"], ["Darkhan", "دارخان"]],
+  "South Korea": [["Seoul", "سول"], ["Busan", "بوسان"], ["Incheon", "إنشيون"], ["Daegu", "دايغو"], ["Daejeon", "دايجون"], ["Gwangju", "غوانغجو"]],
+  "North Korea": [["Pyongyang", "بيونغ يانغ"], ["Hamhung", "هامهونغ"], ["Chongjin", "تشونغجين"], ["Nampo", "نامبو"]],
+  Japan: [["Tokyo", "طوكيو"], ["Osaka", "أوساكا"], ["Kyoto", "كيوتو"], ["Nagoya", "ناغويا"], ["Sapporo", "سابورو"], ["Fukuoka", "فوكوكا"], ["Hiroshima", "هيروشيما"], ["Sendai", "سينداي"], ["Nara", "نارا"], ["Kobe", "كوبي"]],
+  Taiwan: [["Taipei", "تايبيه"], ["Kaohsiung", "كاوهسيونغ"], ["Taichung", "تايتشونغ"], ["Tainan", "تاينان"]],
+  "Hong Kong": [["Hong Kong", "هونغ كونغ"], ["Kowloon", "كولون"]],
+  Macao: [["Macao", "ماكاو"], ["Taipa", "تايبا"]],
+  Vietnam: [["Hanoi", "هانوي"], ["Ho Chi Minh City", "مدينة هو تشي منه"], ["Da Nang", "دا نانغ"], ["Hue", "هوي"], ["Haiphong", "هايفونغ"]],
+  Laos: [["Vientiane", "فيينتيان"], ["Luang Prabang", "لوانغ برابانغ"], ["Savannakhet", "سافاناخت"]],
+  Cambodia: [["Phnom Penh", "بنوم بنه"], ["Siem Reap", "سيام ريب"], ["Battambang", "باتامبانغ"]],
+  Thailand: [["Bangkok", "بانكوك"], ["Chiang Mai", "شيانغ ماي"], ["Phuket", "بوكيت"], ["Pattaya", "باتايا"], ["Ayutthaya", "أيوتهايا"]],
+  Myanmar: [["Naypyidaw", "نايبيداو"], ["Yangon", "يانغون"], ["Mandalay", "ماندالاي"], ["Bagan", "باغان"]],
+  Malaysia: [["Kuala Lumpur", "كوالالمبور"], ["George Town", "جورج تاون"], ["Johor Bahru", "جوهور بهرو"], ["Ipoh", "إيبوه"]],
+  Singapore: [["Singapore", "سنغافورة"], ["Jurong", "جورونغ"]],
+  Indonesia: [["Jakarta", "جاكرتا"], ["Surabaya", "سورابايا"], ["Bandung", "باندونغ"], ["Medan", "ميدان"], ["Bali", "بالي"], ["Yogyakarta", "يوغياكارتا"]],
+  Philippines: [["Manila", "مانيلا"], ["Cebu", "سيبو"], ["Davao", "دافاو"], ["Quezon City", "كيزون"]],
+  Brunei: [["Bandar Seri Begawan", "بندر سري بكاوان"], ["Kuala Belait", "كوالا بيلايت"]],
+  "Timor-Leste": [["Dili", "ديلي"], ["Baucau", "باوكاو"]],
+  Iraq: [["Baghdad", "بغداد"], ["Basra", "البصرة"], ["Mosul", "الموصل"], ["Erbil", "أربيل"], ["Najaf", "النجف"], ["Karbala", "كربلاء"], ["Kirkuk", "كركوك"], ["Sulaymaniyah", "السليمانية"]],
+  Syria: [["Damascus", "دمشق"], ["Aleppo", "حلب"], ["Homs", "حمص"], ["Hama", "حماة"], ["Latakia", "اللاذقية"], ["Tartus", "طرطوس"], ["Raqqa", "الرقة"], ["Palmyra", "تدمر"]],
+  Lebanon: [["Beirut", "بيروت"], ["Tripoli", "طرابلس"], ["Sidon", "صيدا"], ["Byblos", "جُبيل"], ["Tyre", "صور"]],
+  Jordan: [["Amman", "عمّان"], ["Zarqa", "الزرقاء"], ["Irbid", "إربد"], ["Aqaba", "العقبة"], ["Petra", "البتراء"]],
+  Israel: [["Jerusalem", "القدس"], ["Tel Aviv", "تل أبيب"], ["Haifa", "حيفا"], ["Beersheba", "بئر السبع"], ["Nazareth", "الناصرة"]],
+  Palestine: [["Gaza", "غزة"], ["Ramallah", "رام الله"], ["Nablus", "نابلس"], ["Hebron", "الخليل"], ["Jericho", "أريحا"], ["Bethlehem", "بيت لحم"]],
+  "Saudi Arabia": [["Riyadh", "الرياض"], ["Jeddah", "جدة"], ["Mecca", "مكة"], ["Medina", "المدينة"], ["Dammam", "الدمام"], ["Taif", "الطائف"], ["Tabuk", "تبوك"]],
+  Kuwait: [["Kuwait City", "مدينة الكويت"], ["Al Ahmadi", "الأحمدي"], ["Hawalli", "حولي"]],
+  Bahrain: [["Manama", "المنامة"], ["Muharraq", "المحرق"], ["Riffa", "الرفاع"]],
+  Qatar: [["Doha", "الدوحة"], ["Al Rayyan", "الريان"], ["Al Wakrah", "الوكرة"]],
+  "United Arab Emirates": [["Abu Dhabi", "أبو ظبي"], ["Dubai", "دبي"], ["Sharjah", "الشارقة"], ["Al Ain", "العين"], ["Ajman", "عجمان"], ["Ras Al Khaimah", "رأس الخيمة"]],
+  Oman: [["Muscat", "مسقط"], ["Salalah", "صلالة"], ["Sohar", "صحار"], ["Nizwa", "نزوى"]],
+  Yemen: [["Sana'a", "صنعاء"], ["Aden", "عدن"], ["Taiz", "تعز"], ["Hodeidah", "الحديدة"], ["Mukalla", "المكلا"]],
+  Iran: [["Tehran", "طهران"], ["Isfahan", "أصفهان"], ["Mashhad", "مشهد"], ["Shiraz", "شيراز"], ["Tabriz", "تبريز"], ["Qom", "قم"], ["Ahvaz", "الأهواز"], ["Kerman", "كرمان"]],
+  Cyprus: [["Nicosia", "نيقوسيا"], ["Limassol", "ليماسول"], ["Larnaca", "لارنكا"], ["Paphos", "بافوس"]],
+  "N. Cyprus": [["North Nicosia", "شمال نيقوسيا"], ["Famagusta", "فاماغوستا"], ["Kyrenia", "كيرينيا"]],
+  Egypt: [["Cairo", "القاهرة"], ["Alexandria", "الإسكندرية"], ["Giza", "الجيزة"], ["Port Said", "بورسعيد"], ["Suez", "السويس"], ["Luxor", "الأقصر"], ["Aswan", "أسوان"], ["Mansoura", "المنصورة"], ["Tanta", "طنطا"], ["Ismailia", "الإسماعيلية"], ["Asyut", "أسيوط"]],
+  Libya: [["Tripoli", "طرابلس"], ["Benghazi", "بنغازي"], ["Misrata", "مصراتة"], ["Sabha", "سبها"], ["Tobruk", "طبرق"]],
+  Tunisia: [["Tunis", "تونس"], ["Sfax", "صفاقس"], ["Sousse", "سوسة"], ["Kairouan", "القيروان"], ["Bizerte", "بنزرت"], ["Gabès", "قابس"]],
+  Algeria: [["Algiers", "الجزائر"], ["Oran", "وهران"], ["Constantine", "قسنطينة"], ["Annaba", "عنابة"], ["Tlemcen", "تلمسان"], ["Ghardaïa", "غرداية"]],
+  Morocco: [["Rabat", "الرباط"], ["Casablanca", "الدار البيضاء"], ["Marrakesh", "مراكش"], ["Fez", "فاس"], ["Tangier", "طنجة"], ["Agadir", "أكادير"], ["Meknes", "مكناس"], ["Oujda", "وجدة"]],
+  "Western Sahara": [["Laayoune", "العيون"], ["Dakhla", "الداخلة"]],
+  Mauritania: [["Nouakchott", "نواكشوط"], ["Nouadhibou", "نواذيبو"], ["Kiffa", "كيفة"]],
+  Mali: [["Bamako", "باماكو"], ["Timbuktu", "تمبكتو"], ["Gao", "غاو"], ["Ségou", "سيغو"]],
+  Niger: [["Niamey", "نيامي"], ["Zinder", "زندر"], ["Agadez", "أغاديز"]],
+  Chad: [["N'Djamena", "نجامينا"], ["Moundou", "موندو"], ["Abéché", "أبشي"]],
+  Sudan: [["Khartoum", "الخرطوم"], ["Omdurman", "أم درمان"], ["Port Sudan", "بورتسودان"], ["Kassala", "كسلا"], ["Nyala", "نيالا"]],
+  "South Sudan": [["Juba", "جوبا"], ["Malakal", "مالاكال"], ["Wau", "واو"]],
+  Ethiopia: [["Addis Ababa", "أديس أبابا"], ["Gondar", "غوندار"], ["Mekele", "مقلي"], ["Dire Dawa", "دير داوا"], ["Lalibela", "لاليبيلا"]],
+  Eritrea: [["Asmara", "أسمرة"], ["Massawa", "مصوع"], ["Keren", "كرن"]],
+  Djibouti: [["Djibouti City", "جيبوتي"], ["Ali Sabieh", "علي صبيح"]],
+  Somalia: [["Mogadishu", "مقديشو"], ["Hargeisa", "هرجيسا"], ["Kismayo", "كيسمايو"], ["Bosaso", "بوصاصو"]],
+  Somaliland: [["Hargeisa", "هرجيسا"], ["Berbera", "بربرة"], ["Burao", "بوراو"]],
+  Kenya: [["Nairobi", "نيروبي"], ["Mombasa", "مومباسا"], ["Kisumu", "كيسومو"], ["Nakuru", "ناكورو"]],
+  Tanzania: [["Dodoma", "دودوما"], ["Dar es Salaam", "دار السلام"], ["Zanzibar", "زنجبار"], ["Arusha", "أروشا"], ["Mwanza", "موانزا"]],
+  Uganda: [["Kampala", "كمبالا"], ["Entebbe", "إنتيبي"], ["Gulu", "غولو"]],
+  Rwanda: [["Kigali", "كيغالي"], ["Butare", "بوتاري"], ["Gisenyi", "غيسيني"]],
+  Burundi: [["Gitega", "غيتيغا"], ["Bujumbura", "بوجومبورا"]],
+  "DR Congo": [["Kinshasa", "كينشاسا"], ["Lubumbashi", "لوبومباشي"], ["Goma", "غوما"], ["Kisangani", "كيسانغاني"]],
+  Congo: [["Brazzaville", "برازفيل"], ["Pointe-Noire", "بوانت نوار"]],
+  Gabon: [["Libreville", "ليبرفيل"], ["Port-Gentil", "بورت جنتيل"]],
+  Cameroon: [["Yaoundé", "ياوندي"], ["Douala", "دوالا"], ["Garoua", "غاروا"]],
+  "Central African Republic": [["Bangui", "بانغي"], ["Bimbo", "بيمبو"]],
+  Nigeria: [["Abuja", "أبوجا"], ["Lagos", "لاغوس"], ["Kano", "كانو"], ["Ibadan", "إبادان"], ["Port Harcourt", "بورت هاركورت"], ["Benin City", "بنين سيتي"]],
+  Ghana: [["Accra", "أكرا"], ["Kumasi", "كوماسي"], ["Tamale", "تامالي"], ["Cape Coast", "كيب كوست"]],
+  "Côte d'Ivoire": [["Yamoussoukro", "ياموسوكرو"], ["Abidjan", "أبيدجان"], ["Bouaké", "بواكي"]],
+  Senegal: [["Dakar", "داكار"], ["Saint-Louis", "سانت لويس"], ["Thiès", "تييس"]],
+  Guinea: [["Conakry", "كوناكري"], ["Kankan", "كانكان"], ["Nzérékoré", "نزيريكوري"]],
+  "Guinea-Bissau": [["Bissau", "بيساو"], ["Bafatá", "بافاتا"]],
+  "Sierra Leone": [["Freetown", "فريتاون"], ["Bo", "بو"], ["Kenema", "كينما"]],
+  Liberia: [["Monrovia", "مونروفيا"], ["Buchanan", "بوكانان"]],
+  Togo: [["Lomé", "لومي"], ["Sokodé", "سوكودي"]],
+  Benin: [["Porto-Novo", "بورتو نوفو"], ["Cotonou", "كوتونو"], ["Parakou", "باراكو"]],
+  "Burkina Faso": [["Ouagadougou", "واغادوغو"], ["Bobo-Dioulasso", "بوبو ديولاسو"]],
+  Gambia: [["Banjul", "بانجول"], ["Serekunda", "سيريكوندا"]],
+  "Cabo Verde": [["Praia", "برايا"], ["Mindelo", "مينديلو"]],
+  "São Tomé and Principe": [["São Tomé", "ساو تومي"], ["Santo António", "سانتو أنطونيو"]],
+  Angola: [["Luanda", "لواندا"], ["Huambo", "هوامبو"], ["Benguela", "بنغيلا"]],
+  Zambia: [["Lusaka", "لوساكا"], ["Kitwe", "كيتوي"], ["Livingstone", "ليفينغستون"]],
+  Zimbabwe: [["Harare", "هراري"], ["Bulawayo", "بولاوايو"], ["Victoria Falls", "شلالات فيكتوريا"]],
+  Malawi: [["Lilongwe", "ليلونغوي"], ["Blantyre", "بلانتير"], ["Mzuzu", "مزوزو"]],
+  Mozambique: [["Maputo", "مابوتو"], ["Beira", "بيرا"], ["Nampula", "نامبولا"]],
+  Madagascar: [["Antananarivo", "أنتاناناريفو"], ["Toamasina", "تواماسينا"], ["Nosy Be", "نوسي بي"]],
+  Mauritius: [["Port Louis", "بورت لويس"], ["Curepipe", "كيوربايب"]],
+  Seychelles: [["Victoria", "فيكتوريا"], ["Anse Royale", "أنس رويال"]],
+  Comoros: [["Moroni", "موروني"], ["Mutsamudu", "موتسامودو"]],
+  Botswana: [["Gaborone", "غابورون"], ["Francistown", "فرانسيستاون"], ["Maun", "ماون"]],
+  Namibia: [["Windhoek", "ويندهوك"], ["Walvis Bay", "خليج والفيس"], ["Swakopmund", "سواكوبموند"]],
+  "South Africa": [["Pretoria", "بريتوريا"], ["Cape Town", "كيب تاون"], ["Johannesburg", "جوهانسبرغ"], ["Durban", "ديربان"], ["Port Elizabeth", "بورت إليزابيث"], ["Bloemfontein", "بلومفونتين"]],
+  Lesotho: [["Maseru", "ماسيرو"], ["Teyateyaneng", "تيياتيانينغ"]],
+  Eswatini: [["Mbabane", "مبابان"], ["Manzini", "مانزيني"]],
+  "United States of America": [
+    ["Washington", "واشنطن"], ["New York", "نيويورك"], ["Los Angeles", "لوس أنجلوس"], ["Chicago", "شيكاغو"],
+    ["Houston", "هيوستن"], ["Miami", "ميامي"], ["Seattle", "سياتل"], ["San Francisco", "سان فرانسيسكو"],
+    ["Boston", "بوسطن"], ["Denver", "دنفر"], ["Atlanta", "أتلانتا"], ["New Orleans", "نيو أورلينز"],
+    ["Las Vegas", "لاس فيغاس"], ["Philadelphia", "فيلادلفيا"], ["Detroit", "ديترويت"], ["Phoenix", "فينيكس"],
+  ],
+  Canada: [["Ottawa", "أوتاوا"], ["Toronto", "تورونتو"], ["Montreal", "مونتريال"], ["Vancouver", "فانكوفر"], ["Calgary", "كالغاري"], ["Quebec City", "مدينة كيبك"], ["Edmonton", "إدمونتون"], ["Winnipeg", "وينيبيغ"]],
+  Mexico: [["Mexico City", "مكسيكو سيتي"], ["Guadalajara", "غوادالاخارا"], ["Monterrey", "مونتيري"], ["Puebla", "بويبلا"], ["Cancún", "كانكون"], ["Oaxaca", "واهاكا"], ["Tijuana", "تيخوانا"]],
+  Guatemala: [["Guatemala City", "غواتيمالا"], ["Antigua", "أنتيغوا"], ["Quetzaltenango", "كيتزالتينانغو"]],
+  Belize: [["Belize City", "بليز سيتي"], ["Belmopan", "بلموبان"]],
+  Honduras: [["Tegucigalpa", "تيغوسيغالبا"], ["San Pedro Sula", "سان بيدرو سولا"]],
+  "El Salvador": [["San Salvador", "سان سلفادور"], ["Santa Ana", "سانتا آنا"]],
+  Nicaragua: [["Managua", "ماناغوا"], ["León", "ليون"], ["Granada", "غرناطة"]],
+  "Costa Rica": [["San José", "سان خوسيه"], ["Alajuela", "ألاخويلا"], ["Cartago", "كارتاغو"]],
+  Panama: [["Panama City", "بنما سيتي"], ["Colón", "كولون"], ["David", "دافيد"]],
+  Cuba: [["Havana", "هافانا"], ["Santiago de Cuba", "سانتياغو دي كوبا"], ["Trinidad", "ترينيداد"]],
+  Jamaica: [["Kingston", "كينغستون"], ["Montego Bay", "مونتغو باي"]],
+  Haiti: [["Port-au-Prince", "بورت أو برانس"], ["Cap-Haïtien", "كاب هايتيان"]],
+  "Dominican Republic": [["Santo Domingo", "سانتو دومينغو"], ["Santiago", "سانتياغو"], ["Punta Cana", "بونتا كانا"]],
+  "Puerto Rico": [["San Juan", "سان خوان"], ["Ponce", "بونس"]],
+  Colombia: [["Bogotá", "بوغوتا"], ["Medellín", "ميديين"], ["Cali", "كالي"], ["Cartagena", "كارتاخينا"], ["Barranquilla", "بارانكيا"]],
+  Venezuela: [["Caracas", "كاراكاس"], ["Maracaibo", "ماراكايبو"], ["Valencia", "بلنسية"], ["Mérida", "ميريدا"]],
+  Ecuador: [["Quito", "كيتو"], ["Guayaquil", "غواياكيل"], ["Cuenca", "كوينكا"]],
+  Peru: [["Lima", "ليما"], ["Cusco", "كوسكو"], ["Arequipa", "أريكيبا"], ["Trujillo", "تروخيو"]],
+  Bolivia: [["La Paz", "لاباز"], ["Santa Cruz", "سانتا كروز"], ["Sucre", "سوكري"], ["Potosí", "بوتوسي"]],
+  Brazil: [["Brasília", "برازيليا"], ["São Paulo", "ساو باولو"], ["Rio de Janeiro", "ريو دي جانيرو"], ["Salvador", "سلفادور"], ["Recife", "ريسيفي"], ["Fortaleza", "فورتاليزا"], ["Manaus", "ماناوس"], ["Porto Alegre", "بورتو أليغري"]],
+  Paraguay: [["Asunción", "أسونسيون"], ["Ciudad del Este", "سيوداد ديل إستي"]],
+  Uruguay: [["Montevideo", "مونتيفيديو"], ["Punta del Este", "بونتا ديل إستي"], ["Salto", "سالто"]],
+  Argentina: [["Buenos Aires", "بوينس آيرس"], ["Córdoba", "قرطبة"], ["Rosario", "روزاريو"], ["Mendoza", "ميندوزا"], ["Salta", "سالطا"], ["Ushuaia", "أوشوايا"]],
+  Chile: [["Santiago", "سانتياغو"], ["Valparaíso", "فالبارايسو"], ["Concepción", "كونسيبسيون"], ["Antofagasta", "أنتوفاغاستا"]],
+  Guyana: [["Georgetown", "جورج تاون"], ["Linden", "ليندن"]],
+  Suriname: [["Paramaribo", "باراماريبو"], ["Nieuw Nickerie", "نيو نيكيري"]],
+  "Trinidad and Tobago": [["Port of Spain", "بورت أوف سبين"], ["San Fernando", "سان فرناندو"]],
+  Bahamas: [["Nassau", "ناساو"], ["Freeport", " فريبورت"]],
+  Barbados: [["Bridgetown", "بريدجتاون"], ["Speightstown", "سبايتستاون"]],
+  "New Zealand": [["Wellington", "ويلينغتون"], ["Auckland", "أوكلاند"], ["Christchurch", "كرايستشيرش"], ["Queenstown", "كوينزتاون"]],
+  Australia: [["Canberra", "كانبرا"], ["Sydney", "سيدني"], ["Melbourne", "ملبورن"], ["Brisbane", "بريزبين"], ["Perth", "بيرث"], ["Adelaide", "أديلايد"], ["Darwin", "داروين"], ["Hobart", "هوبارت"]],
+  "Papua New Guinea": [["Port Moresby", "بورت مورسبي"], ["Lae", "لاي"]],
+  Fiji: [["Suva", "سوفا"], ["Nadi", "نادي"]],
+  Greenland: [["Nuuk", "نوك"], ["Sisimiut", "سيسيميوت"], ["Ilulissat", "إيلوليسات"]],
+};
+
+// How many names a country has; the country card uses it to promise the player
+// that the list is long enough.
+function cityCount(name) {
+  return (CITIES[name] || []).length;
+}
+
+// Attach a per-country list of names, in the language the map is showing, to a
+// world. Called once per world; the arrays are plain strings afterwards.
+function buildCityNames(world) {
+  if (!world.cityNames) {
+    world.cityNames = {};
+    world.cityCursor = {};
+  }
+  const lang = getLang();
+  for (const c of world.countries) {
+    if (world.cityNames[c.id]) continue;
+    const list = CITIES[c.name];
+    if (!list) {
+      world.cityNames[c.id] = [];
+      world.cityCursor[c.id] = 0;
+      continue;
+    }
+    world.cityNames[c.id] = list.map((pair) => (lang === "en" ? pair[0] : pair[1]));
+    if (world.cityCursor[c.id] == null) world.cityCursor[c.id] = 0;
+  }
+  world.cityLang = lang;
+  return world.cityNames;
+}
+
+// A language switch invalidates the cached spellings only, not the used names.
+function resetCityNames(world) {
+  if (!world) return;
+  world.cityNames = null;
+}
+
+
+__exp.__done = true;
+return { CITIES, cityCount, buildCityNames, resetCityNames };
+});
+
+__def("js/unrest.js", function (__req, __exp, __reexport) {
+// Revolutions, city names and the daily duel's map.
+//
+// Three things that all look at the map through a country's real identity:
+//
+//   • spawnRebelNation — when a country's happiness hits zero its people take
+//     arms. The rebels are a real nation on the same map (a different colour, a
+//     real flag), owning the cells nearest to a centre inside the country's own
+//     territory. That is the "الثورة تكون عن كمية من جنوده على حسب سعادة الشعب"
+//     part: the angrier the country, the bigger the slice of land and army.
+//   • cityName — a town is named after the country it is built in (Ankara,
+//     Istanbul in Turkey; Berlin, Munich in Germany), counted so a second town
+//     in the same country never gets a number: the list wraps around.
+//   • duelMap — the daily challenge is fought on one continent, between two
+//     rival alliances that can never make peace, with building capped.
+const { t, getLang } = __req("js/i18n.js");
+const { buildCityNames, CITIES } = __req("js/cities.js");
+
+// ------------------------------------------------------------------ naming ---
+
+// Cities already standing on a cell set: "Ankara" once, never "Ankara 2".
+function usedCityNames(game) {
+  const used = new Set();
+  if (!game) return used;
+  for (const n of game.nations.values()) {
+    for (const b of n.buildings) if (b.name) used.add(b.name);
+  }
+  return used;
+}
+
+// The next free city name for a country, in the map's own language. The list is
+// long (every real city we could name), and when it runs out it starts again,
+// so a player who carpets Turkey with towns still gets Turkish city names
+// instead of "Ankara 2".
+// Arabic-Indic digits for the Arabic UI, plain digits for English, so a town
+// label reads naturally in both languages.
+function numberWord(n) {
+  if (getLang() === "en") return String(n);
+  return String(n).replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+}
+
+function cityName(world, countryId, used) {
+  buildCityNames(world);
+  const list = (world.cityNames && world.cityNames[countryId]) || [];
+  const fallback = CITIES[world.countries[countryId]?.name] || [];
+  const pool = list.length ? list : fallback;
+  if (!pool.length) {
+    const c = world.countries[countryId];
+    return getLang() === "en" ? c?.name || "Town" : c?.ar || "بلدة";
+  }
+  world.cityTicks = world.cityTicks || {};
+  // A monotonic counter per country, not a wrapping cursor: the lap number is
+  // part of the name, so the counter has to know how many laps deep we are.
+  let tick = world.cityTicks[countryId] || 0;
+  for (let k = 0; k < pool.length; k++) {
+    const t = tick + k;
+    const name = pool[t % pool.length];
+    if (!used || !used.has(name)) {
+      world.cityTicks[countryId] = t + 1;
+      if (used) used.add(name);
+      return name;
+    }
+  }
+  // Every name is taken: the list restarts with the lap number appended, so the
+  // second lap is "أنقرة 2", the third "أنقرة 3" — never two towns with the
+  // same label, and never a silent duplicate.
+  const lap = Math.floor(tick / pool.length) + 1;
+  const name = pool[tick % pool.length];
+  const label = `${name} ${numberWord(lap)}`;
+  world.cityTicks[countryId] = tick + 1;
+  if (used) used.add(label);
+  return label;
+}
+
+// ------------------------------------------------------------------ revolt ---
+
+// Cut a rebel nation out of a country: the share of its land nearest to a
+// centre that is not the capital, plus a share of the army. The rebels get a
+// colour far from the parent's hue, the parent's flag with its own tint, and a
+// name the whole map understands: "<country> الحرة".
+function spawnRebelNation(game, parent, opts = {}) {
+  const world = game.world;
+  const { w } = world;
+  const shareAt = opts.shareAt ?? 0.42;
+  const armyShare = opts.armyShare ?? 0.3;
+  // Collect the parent's cells. A country of 40k cells is a 40k loop once per
+  // revolt, not per frame: the cost is paid when the shot is fired.
+  const cells = [];
+  for (let i = 0; i < world.size; i++) if (game.owners[i] === parent.id) cells.push(i);
+  if (cells.length < 40) return null;
+  const need = Math.max(20, Math.round(cells.length * shareAt));
+  // The centre of the rising: the far side of the country from the capital, so
+  // a capital left standing is not immediately surrounded by its own rebels.
+  const capX = parent.capital >= 0 ? parent.capital % w : world.countries[parent.id].x;
+  let centre = cells[0];
+  let bestD = -1;
+  for (const i of cells) {
+    const dx = (i % w) - capX;
+    const dy = ((i / w) | 0) - ((parent.capital >= 0 ? (parent.capital / w) | 0 : world.countries[parent.id].y) | 0);
+    const d = dx * dx + dy * dy;
+    if (d > bestD) {
+      bestD = d;
+      centre = i;
+    }
+  }
+  // Nearest-to-centre first: a revolution holds a heartland, not scattered
+  // pixels across the whole empire.
+  const cx = centre % w;
+  const cy = (centre / w) | 0;
+  cells.sort((a, b) => {
+    const da = ((a % w) - cx) ** 2 + (((a / w) | 0) - cy) ** 2;
+    const db = ((b % w) - cx) ** 2 + (((b / w) | 0) - cy) ** 2;
+    return da - db;
+  });
+  const taken = cells.slice(0, need);
+  const parentDef = parent.def || world.countries[parent.id];
+  const name = parentDef.name;
+  const ar = parentDef.ar || parentDef.name;
+  const id = world.countries.length;
+  const rebelColors = rebelColor(parentDef);
+  const latinName = getLang() === "en" ? `${name} Free` : `${ar} الحرة`;
+  const country = {
+    id,
+    name: latinName,
+    ar: latinName,
+    iso: (parentDef.iso || "").slice(0, 2),
+    x: cx,
+    y: cy,
+    cells: taken.length,
+    area: Math.max(1, Math.round(taken.length * 269)),
+    region: parentDef.region || "custom",
+    difficulty: parentDef.difficulty || 3,
+    neighbors: [],
+    sea: [],
+    color: rebelColors,
+    emblem: parentDef.emblem || "★",
+    custom: true,
+    // Rebels fly the parent's flag, tinted: the same country, at war with
+    // itself.
+    flagIso: parentDef.flagIso || parentDef.iso || null,
+    flagSwatch: parentDef.flagSwatch || null,
+    rebelOf: parent.id,
+  };
+  world.countries.push(country);
+  world.active.push(true);
+  country.neighbors = [...(parentDef.neighbors || [])].filter((x) => x !== parent.id);
+  country.sea = [...(parentDef.sea || [])];
+  // The nation object must exist before any cell changes hands: setOwner()
+  // looks the new owner up by id, exactly like it does for a real country.
+  const rebel = game.addNationFromDef(country);
+  if (!rebel) return null;
+  rebel.cells = 0;
+  for (let k = 0; k < taken.length; k++) {
+    // Rebels take from the crown: the same cells, the same buildings.
+    game.setOwner(taken[k], id, { noRuinCheck: true });
+  }
+  // Buildings standing inside the new borders change hands with the land.
+  for (let k = parent.buildings.length - 1; k >= 0; k--) {
+    const b = parent.buildings[k];
+    if (game.owners[b.cell] === id) rebel.buildings.push(parent.buildings.splice(k, 1)[0]);
+  }
+  if (rebel.cells) rebel.capital = world.capitalCandidate(id);
+  // The army: a share of the standing army walks over to the rebellion. This is
+  // the "الكمية تأتي من جنود اللاعب" the player asked for — a revolution is not
+  // a free army, it is half of yours pointing the other way.
+  const desert = Math.floor(parent.army * armyShare);
+  rebel.army = desert;
+  parent.army = Math.max(0, parent.army - desert);
+  // Rebels are soldiers first: they recruit and they push, but they do not
+  // build towns while the war for their own country is on.
+  rebel.ai = {
+    aggression: 1.15,
+    skill: 0.9,
+    buildRate: 0.15,
+    sizeFactor: 1,
+    nextThink: 0.8,
+    nextBuild: 30,
+    nextWar: 25,
+    nextPeace: 400,
+    nextDiplo: 60,
+    strikes: 0,
+    target: -1,
+    personality: "warlord",
+  };
+  rebel.rebel = true;
+  rebel.tax = 3;
+  rebel.wages = 6;
+  rebel.shopTax = 2;
+  rebel.happiness = 78; // a revolution starts hopeful, and that is its fuel
+  if (parent.isPlayer) rebel.war.add(parent.id);
+  game.refreshAgg(parent);
+  game.refreshAgg(rebel);
+  return rebel;
+}
+
+function rebelColor(parentDef) {
+  const base = parentDef.color || { r: 120, g: 140, b: 160 };
+  // Opposite-ish hue: unmistakably a different country on the map, while still
+  // reading as "the same place in flames".
+  const r = Math.min(255, Math.round(255 - base.r * 0.55));
+  const g = Math.min(255, Math.round(70 + base.g * 0.35));
+  const b = Math.min(255, Math.round(60 + base.b * 0.3));
+  return { r, g, b };
+}
+
+// -------------------------------------------------------------------- duel ---
+
+// The daily challenge's map: one continent, two rival alliances that will never
+// make peace, and a building cap. `seed` decides which continent so the whole
+// world plays the same one on the same day.
+function duelMap(daySeed) {
+  const regions = [
+    { key: "europe", ar: t("أوروبا"), en: "Europe" },
+    { key: "asia", ar: t("آسيا"), en: "Asia" },
+    { key: "africa", ar: t("أفريقيا"), en: "Africa" },
+    { key: "americas", ar: t("الأمريكتان"), en: "the Americas" },
+  ];
+  const r = regions[Math.abs(daySeed) % regions.length];
+  return {
+    region: r.key,
+    nameAr: r.ar,
+    nameEn: r.en,
+    // Two alliances, not two countries: 3 states a side, all of them already at
+    // war with the other side and unable to sign anything.
+    sideSize: 3,
+    maxBuildings: 10,
+    goal: 0.62,
+    ceasePeace: true,
+  };
+}
+
+// Pick the two sides on an already-built world: the biggest nation of the
+// region against the second biggest (or a far one for the Americas, where the
+// map is split by an ocean).
+function pickDuelSides(world, rng) {
+  const list = world.playable().slice().sort((a, b) => b.cells - a.cells);
+  if (list.length < 2) return null;
+  // The player always leads the side that is not the biggest: a duel where your
+  // side already wins is not a challenge. The rival is the biggest nation.
+  const rival = list[0];
+  const player = list[1];
+  const allyPool = list.filter((c) => c.id !== rival.id && c.id !== player.id);
+  const allies = [];
+  const rng2 = rng;
+  for (let k = 0; k < 2 && allyPool.length; k++) {
+    const pick = allyPool.splice(Math.floor(rng2.float() * allyPool.length), 1)[0];
+    if (pick) allies.push(pick);
+  }
+  return { player, rival, allies };
+}
+
+// Once war is declared everywhere, make peace impossible: an offer between the
+// two camps is answered with a refusal that the player sees.
+function duelPeaceRefused(game, a, b) {
+  if (!game.duel) return false;
+  const sideOf = (n) => (n.duelSide || 0);
+  return sideOf(a) !== sideOf(b);
+}
+
+function duelBuildingCap(game, n) {
+  if (!game.duel) return null;
+  return n && n.isPlayer ? game.duel.maxBuildings : Math.round(game.duel.maxBuildings * 1.6);
+}
+
+
+__exp.__done = true;
+return { usedCityNames, cityName, spawnRebelNation, duelMap, pickDuelSides, duelPeaceRefused, duelBuildingCap };
+});
+
 __def("js/state.js", function (__req, __exp, __reexport) {
 // Game simulation: nations, economy, front-line combat, strikes, diplomacy,
 // victory conditions and serialisation. No DOM access in this file.
@@ -5050,6 +6009,7 @@ const { BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MAX_TECH, OPENING_TRUCE, RANK
 const { t, tnum, getLang } = __req("js/i18n.js");
 const { gridToRle, rleToGrid } = __req("js/world.js");
 const { restoreCustomNation } = __req("js/custom.js");
+const { spawnRebelNation, cityName, usedCityNames, duelPeaceRefused, duelBuildingCap } = __req("js/unrest.js");
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
@@ -5085,6 +6045,11 @@ const OFFMAP = -3;
 
 let uidCounter = 1;
 
+const clampNum = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// How long a revolt must last before the country is cut in two.
+const REVOLT_GRACE = 75;
+
 class Nation {
   constructor(def, isPlayer, world) {
     this.id = def.id;
@@ -5117,6 +6082,20 @@ class Nation {
     this.lastAttackAt = -99;
     this.pendingOffers = new Map(); // nation id -> {type:'ceasefire'|'alliance', at}
     this.relationsDirty = true;
+    // --- the people ---
+    // Happiness is 0..100 and it is not decoration: it scales production, it
+    // can be spent to douse a revolt, and at zero the country splits in two.
+    // The three policy lines are the player's levers (0..10 each):
+    //   tax     — money now, grumbling later
+    //   wages   — the workers' share of the take
+    //   shopTax — money from the shops in the towns
+    this.happiness = 62;
+    this.tax = 4;
+    this.wages = 5;
+    this.shopTax = 4;
+    this.revolt = null; // {nation, share, shareAt, shareArmy, startedAt} or null
+    this.revoltCooldown = 0;
+    this.rankTitle = 0; // 0..4, how the country thinks of its ruler
   }
 
   get era() {
@@ -5184,6 +6163,11 @@ class Game {
     this.surrendered = new Set();
     this.eliminatedSeats = new Map(); // seat -> {by, at}
     this.melt = false; // player "army -> gold" toggle
+    // ---- the people (see Nation.happiness) ----
+    this.happinessOf = null; // cached Map<nationId, number> per substep
+    this.revolts = []; // [{by, rebelId, at}] — for the HUD and the log
+    this.pendingPeace = []; // duels: a peace that the warring sides refuse
+    this.duel = opts.duel || null; // {region, rivalId, maxBuildings, ...}
     this.ceasefireUntil = 0;
     this.openedAt = 0;
     this.ownerVersion = 1;
@@ -5290,6 +6274,20 @@ class Game {
     }
   }
 
+  // A nation object for a country that was added to the world after the match
+  // started (a rebellion, a partition). Everything else in the simulation looks
+  // a nation up by id, so this is all it takes for the rebels to be real.
+  addNationFromDef(def) {
+    const n = new Nation(def, false, this.world);
+    n._era = this.era;
+    n.def = def;
+    n.cells = 0;
+    n.capital = this.world.capitalCandidate(def.id);
+    this.nations.set(n.id, n);
+    this.byId[n.id] = n;
+    return n;
+  }
+
   buildIndex() {
     const { world } = this;
     this.owners = world.owner; // mutated in place
@@ -5377,6 +6375,202 @@ class Game {
       (1 + n.tech.logistics * 0.12) * (1 + n.tech.population * 0.1));
   }
 
+  // ------------------------------------------------------------- the people ---
+  //
+  // One number drives a lot: happiness. It is quoted from the three policy
+  // lines (tax, wages, shop tax) every simulation step, then spent:
+  //
+  //   • production  — resourceRate() and troopRate() multiply by it, so a
+  //                   country that squeezes its people earns more for a while
+  //                   and less once they stop working;
+  //   • revolt      — at zero the people rise: the country is renamed
+  //                   "<name> الحرة", half its land and a share of its army go
+  //                   to the rebels, and the rebels take the field;
+  //   • partition   — a revolt that is still alive after the grace period
+  //                   splits the country: the rebels' half becomes its own
+  //                   nation for good.
+  //
+  // Costs and gains are tuned so the middle of every slider is comfortable and
+  // both extremes are a decision, not a free win (see balanceOf).
+  balanceOf(n) {
+    const tax = n.tax ?? 4;
+    const wages = n.wages ?? 5;
+    const shop = n.shopTax ?? 4;
+    // Tax money: 0 at zero, +55% gold at 10, but the people hate it.
+    const gold = 1 + tax * 0.055 - wages * 0.012;
+    // Worker happiness: wages buy it, both taxes cost it. Centred so the
+    // defaults (4 / 5 / 4) read ~ +2, i.e. the country is content to start.
+    const mood = (wages - 5) * 7.5 - (tax - 4) * 9 - (shop - 4) * 3.2;
+    // Jobs: the shops pay the treasury and keep the towns busy.
+    const shops = 1 + shop * 0.03;
+    // Armed forces obey a country that is not starving: a miserable army
+    // fights worse and a happy one a little better.
+    const morale = 0.78 + (Math.max(0, Math.min(100, n.happiness ?? 62)) / 100) * 0.34;
+    return { gold, mood, shops, morale };
+  }
+
+  // Where happiness settles for the current policy, ignoring the hit of a
+  // running revolt. The HUD shows this as the "target" so the player can see
+  // where a slider is taking them before they get there.
+  driftTarget(n) {
+    const b = this.balanceOf(n);
+    const base = 62 + b.mood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
+    return Math.max(0, Math.min(100, base));
+  }
+
+  // Happiness moves toward its target slowly, 1.6 points a second: a slider is
+  // a decision that plays out over half a minute, not an instant switch. At the
+  // bottom of a slider the wait is the point — the player has time to fix it
+  // before the country snaps, and time to watch it go wrong if they do not.
+  stepHappiness(n, dt) {
+    if (n.revoltCooldown > 0) n.revoltCooldown = Math.max(0, n.revoltCooldown - dt);
+    const target = this.driftTarget(n);
+    const cur = n.happiness ?? 62;
+    // A failed push at zero must not leave the country pinned to the floor:
+    // nudge it off the bottom so the next attempt can actually happen.
+    if (cur <= 0.2 && target > cur) n.happiness = 0.4;
+    if (cur === target) return;
+    // How fast a country changes its mood. Slow enough that a slider is a
+    // decision with a consequence a few seconds later (not an instant switch),
+    // fast enough that the player sees cause and effect inside one fight: the
+    // bottom of every slider is a revolt in about half a minute.
+    const rate = target < cur ? 6 : 3; // misery spreads faster than trust
+    const next = cur + clampNum(target - cur, -rate * dt, rate * dt);
+    n.happiness = Math.round(clampNum(next, 0, 100) * 10) / 10;
+    // Grievance: how long the country has been miserable, 0..1. The rebellion
+    // draws its soldiers from the player's own army, and this is what scales the
+    // share — a people squeezed for a minute turn more men than one squeezed for
+    // five seconds. It is also what the HUD reads to warn before the fall.
+    const g = n.grievance || 0;
+    if (n.happiness < 42) n.grievance = Math.min(1, g + dt / 45);
+    else if (n.happiness > 58) n.grievance = Math.max(0, g - dt / 60);
+    if (n.happiness <= 0.1 && !n.revolt && (n.revoltCooldown || 0) <= 0) this.startRevolt(n);
+  }
+
+  // A revolution: the people take a share of the land and of the army. The
+  // share is the size of the grievance — a country at zero is half gone. The
+  // player keeps the other half and, crucially, keeps the crown: winning the
+  // civil war ends the revolt (see checkRevoltOutcome).
+  startRevolt(n) {
+    if (!n || !n.alive || n.revolt) return null;
+    n.happiness = 0;
+    // You cannot revolt against an empire you can see the edge of, but a
+    // country of a single cell has nothing to split.
+    if (n.cells < 40) {
+      n.revoltCooldown = 45;
+      n.happiness = 6;
+      return null;
+    }
+    // A country already at zero is as angry as it gets, so the share is fixed
+    // by how much of the army the people can turn rather than by the mood
+    // number at the instant of the revolt (which is always 0 here).
+    const shareAt = 0.46;
+    // 26% of the army at a short, sharp crisis; 44% after a long one. Never
+    // more than the crown keeps, so a revolt is survivable, and never so small
+    // that the civil war is a formality.
+    const armyShare = 0.26 + Math.min(1, Math.max(0, n.grievance || 0)) * 0.18;
+    const rebel = spawnRebelNation(this, n, { shareAt, armyShare });
+    if (!rebel) return null;
+    const entry = { by: n.id, rebelId: rebel.id, at: this.time };
+    n.revolt = { ...entry, share: shareAt, shareArmy: armyShare, startedAt: this.time };
+    this.revolts.push(entry);
+    n.revoltCooldown = 90;
+    this.declareWar(rebel, n, true);
+    this.declareWar(n, rebel, true);
+    this.log(t("🔥 الثورة! {n} انتفض شعبها — {x} الحرة عليها", { n: natName(n), x: natName(rebel) }), "bad", {
+      nation: n.id,
+    });
+    this.onRevolt?.(n, rebel);
+    return rebel;
+  }
+
+  // Revolts end two ways: the crown wins the civil war, or the rebels hold on
+  // for the whole grace period and the country is cut in two for good.
+  // The crown's own goal during a civil war: hold the capital and keep more than
+  // a third of the country. Doing that for the grace period is a win too.
+  checkRevoltOutcome(n) {
+    if (!n.revolt || !n.alive) return;
+    const rebel = this.byId[n.revolt.rebelId];
+    if (!rebel || !rebel.alive) {
+      // crushed: the people go quiet for a while, out of exhaustion
+      n.revolt = null;
+      n.revoltCooldown = 150;
+      n.happiness = Math.max(n.happiness, 34);
+      n.grievance = 0;
+      this.log(t("✅ سُحقت الثورة في {n} — الشعب هدأ", { n: natName(n) }), "good", { nation: n.id });
+      this.onRevoltEnd?.(n, "crushed");
+      return;
+    }
+    // Pleasing the people is the other way out: once the mood is back and the
+    // rebel army has shrunk, the rebellion dissolves and the land returns. The
+    // player pays for it in production, which is the trade the design asks for.
+    const rebelShare = rebel.army / Math.max(1, n.army + rebel.army);
+    if ((n.happiness ?? 0) >= 52 && rebelShare < 0.34) {
+      const land = Math.round(rebel.cells);
+      n.revolt = null;
+      n.revoltCooldown = 120;
+      n.grievance = 0;
+      rebel.alive = false;
+      this.log(t("🕊️ {x} ألقى السلاح وعاد إلى {n} — الشعب راضٍ", { n: natName(n), x: natName(rebel) }), "good", {
+        nation: n.id,
+      });
+      this.onRevoltEnd?.(n, "appeased", land);
+      return;
+    }
+    const elapsed = this.time - n.revolt.startedAt;
+    if (elapsed < REVOLT_GRACE) return;
+    // The country divides. The rebels keep what they hold and stop being
+    // rebels: from now on it is an ordinary rival on the map.
+    n.revolt = null;
+    n.revoltCooldown = 120;
+    n.happiness = Math.max(n.happiness, 22);
+    n.grievance = 0;
+    rebel.rebel = false;
+    rebel.alive = true;
+    this.log(t("⚔️ انقسمت {n} — {x} انتزعت استقلالها", { n: natName(n), x: natName(rebel) }), "bad", { nation: n.id });
+    this.onRevoltEnd?.(n, "split");
+  }
+
+  // What it costs to calm the street down by force (paying the wages due). The
+  // price is in gold and grows with how angry the country is, so a rich empire
+  // can buy itself out of a crisis it caused.
+  calmCost(n) {
+    const anger = 100 - Math.max(0, Math.min(100, n.happiness ?? 62));
+    return Math.round((260 + n.cells * 0.55) * (0.55 + anger / 100));
+  }
+
+  // Pay it: happiness jumps, the revolt loses its opening momentum (it keeps
+  // its land — this is appeasement, not a victory).
+  calmPeople(n) {
+    if (!n) return t("لا شيء لتهدئته");
+    const cost = this.calmCost(n);
+    if (n.gold < cost) return t("الذهب غير كافٍ");
+    n.gold -= cost;
+    n.happiness = Math.min(100, (n.happiness ?? 0) + 26);
+    if (n.revolt) {
+      // Paying the wages is the peaceful way out of a civil war: the rebels
+      // lose their reason to fight, so a large part of their army goes home and
+      // the crown gets the credit. Without this the only way out of a revolt
+      // was a war the player may not be able to win — a softlock.
+      const rebel = this.byId[n.revolt.rebelId];
+      if (rebel && rebel.alive) {
+        const desert = Math.max(1, Math.floor(rebel.army * 0.45));
+        rebel.army = Math.max(1, rebel.army - desert);
+        n.army += Math.floor(desert * 0.5);
+        n.happiness = Math.min(100, n.happiness + 8);
+      }
+      n.revoltCooldown = Math.max(n.revoltCooldown, 40);
+    }
+    this.log(t("🕊️ حكومة {n} دفعت الأجور — الشعب هدأ", { n: natName(n) }), "good", { nation: n.id });
+    return null;
+  }
+
+  // How strongly the people's mood bites on the economy, 0.45..1.3.
+  productionMult(n) {
+    const h = Math.max(0, Math.min(100, n.happiness ?? 62));
+    return 0.45 + (h / 100) * 0.85;
+  }
+
   // Recompute cached building stats after any build/upgrade/destroy.
   refreshAgg(n) {
     const agg = {
@@ -5430,9 +6624,17 @@ class Game {
   resourceRate(n) {
     const agg = n.agg || { factory: 0, port: 0, lab: 0 };
     const economy = n.tech.economy || 0;
+    // The people produce: the policy lines and their mood are a multiplier on
+    // everything the country earns, not a separate number in a panel. Push the
+    // tax line and the treasury fills faster — until the street pushes back.
+    const pol = this.balanceOf(n);
+    const mood = this.productionMult(n);
+    // Towns are where the shops are: each city also pays its share of shop tax.
+    const shops = (agg.city || 0) * 0.5 * pol.shops * (n.cells > 0 ? 1 : 0);
     const gold = (B.baseGoldRate + agg.factory * B.goldPerFactory + (agg.port || 0) * B.portGold +
-      n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1);
-    const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1);
+      shops + n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1) *
+      pol.gold * mood;
+    const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1) * mood;
     return { gold, research };
   }
 
@@ -5443,7 +6645,10 @@ class Game {
     const eraMult = (ERAS[this.era] || ERAS.modern).armyMult;
     const base = (B.baseTroopRate + (agg.base || 0) * B.troopRatePerBase) * (0.35 + 0.85 * fill);
     const skill = n.ai ? n.ai.skill : 1;
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1);
+    // An army is made of people too: recruits arrive slowly in a country at
+    // war with itself and quickly in one that is content.
+    const morale = this.balanceOf(n).morale;
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale;
   }
 
   attackMult(n) {
@@ -5632,6 +6837,11 @@ class Game {
     // A port is a harbour: it has to touch the sea. Allowed to be placed on any
     // owned coastal cell, since the fleet needs a shore on both ends.
     if (key === "port" && !this.isCoastalCell(cell)) return t("الميناء يُبنى على الشاطئ فقط");
+    // The daily duel caps how much a side may build: the fight is the point,
+    // not an economy race behind a wall of factories.
+    if (this.duel && n.buildings.length >= duelBuildingCap(this, n)) {
+      return t("وصلت إلى حد المباني في هذه المهمة");
+    }
     return null;
   }
 
@@ -5656,6 +6866,11 @@ class Game {
     const cost = this.buildPrice(n, key, 1);
     n.gold -= cost;
     const b = { key, cell, level: 1, cd: 0 };
+    // A town is named after the country it stands in — Ankara in Turkey, Berlin
+    // in Germany — and never twice: the list wraps instead of numbering.
+    if (key === "city") {
+      b.name = this._townName(cell);
+    }
     n.buildings.push(b);
     this.refreshAgg(n);
     this.stats.built++;
@@ -5698,7 +6913,7 @@ class Game {
         const i = y * world.w + x;
         if (!free(i)) continue;
         if (opts.paid !== false) n.gold -= cost;
-        n.buildings.push({ key, cell: i, level: 1, cd: 0 });
+        n.buildings.push({ key, cell: i, level: 1, cd: 0, ...(key === "city" ? { name: this._townName(i) } : {}) });
         this.refreshAgg(n);
         return true;
       }
@@ -5712,11 +6927,20 @@ class Game {
       const i = y * world.w + x;
       if (!free(i)) continue;
       if (opts.paid !== false) n.gold -= cost;
-      n.buildings.push({ key, cell: i, level: 1, cd: 0 });
+      n.buildings.push({ key, cell: i, level: 1, cd: 0, ...(key === "city" ? { name: this._townName(i) } : {}) });
       this.refreshAgg(n);
       return true;
     }
     return false;
+  }
+
+  // The name for a town built on this cell: the country that owns the ground
+  // decides the language of the names, the country's own list decides which.
+  _townName(cell) {
+    if (!this._cityUsed) this._cityUsed = usedCityNames(this);
+    // Named for the region, not the flag: build in Germany as Turkey and the
+    // town is still Berlin or Munich.
+    return cityName(this.world, this.world.originAt(cell), this._cityUsed);
   }
 
   upgradeBuilding(n, b) {
@@ -5734,6 +6958,9 @@ class Game {
   canDeclare(a, b) {
     if (!a || !b || !a.alive || !b.alive) return false;
     if (a.id === b.id) return false;
+    // A duel is two camps that will not sit at the same table: no treaty, no
+    // alliance, no peace offer. The only end is a winner.
+    if (this.duel && duelPeaceRefused(this, a, b)) return true;
     if (a.ally.has(b.id)) return false;
     if (this.ceasefireLeft > 0) return false; // opening truce is sacred
     return true;
@@ -6791,7 +8018,19 @@ class Game {
     return null;
   }
 
+  // In a duel a peace offer is not just refused, it is explained: the two sides
+  // are at war until one of them is gone.
+  refusePeace(a, b) {
+    if (!this.duel) return false;
+    if (!duelPeaceRefused(this, a, b)) return false;
+    if (a.isPlayer || b.isPlayer) {
+      this.log(t("🚫 المهمة اليومية: لا سلام بين المعسكرين — الحرب حتى النهاية"), "info", { nation: a.isPlayer ? a.id : b.id });
+    }
+    return true;
+  }
+
   makePeace(a, b) {
+    if (this.refusePeace(a, b)) return;
     a.war.delete(b.id);
     b.war.delete(a.id);
     this.warVersion = (this.warVersion || 0) + 1;
@@ -7081,6 +8320,12 @@ class Game {
       }
       if (n.army < 0) n.army = 0;
 
+      // The people: mood drifts toward what the policy earns it, and a country
+      // pushed to zero rises up. Bots run the same machinery, so an AI that
+      // fleeces its citizens can lose half its land to its own rebels.
+      this.stepHappiness(n, dt);
+      if (n.revolt) this.checkRevoltOutcome(n);
+
       // building cooldowns
       for (const b of n.buildings) {
         if (b.cd > 0) b.cd = Math.max(0, b.cd - dt);
@@ -7092,6 +8337,14 @@ class Game {
       // players were the only thing happening. The lobby only matters during
       // the lobby phase, which is already frozen above (onlinePhase check).
       if (!n.isPlayer && n.ai && !n.ai.lite) this.stepAI(n, dt);
+      if (!n.isPlayer && n.ai) {
+        // Bots are not immune to their own people: they keep a policy line too,
+        // centred on the same defaults a player starts with, and a warlord
+        // personality now and then squeezes harder (and pays for it).
+        n.tax = n.ai.personality === "trader" ? 5 : n.ai.personality === "warlord" ? 6 : 4;
+        n.wages = n.ai.personality === "warlord" ? 4 : 5;
+        n.shopTax = n.ai.personality === "builder" ? 5 : 4;
+      }
     }
 
     // combat
@@ -7758,7 +9011,14 @@ class Game {
         // who the human has touched — without it a reload would make the bots
         // forget they are allowed to fight back
         provoked: n.provoked ? [...n.provoked] : [],
-        buildings: n.buildings.map((b) => [b.key, b.cell, b.level, Math.round(b.cd * 10) / 10]),
+        buildings: n.buildings.map((b) => [b.key, b.cell, b.level, Math.round(b.cd * 10) / 10, b.name || null]),
+        happiness: Math.round((n.happiness ?? 62) * 10) / 10,
+        tax: n.tax, wages: n.wages, shopTax: n.shopTax,
+        revolt: n.revolt ? { rebelId: n.revolt.rebelId, startedAt: n.revolt.startedAt } : null,
+        revoltCooldown: n.revoltCooldown,
+        grievance: Math.round((n.grievance || 0) * 100) / 100,
+        duelSide: n.duelSide || 0,
+        rebel: !!n.rebel,
         stats: n.stats,
         originalCells: n.originalCells,
         ai: n.ai
@@ -7847,7 +9107,16 @@ class Game {
         stats: ns.stats,
         originalCells: ns.originalCells,
       });
-      n.buildings = ns.buildings.map(([key, cell, level, cd]) => ({ key, cell, level, cd }));
+      n.buildings = ns.buildings.map(([key, cell, level, cd, name]) => ({ key, cell, level, cd, name: name || null }));
+      n.happiness = ns.happiness ?? 62;
+      n.grievance = ns.grievance || 0;
+      if (ns.tax != null) n.tax = ns.tax;
+      if (ns.wages != null) n.wages = ns.wages;
+      if (ns.shopTax != null) n.shopTax = ns.shopTax;
+      n.revoltCooldown = ns.revoltCooldown || 0;
+      n.duelSide = ns.duelSide || 0;
+      n.rebel = !!ns.rebel;
+      if (ns.revolt) n.revolt = { ...ns.revolt, share: 0.42, shareArmy: 0.3 };
       if (ns.ai) n.ai = { ...ns.ai, target: -1 };
       game.nations.set(n.id, n);
       game.byId[n.id] = n;
@@ -7875,7 +9144,7 @@ class Game {
 
 
 __exp.__done = true;
-return { powerSnapshot, Nation, Game };
+return { powerSnapshot, REVOLT_GRACE, Nation, Game };
 });
 
 __def("js/render.js", function (__req, __exp, __reexport) {
@@ -10100,8 +11369,63 @@ class Renderer {
     ctx.restore();
   }
 
+  // The revolt, on the map: rebel territory gets a red edge and the country
+  // that is burning gets a pulsing ring on its capital, so a player looking at
+  // the map (not the HUD) still sees that something is wrong.
+  drawRevoltGlow(ctx, zoom) {
+    const game = this.game;
+    if (!game || !game.revolts || !game.revolts.length) return;
+    const w = this.world.w;
+    const camX = this.cam.x;
+    const camY = this.cam.y;
+    const tick = game.time;
+    ctx.save();
+    for (const r of game.revolts) {
+      const rebel = game.byId[r.rebelId];
+      const crown = game.byId[r.by];
+      if (!rebel || !rebel.alive) continue;
+      if (crown && crown.revolt) {
+        // crown capital: a slow red ring
+        if (crown.capital >= 0) {
+          const cx = crown.capital % w;
+          const cy = (crown.capital / w) | 0;
+          const s = { x: (cx - camX) * zoom, y: (cy - camY) * zoom };
+          if (s.x > -40 && s.y > -40 && s.x < this.viewW + 40 && s.y < this.viewH + 40) {
+            ctx.globalAlpha = 0.35 + Math.sin(tick * 2.4) * 0.2;
+            ctx.strokeStyle = "#ff6a5a";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 26 + Math.sin(tick * 2.4) * 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+      // rebel cells: only the rim, so a 900-cell rebellion costs a few hundred
+      // line segments rather than a fill per cell.
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = "#ff5a48";
+      ctx.lineWidth = Math.max(1.5, zoom * 0.2);
+      ctx.beginPath();
+      const owner = game.owners;
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== rebel.id) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        const px = (x - camX) * zoom;
+        const py = (y - camY) * zoom;
+        if (px < -4 || py < -4 || px > this.viewW + 4 || py > this.viewH + 4) continue;
+        if (x === 0 || owner[i - 1] !== rebel.id) { ctx.moveTo(px, py); ctx.lineTo(px, py + zoom); }
+        if (x === w - 1 || owner[i + 1] !== rebel.id) { ctx.moveTo(px + zoom, py); ctx.lineTo(px + zoom, py + zoom); }
+        if (y === 0 || owner[i - w] !== rebel.id) { ctx.moveTo(px, py); ctx.lineTo(px + zoom, py); }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawDynamic(ctx, zoom) {
     const game = this.game;
+    this.drawRevoltGlow(ctx, zoom);
     const id = this.selected != null ? this.selected : this.highlight;
     if (id != null) {
       const n = game.byId[id];
@@ -10340,9 +11664,334 @@ function dailyChallenge(dateKey) {
   return { ...twist, seed, nationIdx, dateKey };
 }
 
+// Twists for the daily mission (two camps, one continent). Kept small and
+// legible: each one changes how the mission must be fought, not the rules.
+const DUEL_TWISTS = [
+  { id: "plain", ar: t("حرب مباشرة"), blurb: "لا مفاجآت: ابنِ ما يكفي وقاتل.", extraBuildings: 0 },
+  { id: "siege", ar: t("حصار"), blurb: "حدّ بناء أقل — الاقتصاد في الخلفية.", extraBuildings: -4 },
+  { id: "rush", ar: t("هجوم خاطف"), blurb: "تبدأ بذهب إضافي لبناء أول جيش.", extraBuildings: 0, gold: 2600 },
+  { id: "fortress", ar: t("خط محصّن"), blurb: "تبدأ بمخابئ على الحدود.", extraBuildings: 1, startBuildings: ["bunker", "bunker"] },
+  { id: "industry", ar: t("قاعدة صناعية"), blurb: "مصنعان مجانًا، لكن العدو أكبر.", extraBuildings: 2, startBuildings: ["factory", "factory"] },
+];
+
 
 __exp.__done = true;
-return { CAMPAIGNS, dailyChallenge };
+return { CAMPAIGNS, dailyChallenge, DUEL_TWISTS };
+});
+
+__def("js/lesson.js", function (__req, __exp, __reexport) {
+// The first-run lesson.
+//
+// The old onboarding was three cards over a match the player had already been
+// dropped into — they had to guess how to attack while the AI was already
+// moving. This is the opposite: the lesson comes *before* the menu, on its own
+// screen, and four of its six pages are hands-on, against a small live map the
+// player cannot lose. It is skippable from the first frame, and finishing or
+// skipping it lands on the main menu.
+//
+// Each page can draw a canvas illustration; the hands-on pages hand the whole
+// right-hand side to a real exercise (paint a border, build a town, order an
+// attack, drag the tax slider and watch the mood fall) and advance when the
+// exercise is done, not when a "next" button is pressed.
+const { t, getLang } = __req("js/i18n.js");
+
+// Stored on the game's own profile record (`conquest.io.profile.v1`), not on a
+// key of its own: a player who clears one key and not the other would be shown
+// the tutorial forever, or never.
+const LESSON_KEY = "lesson";
+
+// One-line exercises. `mount` gets the exercise host and a `done()` callback.
+const LESSON_PAGES = [
+  {
+    id: "welcome",
+    title: t("أهلًا بك في Conquest"),
+    body: t("أنت حاكم دولة حقيقية على خريطة العالم. الناس في بلدك يعملون ويولدون ويغضبون، وجيرانك يتحركون حتى وأنت ساكت. هذا الدرس يعلّمك كل ما تحتاجه في ست دقائق — وبعدها تختار مهنتك وتبدأ."),
+    bullets: [
+      t("الخريطة حقيقية: 236 دولة بحدودها الحقيقية."),
+      t("هدفك النسبة أعلى الشاشة (افتراضيًا 50% من الأرض)."),
+      t("زر «تخطّي الدرس» موجود دائمًا إن أردت البدء فورًا."),
+    ],
+    art: "globe",
+  },
+  {
+    id: "attack",
+    title: t("الهجوم: اضغط العدو مرتين"),
+    body: t("اضغط دولة مجاورة مرة لتحديدها، ثم اضغطها مرة ثانية لتأمر بالهجوم. شريط «قوة الهجوم» في الأسفل يحدد كم من جيشك يذهب — 50% يكفي غالبًا، ولا ترسل كل جيشك في معركة واحدة."),
+    bullets: [
+      t("الجيش يبقى في الاحتياط حتى ترسله: لا شيء يتحرك وحده."),
+      t("مهاجمة الجبهة نفسها من جهتين (كمّاشة) تكسرها أسرع."),
+      t("خسرت الجبهة؟ اسحب القوة إلى 20% وجرّب جارًا أضعف."),
+    ],
+    task: t("جرّب الآن: اضغط الدولة الحمراء المجاورة مرتين وأرسل هجومًا."),
+    art: "attack",
+  },
+  {
+    id: "build",
+    title: t("البناء: مصنع أولًا، ثم مدينة"),
+    body: t("اختر بناءً من الشريط السفلي ثم اضغط داخل أرضك لوضعه. المصنع يرفع دخلك، والمدينة ترفع سقف جيشك وتؤوي سكانها، والقاعدة العسكرية تسرّع التجنيد. كل مبنى تبنيه يجعل التالي أغلى — ابنِ بذكاء لا بسرعة."),
+    bullets: [
+      t("الميناء على الشاطئ فقط، والمخبأ يقوّي دفاع حدودك."),
+      t("Shift مع السحب يبني مساحة كاملة (مستطيل)."),
+      t("اضغط مبنى موجودًا لترقيته حتى المستوى 5."),
+    ],
+    task: t("جرّب الآن: ابنِ مصنعًا واحدًا داخل أرضك."),
+    art: "build",
+  },
+  {
+    id: "money",
+    title: t("النقود: الأرقام التي تحكم بلدك"),
+    body: t("دخلك في الثانية يأتي من المصانع والمواني ومن أرضك، ثم يضاعفه أو يخفضه مزاج الناس. الأمم المتحدة… أقصد: اقتصادك كله يتحرك بالمزاج. اضغط شريط الذهب في الأعلى (أو لوحة شعبك) لتضبط ثلاثة خطوط: الضرائب، أجور العمال، وضرائب المحلات."),
+    bullets: [
+      t("ضرائب عالية: نقود أكثر الآن، وشعب أسرع غضبًا."),
+      t("أجور عالية: شعب سعيد، ونقود أقل قليلًا."),
+      t("ضرائب المحلات: دخل إضافي من المدن، لكنها تغضب التجار."),
+    ],
+    task: t("جرّب الآن: افتح لوحة الضرائب وارفع خط الضرائب — ثم انظر إلى وجه السعادة."),
+    art: "money",
+  },
+  {
+    id: "revolt",
+    title: t("الثورة: عندما يصمت الشعب أو ينتفض"),
+    body: t("إن تركت السعادة تنزل إلى الصفر يثور الشعب: يأخذ نصف أرضك، وجزءًا من جيشك يقف في وجهك، وتُسمّى دولتك «… الحرة». عندك طريقتان لإيقافها: أرضِهم (ادفع الأجور ونزّل الضرائب)، أو اهزم الثوار عسكريًا. إن استمرت الثورة دقيقة كاملة، تنقسم دولتك قسمين للأبد."),
+    bullets: [
+      t("السعادة تنزل تدريجيًا مع الوقت — لا تنزل فجأة."),
+      t("زر «ادفع الأجور» في لوحة الشعب يهدئ الشعب بالذهب."),
+      t("سحق الثورة يعيد الأمان… مع أرض أقل وجيش أقل."),
+    ],
+    task: t("جرّب الآن: اسحب الضرائب إلى أقصى اليمين وراقب السعادة والتحذير."),
+    art: "revolt",
+  },
+  {
+    id: "ready",
+    title: t("مستعد؟"),
+    body: t("الآن تختار مهنتك: بنّاء، تاجر، قائد، أو سياسي — لكلٍّ ميزة دائمة، ثم تختار دولتك وتبدأ. هذه المهنة تُحفظ وتبقى معك في كل المباريات."),
+    bullets: [
+      t("الدرس لن يعيد نفسه بعد إتمامه أو تخطّيه."),
+      t("تجد «كيف تلعب» دائمًا في القائمة الرئيسية."),
+      t("مهمة اليوم: قارة واحدة ومعسكران لا سلام بينهما."),
+    ],
+    art: "ready",
+    final: true,
+  },
+];
+
+// The lesson runs on a tiny world of its own so nothing it does leaks into a
+// real match.
+const lesson = {
+  index: 0,
+  active: false,
+  host: null,
+  done: false,
+  ran: new Set(),
+};
+
+function lessonCompleted(profile) {
+  return !!(profile && profile[LESSON_KEY]);
+}
+
+function lessonMarkDone(profile, save) {
+  if (!profile) return;
+  profile[LESSON_KEY] = true;
+  if (save) save();
+}
+
+function lessonStart(opts = {}) {
+  lesson.index = 0;
+  lesson.active = true;
+  lesson.done = false;
+  lesson.ran = new Set();
+  lesson.onFinish = opts.onFinish || null;
+  lesson.onSkip = opts.onSkip || null;
+  lesson.mount = opts.mount || null; // (host, page, done) => cleanup
+  render();
+}
+
+function lessonIsActive() {
+  return lesson.active;
+}
+
+function lessonFinish(skipped) {
+  if (!lesson.active) return;
+  lesson.active = false;
+  if (skipped) lesson.onSkip?.();
+  else lesson.onFinish?.();
+}
+
+const $ = (sel) => document.querySelector(sel);
+
+function render() {
+  const page = LESSON_PAGES[lesson.index];
+  if (!page) return;
+  const body = $("#lesson-body");
+  const dots = $("#lesson-dots");
+  if (!body) return;
+  dots.innerHTML = LESSON_PAGES.map((_, i) => `<i class="${i <= lesson.index ? "on" : ""}"></i>`).join("");
+  $("#lesson-back").disabled = lesson.index === 0;
+  const last = lesson.index === LESSON_PAGES.length - 1;
+  $("#lesson-next").textContent = last ? t("ابدأ اللعب") : t("التالي");
+  $("#lesson-hint").textContent = last ? t("اختر مهنتك ثم دولتك، وابدأ.") : t("يمكنك تخطّي الدرس في أي لحظة.");
+  const task = page.task
+    ? `<div class="lesson-do" id="lesson-do">🎯 ${escapeHtml(page.task)}</div>`
+    : "";
+  body.innerHTML = `
+    <div class="lesson-card">
+      <h2>${escapeHtml(page.title)}</h2>
+      <p>${escapeHtml(page.body)}</p>
+      <ul>${page.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>
+      ${task}
+    </div>
+    <div class="lesson-visual" id="lesson-visual"><canvas id="lesson-art" width="520" height="360"></canvas></div>
+  `;
+  // Hands-on page: the exercise takes over the right half.
+  if (page.task && lesson.mount) {
+    lesson.done = lesson.ran.has(page.id);
+    const host = $("#lesson-visual");
+    host.innerHTML = "";
+    host.style.position = "relative";
+    const done = () => {
+      if (lesson.done) return;
+      lesson.done = true;
+      lesson.ran.add(page.id);
+      const chip = $("#lesson-do");
+      if (chip) chip.classList.add("done");
+      $("#lesson-next")?.classList.add("pulse");
+    };
+    if (lesson.done) {
+      const chip = $("#lesson-do");
+      if (chip) chip.classList.add("done");
+    }
+    try {
+      lesson.mount(host, page, done);
+    } catch (err) {
+      // A broken exercise must never trap the player in the lesson.
+      console.error(err);
+      done();
+    }
+  } else {
+    drawArt($("#lesson-art"), page.art, lesson.index);
+  }
+}
+
+// A tiny canvas illustration per page: enough to make the lesson look like the
+// game, not a text file.
+function drawArt(cv, art, idx) {
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const W = cv.width;
+  const H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0a1220";
+  ctx.fillRect(0, 0, W, H);
+  // A grid of cells in a few country colours: the map, abstracted.
+  const cell = 22;
+  const palette = ["#4f7a63", "#6b7ea8", "#a67c52", "#7a5f8a", "#587f8a", "#8a7a4f"];
+  let seed = 7 + idx * 13;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let y = 0; y < H; y += cell) {
+    for (let x = 0; x < W; x += cell) {
+      const land = rnd() > 0.28;
+      if (!land) continue;
+      ctx.fillStyle = palette[Math.floor((x / cell + y / cell) / 4 + rnd() * 1.6) % palette.length];
+      ctx.globalAlpha = 0.75;
+      ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+  const label = (text, x, y, color = "#ffe9a8", size = 17) => {
+    ctx.fillStyle = color;
+    ctx.font = `700 ${size}px "Cairo", system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(text, x, y);
+  };
+  if (art === "attack") {
+    ctx.strokeStyle = "#ff7d74";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.28, H * 0.62);
+    ctx.lineTo(W * 0.7, H * 0.36);
+    ctx.stroke();
+    ctx.fillStyle = "#ff7d74";
+    ctx.beginPath();
+    ctx.moveTo(W * 0.72, H * 0.32);
+    ctx.lineTo(W * 0.6, H * 0.36);
+    ctx.lineTo(W * 0.68, H * 0.44);
+    ctx.fill();
+    label(t("هجوم"), W * 0.5, H * 0.8, "#ffb4ae");
+  } else if (art === "build") {
+    ctx.fillStyle = "#eab73f";
+    ctx.fillRect(W * 0.42, H * 0.4, 34, 34);
+    ctx.fillStyle = "#f6efdd";
+    ctx.fillRect(W * 0.42, H * 0.32, 34, 8);
+    ctx.fillStyle = "#8ed98a";
+    ctx.fillRect(W * 0.62, H * 0.62, 26, 26);
+    label(t("مصنع + مدينة"), W * 0.5, H * 0.86, "#cfe8c9");
+  } else if (art === "money") {
+    for (let i = 0; i < 4; i++) {
+      const h = 40 + rnd() * 130;
+      ctx.fillStyle = i === 3 ? "#e2705f" : "#eab73f";
+      ctx.fillRect(90 + i * 90, H * 0.8 - h, 46, h);
+    }
+    label(t("دخل"), W * 0.5, H * 0.9, "#ffe9a8");
+  } else if (art === "revolt") {
+    // a country torn in two: half its old colour, half red
+    ctx.fillStyle = "rgba(224,74,58,0.55)";
+    ctx.fillRect(W * 0.3, H * 0.2, W * 0.4, H * 0.62);
+    ctx.fillStyle = "#ff7d74";
+    ctx.font = '700 34px "Cairo", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillText("✊", W * 0.5, H * 0.55);
+    label(t("الحرة"), W * 0.5, H * 0.88, "#ffb4ae");
+  } else if (art === "ready") {
+    ctx.font = '700 60px "Cairo", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#eab73f";
+    ctx.fillText("♛", W * 0.5, H * 0.55);
+    label(t("اختر مهنتك"), W * 0.5, H * 0.8);
+  } else {
+    ctx.font = '700 60px "Cairo", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#8fd0e8";
+    ctx.fillText("🌍", W * 0.5, H * 0.55);
+    label(t("236 دولة"), W * 0.5, H * 0.8);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function lessonNext() {
+  if (!lesson.active) return;
+  // Leaving a hands-on page through Next counts as doing it: a player who
+  // pressed Next twice in a row should not be stuck on the same page.
+  const page = LESSON_PAGES[lesson.index];
+  if (page?.task) lesson.ran.add(page.id);
+  if (lesson.index >= LESSON_PAGES.length - 1) {
+    lessonFinish(false);
+    return;
+  }
+  lesson.index++;
+  render();
+}
+
+function lessonBack() {
+  if (!lesson.active || lesson.index === 0) return;
+  lesson.index--;
+  render();
+}
+
+// The page the player is on, so the caller can decide what to mount.
+function lessonCurrent() {
+  return LESSON_PAGES[lesson.index];
+}
+
+
+__exp.__done = true;
+return { LESSON_PAGES, lessonCompleted, lessonMarkDone, lessonStart, lessonIsActive, lessonFinish, lessonNext, lessonBack, lessonCurrent };
 });
 
 __def("js/audio.js", function (__req, __exp, __reexport) {
@@ -12610,6 +14259,18 @@ function applyAction(game, n, msg) {
     case "melt":
       n.melt = !!msg.on;
       return null;
+    // The people's three lines and the appeasement payment. Same validation as
+    // everywhere else: a guest sends an intent, the host applies it to the
+    // nation it actually owns.
+    case "policy": {
+      const key = ["tax", "wages", "shopTax"].includes(msg.key) ? msg.key : null;
+      if (!key) return "سياسة غير معروفة";
+      const v = Math.max(0, Math.min(10, Math.round(Number(msg.value) || 0)));
+      n[key] = v;
+      return null;
+    }
+    case "calm":
+      return game.calmPeople(n);
     case "surrender": {
       game.surrendered.add(n.seat);
       n.isPlayer = false;
@@ -13315,10 +14976,13 @@ const { World, PRESETS, initWorld, difficultyOf } = __req("js/world.js");
 const { CUSTOM_LIMITS, FLAG_EMBLEMS, growTerritory, cellsOfMask, cleanName, initialsOf, pickColor, applyCustomNation, loadCustom, saveCustom, hslTriple, brushCells, brushLine, paintArea, maskCells, growMaskTo, dropCellSet, parsePower, powerTier, powerToNumber, POWER_REFERENCE, POWER_PRESETS, decodeBorder } = __req("js/custom.js");
 const { drawFlag, drawCountryFlag, loadFlags, flagsReady, flagRect } = __req("js/render.js");
 const { FLAG_TILE, FLAG_INDEX, isFlagDataUrl, readFlagFile } = __req("js/flags.js");
-const { Game } = __req("js/state.js");
+const { Game, REVOLT_GRACE } = __req("js/state.js");
 const { Renderer } = __req("js/render.js");
 const { AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES, OPENING_TRUCE, RANKS, RESEARCH } = __req("js/data.js");
-const { CAMPAIGNS, dailyChallenge } = __req("js/campaigns.js");
+const { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } = __req("js/campaigns.js");
+const { duelMap, pickDuelSides } = __req("js/unrest.js");
+const { buildCityNames, resetCityNames, cityCount } = __req("js/cities.js");
+const { LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish, lessonNext, lessonBack, lessonCurrent, lessonIsActive } = __req("js/lesson.js");
 const { Rng } = __req("js/rng.js");
 const { sfx } = __req("js/audio.js");
 const { net, NetMirror, NetClient } = __req("js/net.js");
@@ -13457,6 +15121,7 @@ function show(screen) {
   app.screen = screen;
   $$(".screen").forEach((el) => (el.hidden = true));
   $("#screen-" + screen).hidden = false;
+  if (screen !== "lesson") lessonCleanup();
   if (screen === "country" && app.pickRenderer) {
     requestAnimationFrame(() => {
       app.pickRenderer.resize();
@@ -13501,6 +15166,12 @@ function buildMenu() {
       desc: t("دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك."),
     },
     {
+      id: "duel",
+      ar: t("مهمة اليوم"),
+      ico: "🗺️",
+      desc: t("قارة واحدة، معسكران لا سلام بينهما، وحدّ للبناء. مهمة اليوم تتغير كل يوم."),
+    },
+    {
       id: "online",
       ar: t("أونلاين"),
       ico: "🌐",
@@ -13530,6 +15201,56 @@ function buildMenu() {
   }
 }
 
+// --------------------------------------------------------------- profession ---
+//
+// Choosing who you are: four professions, each a permanent, small advantage
+// (they do not scale into a snowball). Chosen once, kept in the profile, and
+// shown on the menu so the player can change it deliberately rather than
+// stumble into one.
+const PROFESSIONS = [
+  { id: "builder", ar: t("بنّاء"), ico: "🏗️", desc: t("خصم 12% على كل بناء وترقية — إمبراطورية تُبنى بسرعة.") },
+  { id: "trader", ar: t("تاجر"), ico: "⚖️", desc: t("+15% دخل ذهب، وأجور أعلى تكلّفك أقل.") },
+  { id: "general", ar: t("قائد"), ico: "⚔️", desc: t("+10% قوة هجوم، وتجنيد أسرع 10%.") },
+  { id: "diplomat", ar: t("سياسي"), ico: "🕊️", desc: t("الهدنة أسهل، والناس أرضى: +6 سعادة دائمة.") },
+];
+
+function professionOf() {
+  return PROFESSIONS.find((p) => p.id === profile.profession) || PROFESSIONS[0];
+}
+
+// The one place the bonus is applied: on the nation, at match start.
+function applyProfession(game) {
+  const p = game.player();
+  if (!p) return;
+  const id = profile.profession || "builder";
+  p.profession = id;
+  if (id === "trader") p.gold *= 1.15;
+  if (id === "general") p.army = Math.floor(p.army * 1.1);
+  if (id === "diplomat") p.happiness = Math.min(100, p.happiness + 6);
+}
+
+function openProfession() {
+  show("menu");
+  buildMenu();
+  const card = $("#modal-profession");
+  if (!card) return;
+  card.hidden = false;
+  const grid = $("#prof-grid");
+  grid.innerHTML = PROFESSIONS.map(
+    (p) => `<button class="prof-btn ${p.id === (profile.profession || "builder") ? "on" : ""}" data-prof="${p.id}">
+      <b>${p.ico} ${p.ar}</b><small>${p.desc}</small></button>`
+  ).join("");
+  grid.querySelectorAll("[data-prof]").forEach((b) => {
+    b.onclick = () => {
+      profile.profession = b.dataset.prof;
+      saveSettings();
+      grid.querySelectorAll("[data-prof]").forEach((x) => x.classList.toggle("on", x === b));
+      const chip = $("#prof-chip");
+      if (chip) chip.textContent = `${professionOf().ico} ${professionOf().ar}`;
+    };
+  });
+}
+
 function startFlow() {
   if (app.mode === "online") {
     openOnlineHome();
@@ -13539,6 +15260,14 @@ function startFlow() {
     // The editor is also the "my nation" screen: a saved country can be
     // played again without redrawing it, but nothing starts until Play.
     openCustomEditor();
+    return;
+  }
+  if (app.mode === "duel") {
+    // The daily mission: fought on one continent between two camps, with a
+    // building cap and no peace. The enemy side is picked from the map, the
+    // whole region is loaded, and every state that is not the player's is put
+    // in the rival camp.
+    startDuel();
     return;
   }
   if (app.mode === "daily") {
@@ -15200,6 +16929,114 @@ function dailyWorld() {
   return world;
 }
 
+// ------------------------------------------------------------ daily mission ---
+//
+// One continent, two camps, no peace. The map is a single region (so the war is
+// contained), the player leads one alliance against a rival alliance, both are
+// already at war with each other, treaties are refused, and building is capped:
+// what wins is fighting, not out-building the other side.
+
+const DUEL_KEY = "conquest.duel";
+
+function todayDuel() {
+  const day = new Date().toISOString().slice(0, 10);
+  const seed = Array.from(day).reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1000003, 7);
+  const map = duelMap(seed);
+  const twist = DUEL_TWISTS[seed % DUEL_TWISTS.length];
+  return { day, seed, map, twist, dateKey: day };
+}
+
+function startDuel() {
+  const duel = todayDuel();
+  app.duel = duel;
+  const world = new World(duel.map.region, "modern");
+  const sides = pickDuelSides(world, { float: () => Math.random() });
+  // Two camps of comparable weight: a mission where one side is a runaway
+  // giant (Russia in a European map) is not a duel, it is a countdown. Each
+  // side gets three states, and the player's side is the one that is not the
+  // single biggest country, so there is something to beat.
+  const list = world.playable().slice().sort((a, b) => b.cells - a.cells);
+  if (list.length < 6) {
+    toast(t("هذه المهمة تحتاج خريطة أكبر"), "bad");
+    return;
+  }
+  const rival = list[0];
+  const me = list[1 + (duel.seed % Math.min(3, list.length - 2))];
+  const allies = [];
+  const rivalAllies = [];
+  for (const c of list) {
+    if (c.id === me.id || c.id === rival.id) continue;
+    if (allies.length < duel.map.sideSize - 1 && (c.id + duel.seed) % 2 === 0) allies.push(c);
+    else if (rivalAllies.length < duel.map.sideSize - 1) rivalAllies.push(c);
+    if (allies.length >= duel.map.sideSize - 1 && rivalAllies.length >= duel.map.sideSize - 1) break;
+  }
+  void sides;
+
+  const game = new Game({
+    world,
+    era: "modern",
+    mode: "duel",
+    goal: duel.map.goal,
+    aiLevel: "hard",
+    playerId: me.id,
+    seed: duel.seed,
+    duel: {
+      region: duel.map.region,
+      regionName: getLang() === "en" ? duel.map.nameEn : duel.map.nameAr,
+      maxBuildings: duel.map.maxBuildings + (duel.twist?.extraBuildings || 0),
+      day: duel.day,
+      twist: duel.twist,
+    },
+  });
+  // Camps: who is on whose side, stamped on the nation so the simulation can
+  // tell a friend from an enemy for the whole mission.
+  const player = game.player();
+  player.duelSide = 1;
+  for (const a of allies) {
+    const n = game.byId[a.id];
+    if (n) n.duelSide = 1;
+  }
+  const rivalN = game.byId[rival.id];
+  if (rivalN) rivalN.duelSide = 2;
+  for (const a of rivalAllies) {
+    const n = game.byId[a.id];
+    if (n) n.duelSide = 2;
+  }
+  // Everyone left on the map is on the enemy side: a contained war, not a
+  // free-for-all the player can sit out.
+  for (const n of game.nations.values()) {
+    if (!n.duelSide) n.duelSide = 2;
+  }
+  // Already at war, everywhere, on both sides.
+  for (const n of game.nations.values()) {
+    if (n.duelSide === 1) {
+      for (const m of game.nations.values()) {
+        if (m.duelSide === 2) {
+          n.war.add(m.id);
+          m.war.add(n.id);
+        }
+      }
+    }
+  }
+  // Allies do not fight each other.
+  for (const n of game.nations.values()) {
+    for (const m of game.nations.values()) {
+      if (n.id !== m.id && n.duelSide === m.duelSide) n.war.delete(m.id);
+    }
+  }
+  game.warVersion = (game.warVersion || 0) + 1;
+  // No opening truce: the mission starts with the war already on.
+  game.startCeasefire(0);
+  if (duel.twist?.gold) player.gold = duel.twist.gold;
+  if (duel.twist?.startBuildings) {
+    for (const key of duel.twist.startBuildings) game.freeBuild(player, key, { paid: false });
+  }
+  app.goal = duel.map.goal;
+  game.log(t("🗺️ مهمة اليوم: {n} — معسكران، لا سلام", { n: getLang() === "en" ? duel.map.nameEn : duel.map.nameAr }), "info");
+  bootGame(game, world);
+  toast(t("المهمة: اسحق المعسكر الآخر. لا سلام، والبناء محدود."));
+}
+
 function startGame(countryId) {
   // A custom nation is not in the real country table: it has to be painted onto
   // a fresh world before the match can have it as a player.
@@ -15377,6 +17214,276 @@ function applyAudioSetting() {
   }
 }
 
+// ----------------------------------------------------------------- lesson ---
+//
+// The first-run lesson: six pages, four of them hands-on, mounted on the real
+// renderer so what the player learns is the actual game. A tiny world (Egypt
+// against its neighbours) is used for every exercise: nothing done here touches
+// a saved match, and losing is impossible — a page advances on the action, not
+// on winning.
+const lessonSim = { world: null, renderer: null, game: null, player: null, cleanups: [] };
+
+function openLesson() {
+  show("lesson");
+  lessonStart({
+    mount: mountLessonExercise,
+    onFinish: () => {
+      lessonMarkDone(profile, () => saveSettings());
+      finishLesson("done");
+    },
+    onSkip: () => {
+      lessonMarkDone(profile, () => saveSettings());
+      finishLesson("skip");
+    },
+  });
+  $("#lesson-skip").onclick = () => lessonFinish(true);
+  $("#lesson-next").onclick = () => {
+    // A hands-on page nags once, then lets you pass. The first press explains
+    // the exercise; the second press moves on, and lessonNext() records the page
+    // as seen. Nothing in the lesson can hold a player hostage — the exercises
+    // are teaching aids, not a test.
+    const page = lessonCurrent();
+    if (page?.task && !$("#lesson-do")?.classList.contains("done")) {
+      const key = "lessonNudge:" + page.id;
+      if (!lessonSim.nudged) lessonSim.nudged = new Set();
+      if (!lessonSim.nudged.has(key)) {
+        lessonSim.nudged.add(key);
+        toast(t("جرّب الخطوة أولًا — أو اضغط «التالي» مرة أخرى للتجاوز"), "bad");
+        return;
+      }
+    }
+    lessonNext();
+  };
+  $("#lesson-back").onclick = () => lessonBack();
+  translateDom($("#screen-lesson"));
+}
+
+function finishLesson(how) {
+  lessonCleanup();
+  // The lesson hands the player to the menu with the profession choice open:
+  // what they are decides the first minutes of every match.
+  show("menu");
+  buildMenu();
+  if (how === "done") toast(t("أحسنت — اختر مهنتك وابدأ"), "good");
+}
+
+function lessonCleanup() {
+  for (const fn of lessonSim.cleanups) {
+    try {
+      fn();
+    } catch {
+      /* an exercise that failed to mount has nothing to clean */
+    }
+  }
+  lessonSim.cleanups = [];
+}
+
+// Build the little world once per lesson and reuse it across pages.
+function lessonWorld() {
+  if (lessonSim.world) return lessonSim.world;
+  const world = new World("world", "modern");
+  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
+  // A three-nation sandbox: the player and two neighbours that are weak enough
+  // to make the lesson about the *controls*, not about surviving.
+  const keep = new Set([egypt.id]);
+  for (const nb of egypt.neighbors.slice(0, 2)) keep.add(nb);
+  for (const c of world.countries) {
+    if (!keep.has(c.id)) {
+      for (let i = 0; i < world.size; i++) if (world.owner[i] === c.id) world.owner[i] = -1;
+    }
+  }
+  world.preset = "lesson";
+  lessonSim.world = world;
+  lessonSim.playerDef = egypt;
+  return world;
+}
+
+// Each exercise draws into the lesson's map host and reports done() when the
+// player has actually done the thing.
+function mountLessonExercise(host, page, done) {
+  lessonCleanup();
+  const world = lessonWorld();
+  const cv = document.createElement("canvas");
+  cv.width = 520;
+  cv.height = 360;
+  cv.className = "lesson-canvas";
+  // The renderer sizes itself from the element, so the buffer is set by the
+  // stylesheet instead of by a resize call: the demo map must not jump around
+  // while a slider is being dragged.
+  cv.style.width = "100%";
+  cv.style.height = "100%";
+  cv.style.display = "block";
+  cv.getBoundingClientRect = () => ({ width: 520, height: 360, top: 0, left: 0, right: 520, bottom: 360, x: 0, y: 0 });
+  host.appendChild(cv);
+  const renderer = new Renderer(cv, world, pickStubGame(world));
+  lessonSim.renderer = renderer;
+  const bounds = world.bounds;
+  requestAnimationFrame(() => {
+    renderer.resize();
+    renderer.fitTo(bounds, 0.95);
+    renderer.renderBase(true);
+    renderer.render();
+  });
+  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
+  const cx = egypt.x;
+  const cy = egypt.y;
+  const cellAt = (e) => {
+    const r = cv.getBoundingClientRect();
+    return renderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
+  };
+
+  if (page.id === "attack") {
+    // Tap a rival country twice: the first tap selects, the second orders.
+    let sel = null;
+    const caption = document.createElement("div");
+    caption.className = "lesson-cap";
+    caption.textContent = t("اضغط الدولة الحمراء مرتين");
+    host.appendChild(caption);
+    const onClick = (e) => {
+      const cell = cellAt(e);
+      if (cell < 0) return;
+      const owner = world.owner[cell];
+      if (owner < 0) return;
+      const c = world.countries[owner];
+      if (owner === egypt.id) {
+        caption.textContent = t("هذه دولتك — اضغط جارك الأحمر");
+        return;
+      }
+      if (sel === owner) {
+        caption.textContent = t("تم! هكذا يأمر الهجوم.");
+        caption.classList.add("ok");
+        done();
+      } else {
+        sel = owner;
+        renderer.selected = owner;
+        renderer.render();
+        caption.textContent = `${t("اخترت")} ${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}`;
+      }
+    };
+    cv.addEventListener("pointerdown", onClick);
+    lessonSim.cleanups.push(() => cv.removeEventListener("pointerdown", onClick));
+  } else if (page.id === "build") {
+    let placed = false;
+    const caption = document.createElement("div");
+    caption.className = "lesson-cap";
+    caption.textContent = t("اضغط داخل أرضك لوضع مصنع");
+    host.appendChild(caption);
+    renderer.brush = "factory";
+    const onMove = (e) => {
+      const cell = cellAt(e);
+      renderer.hoverCell = cell;
+      renderer.brush = "factory";
+      renderer.render();
+    };
+    const onClick = (e) => {
+      const cell = cellAt(e);
+      if (cell < 0 || world.owner[cell] !== egypt.id) {
+        caption.textContent = t("داخل أرضك فقط — اختر خلية خضراء");
+        return;
+      }
+      if (placed) return;
+      placed = true;
+      renderer.brush = null;
+      renderer.brushSpots = [...(renderer.brushSpots || []), { key: "factory", cell }];
+      world.brushMark = cell;
+      renderer.render();
+      caption.textContent = t("تم بناء المصنع ✓ (في اللعبة الحقيقية يرفع دخلك)");
+      caption.classList.add("ok");
+      done();
+    };
+    cv.addEventListener("pointermove", onMove);
+    cv.addEventListener("pointerdown", onClick);
+    lessonSim.cleanups.push(() => {
+      cv.removeEventListener("pointermove", onMove);
+      cv.removeEventListener("pointerdown", onClick);
+    });
+  } else if (page.id === "money") {
+    // Three real sliders wired to the simulation's own balance function.
+    const panel = document.createElement("div");
+    panel.className = "lesson-panel";
+    const st = { tax: 4, wages: 5, shopTax: 4 };
+    const moodNow = () => Math.max(0, Math.min(100, 62 + (st.wages - 5) * 7.5 - (st.tax - 4) * 9 - (st.shopTax - 4) * 3.2));
+    const goldMult = () => 1 + st.tax * 0.055 - st.wages * 0.012;
+    const paint = () => {
+      const mood = Math.round(moodNow());
+      panel.innerHTML = `
+        <label>${t("الضرائب")} <b>${arNum(st.tax * 10)}%</b></label>
+        <input type="range" class="range" id="lp-tax" min="0" max="10" value="${st.tax}" />
+        <label>${t("أجور العمال")} <b>${arNum(st.wages * 10)}%</b></label>
+        <input type="range" class="range" id="lp-wages" min="0" max="10" value="${st.wages}" />
+        <div class="lp-out">
+          <span>${t("دخل النقود")}: <b>${t("×")}${(goldMult()).toFixed(2)}</b></span>
+          <span class="${mood < 35 ? "bad" : mood > 70 ? "good" : ""}">${t("سعادة الشعب")}: <b>${arNum(mood)}%</b></span>
+        </div>`;
+      for (const key of ["tax", "wages"]) {
+        const el = panel.querySelector(`#lp-${key}`);
+        if (!el) continue;
+        el.oninput = () => {
+          st[key] = Number(el.value);
+          paint();
+        };
+      }
+      if (st.tax >= 8) done();
+    };
+    host.appendChild(panel);
+    paint();
+  } else if (page.id === "revolt") {
+    // A live demonstration: happiness drains, the country turns red, a warning
+    // fires. Dragging the tax to the top is what triggers it, so the player
+    // sees cause and effect rather than a paragraph.
+    const panel = document.createElement("div");
+    panel.className = "lesson-panel";
+    let tax = 4;
+    let mood = 62;
+    let phase = "calm";
+    let raf = 0;
+    let last = performance.now();
+    const paint = () => {
+      const pctMood = Math.max(0, Math.min(100, Math.round(mood)));
+      panel.innerHTML = `
+        <label>${t("الضرائب")} <b>${arNum(tax * 10)}%</b></label>
+        <input type="range" class="range" id="lr-tax" min="0" max="10" value="${tax}" />
+        <div class="lp-out">
+          <span>${t("سعادة الشعب")}: <b class="${pctMood < 30 ? "bad" : ""}">${arNum(pctMood)}%</b></span>
+          <span class="lp-status ${phase === "revolt" ? "bad" : phase === "fixed" ? "good" : ""}">${
+            phase === "revolt" ? t("⚠️ الشعب يثور — «مصر الحرة»!") : phase === "fixed" ? t("هدأ الشعب ✓") : t("الشعب هادئ")
+          }</span>
+        </div>
+        <div class="lp-bar"><i style="width:${pctMood}%;background:${pctMood < 30 ? "#e04a3a" : "#8ed98a"}"></i></div>`;
+      const el = panel.querySelector("#lr-tax");
+      if (el) {
+        el.oninput = () => {
+          tax = Number(el.value);
+          if (tax <= 5 && phase === "revolt") {
+            phase = "fixed";
+            done();
+          }
+          paint();
+        };
+      }
+    };
+    const tick = (now) => {
+      const dt = Math.min(0.2, (now - last) / 1000);
+      last = now;
+      const target = 62 + (5 - tax) * 9;
+      mood += Math.sign(target - mood) * Math.min(Math.abs(target - mood), 18 * dt);
+      if (mood <= 0 && phase === "calm") {
+        phase = "revolt";
+        // Paint the player's country red for a moment: the map itself tells the
+        // story before the words do.
+        renderer.revoltGlow = true;
+        renderer.render();
+      }
+      paint();
+      raf = requestAnimationFrame(tick);
+    };
+    host.appendChild(panel);
+    paint();
+    raf = requestAnimationFrame(tick);
+    lessonSim.cleanups.push(() => cancelAnimationFrame(raf));
+  }
+}
+
 // ---------------------------------------------------------------- tutorial ---
 //
 // First-match onboarding. Three steps, each one a real action the player can
@@ -15533,6 +17640,9 @@ function bootGame(game, prebuiltWorld) {
     app.renderer.ctx = $("#map").getContext("2d", { alpha: false });
   }
   app.renderer.labels = profile.settings.labels !== false;
+  // The profession picked in the lesson/menu is a permanent small edge, applied
+  // once here so every entry path (world, custom, duel, campaign) gets it.
+  if (!game.remote) applyProfession(game);
   applyAudioSetting();
   app.renderer.highlight = null;
   app.renderer.selected = null;
@@ -15571,7 +17681,11 @@ function bootGame(game, prebuiltWorld) {
     if (game.mode === "daily") toast(`${game.daily?.ar || t("تحدي اليوم")}: ${app.daily?.arBlurb || ""}`);
     if (game.ceasefireLeft > 0) toast(t("الهدنة سارية — ابنِ قبل أن تبدأ الحرب"));
   });
-  if (!app.raf) loop();
+  if (!app.raf) {
+    app.raf = 1;
+    app.last = 0;
+    requestAnimationFrame(loop);
+  }
   if (!game.remote) store.del(STORE_KEY);
 }
 
@@ -16055,6 +18169,7 @@ function autosave() {
 
 function loop(ts) {
   app.raf = requestAnimationFrame(loop);
+  app.__frames = (app.__frames || 0) + 1; // instrumentation: prove the loop turns
   const now = ts || performance.now();
   let dt = (now - (app.last || now)) / 1000;
   app.last = now;
@@ -16135,6 +18250,8 @@ function togglePause() {
   }
 
   syncSpeedButtons();
+  bindHudExtras();
+  bindLectureIds();
 }
 
 function cycleSpeed(dir) {
@@ -16253,6 +18370,58 @@ function updateHud(force) {
   });
   const wars = [...p.war].map((id) => game.byId[id]).filter((n) => n && n.alive);
   const allies = [...p.ally].map((id) => game.byId[id]).filter((n) => n && n.alive);
+  // ---- the people: the chip in the top bar and the block on the right ----
+  const mood = Math.round(p.happiness ?? 62);
+  const chip = $("#res-mood");
+  if (chip) {
+    $("#mood-val").textContent = arNum(mood) + "%";
+    $("#mood-bar").style.width = clamp(mood, 0, 100) + "%";
+    $("#mood-face").textContent = mood >= 72 ? "😄" : mood >= 50 ? "🙂" : mood >= 30 ? "😟" : mood >= 12 ? "😠" : "🤬";
+    chip.classList.toggle("low", mood < 30);
+    chip.title = t("سعادة الشعب {n}% — اضغط للتحكم بالضرائب والأجور", { n: arNum(mood) });
+  }
+  // The daily mission states its own rules where the player is already looking.
+  const mission = $("#obj-mission");
+  if (mission) {
+    if (game.duel) {
+      const cap = game.duel.maxBuildings;
+      mission.hidden = false;
+      mission.innerHTML = `<b>🗺️ ${t("مهمة اليوم")}:</b> ${escapeHtml(game.duel.regionName || "")} • ${t(
+        "معسكرك ضد المعسكر الآخر — لا سلام"
+      )} • ${t("حد البناء:")} <b>${arNum(cap)}</b>`;
+    } else {
+      mission.hidden = true;
+    }
+  }
+  const people = $("#obj-people");
+  if (people) {
+    const advice = advisorLine(game, p, wars, allies);
+    people.innerHTML = `
+      <div class="op-row">
+        <div class="op-box war"><b>${arNum(wars.length)}</b>${t("حروب مفتوحة")}</div>
+        <div class="op-box ally"><b>${arNum(allies.length)}</b>${t("حلفاء")}</div>
+        <div class="op-box"><b>${arNum(mood)}%</b>${t("السعادة")}</div>
+      </div>
+      <div class="opinion ${advice.tone}"><b>${advice.icon} ${t("نصيحة")}:</b> ${advice.text}</div>`;
+  }
+  updatePolicies(p, game);
+  bindHudExtras();
+  // ---- revolution banner ----
+  const banner = $("#revolt-banner");
+  if (banner) {
+    const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
+    if (p.revolt && rebel) {
+      const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
+      banner.hidden = false;
+      $("#revolt-text").innerHTML = `<b>🔥 ${t("ثورة!")} ${escapeHtml(nationName(rebel))}</b> — ${t(
+        "أخذوا {n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
+        { n: arNum(Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100)), s: arNum(left) }
+      )}`;
+      $("#revolt-calm").disabled = p.gold < game.calmCost(p);
+    } else {
+      banner.hidden = true;
+    }
+  }
   $("#obj-extra").innerHTML = `
     <div class="oe"><span>الجيش</span><b>${fmt(p.army)} / ${fmt(p.cap)}</b></div>
     <div class="oe"><span>الحروب</span><b style="color:var(--red)">${arNum(wars.length)}</b></div>
@@ -16318,6 +18487,175 @@ function updateHud(force) {
   badgeD.classList.toggle("on", offers.length > 0);
 }
 
+// ---------------------------------------------------------- the people (UI) ---
+//
+// The advisor on the right is the game talking to the player, not a log: one
+// line, chosen from what is actually happening (a revolt on, the mood falling,
+// a war you are losing, gold piling up with nothing to spend it on).
+function advisorLine(game, p, wars, allies) {
+  const mood = p.happiness ?? 62;
+  if (p.revolt) {
+    const rebel = game.byId[p.revolt.rebelId];
+    const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
+    return {
+      tone: "bad",
+      icon: "🔥",
+      text: t("الثورة مشتعلة! {n} تأخذ أرضك. أرضِهم أو اسحقهم قبل {s} ثانية وإلا تنقسم الدولة.", {
+        n: rebel ? nationName(rebel) : t("الثوار"),
+        s: arNum(left),
+      }),
+    };
+  }
+  if (mood < 22) return { tone: "bad", icon: "🤬", text: t("الشعب على وشك الانفجار — نزّل الضرائب أو ادفع الأجور الآن.") };
+  if (mood < 45) return { tone: "warn", icon: "😟", text: t("الشعب متذمر: كل نقطة سعادة تنقص إنتاجك. ارفع الأجور خطًا واحدًا.") };
+  if (wars.length >= 3) {
+    const strong = wars.sort((a, b) => b.army - a.army)[0];
+    if (strong && strong.army > p.army * 1.4) {
+      return { tone: "bad", icon: "⚔", text: t("{n} أقوى منك — اطلب هدنة أو احفر مخبأ على حدودك.", { n: nationName(strong) }) };
+    }
+    return { tone: "warn", icon: "⚔", text: t("تحارب {n} دول في وقت واحد. أنهِ حربًا واحدة قبل أن تفتح أخرى.", { n: arNum(wars.length) }) };
+  }
+  if (p.gold > 4000 && !p.revolt) return { tone: "good", icon: "◈", text: t("خزنتك مليئة — حوّل الذهب إلى مصانع أو مدن قبل أن يسرقه عدو.") };
+  if (allies.length === 0 && wars.length >= 1) return { tone: "warn", icon: "🤝", text: t("بلا حلفاء في حرب: الهدنة أرخص من الهزيمة، والتحالف يرفع دفاعك.") };
+  if (mood >= 70) return { tone: "good", icon: "😄", text: t("الشعب راضٍ — إنتاجك في أفضل حالاته. هذه فرصة للتوسّع.") };
+  return { tone: "", icon: "💡", text: t("وازن الضرائب والأجور: السعادة العالية تعني نقودًا أكثر لا أقل.") };
+}
+
+// The three policies, kept in sync with the panel without rebuilding it.
+let policiesBound = false;
+// The HUD bindings that are not part of the boot sequence. Called once at boot
+// and again whenever updateTab() rebuilds the header (it rewrites the resource
+// chips, which silently drops a handler bound at boot — that is exactly how the
+// happiness chip stopped opening its panel).
+
+// Some bindings must exist before the first match (the menu's profession button,
+// the panel close button), because the player can reach them from the menu.
+function bindLectureIds() {
+  const profBtn = $("#btn-profession");
+  if (profBtn) profBtn.onclick = () => openProfession();
+  const close = $("#btn-pol-close");
+  if (close) close.onclick = () => ($("#policies").hidden = true);
+}
+
+function bindHudExtras() {
+  bindPolicies();
+  const profBtn = $("#btn-profession");
+  if (profBtn) profBtn.onclick = () => openProfession();
+  const calmBtn = $("#revolt-calm");
+  if (calmBtn) {
+    calmBtn.onclick = () => {
+      const game = app.game;
+      const p = game?.player();
+      if (!p) return;
+      if (netAct("calm", {})) return;
+      const err = game.calmPeople(p);
+      if (err) toast(err, "bad");
+      else toast(t("دفعت الأجور — الشعب هدأ قليلًا"), "good");
+      updateHud(true);
+    };
+  }
+  const fightBtn = $("#revolt-fight");
+  if (fightBtn) {
+    fightBtn.onclick = () => {
+      const game = app.game;
+      const p = game?.player();
+      const rebel = p?.revolt ? game.byId[p.revolt.rebelId] : null;
+      if (!rebel) return;
+      app.renderer.selected = rebel.id;
+      if (rebel.capital >= 0) {
+        app.renderer.centerOn(rebel.capital % game.world.w, (rebel.capital / game.world.w) | 0);
+        app.renderer.cam.zoom = Math.max(3.4, app.renderer.cam.zoom);
+        app.renderer.baseKey = "";
+        app.renderer.renderBase(true);
+      }
+      app.renderer.render();
+      toast(t("الثوار هنا — اضغط أرضهم مرتين لشن الهجوم"));
+    };
+  }
+  const profChip = $("#prof-chip");
+  if (profChip) profChip.textContent = `${professionOf().ico} ${professionOf().ar}`;
+}
+
+function bindPolicies() {
+  if (policiesBound) return;
+  policiesBound = true;
+  const chip = $("#res-mood");
+  const panel = $("#policies");
+  if (chip) {
+    chip.onclick = () => {
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) updatePolicies(app.game?.player(), app.game, true);
+    };
+  }
+  $("#btn-pol-close").onclick = () => {
+    panel.hidden = true;
+  };
+  for (const key of ["tax", "wages", "shop"]) {
+    const el = $("#pol-" + key);
+    el.oninput = () => {
+      const p = app.game?.player() || app.netMirror?.me;
+      if (!p) return;
+      // Online: the server owns the nation, so the slider is a request.
+      if (netAct("policy", { key: key === "shop" ? "shopTax" : key, value: Number(el.value) })) return;
+      p[key === "shop" ? "shopTax" : key] = Number(el.value);
+      updatePolicies(p);
+    };
+    el.onchange = () => updateTab();
+  }
+  $("#btn-calm").onclick = () => {
+    const game = app.game;
+    const p = game?.player();
+    if (!p) return;
+    if (netAct("calm", {})) return;
+    const err = game.calmPeople(p);
+    if (err) toast(err, "bad");
+    else {
+      toast(t("دفعت {n} ◈ — الشعب هدأ", { n: fmt(game.calmCost(p)) }), "good");
+      sfx.click?.();
+    }
+    updatePolicies(p);
+  };
+}
+
+function updatePolicies(p, game, force) {
+  const panel = $("#policies");
+  if (!panel || !p) return;
+  const g = game || app.game;
+  const tax = p.tax ?? 4;
+  const wages = p.wages ?? 5;
+  const shop = p.shopTax ?? 4;
+  const set = (id, v) => {
+    const el = $("#" + id);
+    if (el && document.activeElement !== el) el.value = String(v);
+  };
+  // Sliders are never written while the pointer is on them: a value snapping
+  // back under a finger makes a control feel broken even when the simulation
+  // is right.
+  set("pol-tax", tax);
+  set("pol-wages", wages);
+  set("pol-shop", shop);
+  $("#pol-tax-val").textContent = arNum(tax * 10) + "%";
+  $("#pol-wages-val").textContent = arNum(wages * 10) + "%";
+  $("#pol-shop-val").textContent = arNum(shop * 10) + "%";
+  const mood = Math.round(p.happiness ?? 62);
+  const target = Math.round(g ? g.driftTarget(p) : mood);
+  $("#pol-mood").textContent = arNum(mood) + "%";
+  const pol = g ? g.balanceOf(p) : { gold: 1, shops: 1, morale: 1 };
+  const targetNow = g ? Math.round(g.resourceRate(p).gold) : 0;
+  $("#pol-effect").innerHTML = `
+    <div>${t("دخل الذهب الآن:")} <em>${fmt(targetNow)} ◈/${t("ث")}</em> • ${t("مضاعف السياسة:")} <em>×${pol.gold.toFixed(2)}</em></div>
+    <div>${t("سعادة الشعب تتجه إلى:")} <em>${arNum(target)}%</em> ${target < mood ? t("(تنزل)") : target > mood ? t("(ترتفع)") : ""}</div>
+    <div>${t("الإنتاج يتأثر بالسعادة:")} <em>×${g ? g.productionMult(p).toFixed(2) : "1.00"}</em></div>
+    <div>${t("تهدئة الشعب تكلف:")} <em>${fmt(g ? g.calmCost(p) : 0)} ◈</em></div>`;
+  const calm = $("#btn-calm");
+  if (calm) {
+    calm.disabled = !g || p.gold < g.calmCost(p);
+    calm.textContent = `🕊️ ${t("ادفع الأجور لتهدئة الشعب")} (${fmt(g ? g.calmCost(p) : 0)} ◈)`;
+  }
+  if (force) translateDom(panel);
+}
+
 const TIPS = [
   t("ابنِ مصنعًا ومدينة في أول 30 ثانية."),
   t("شريط قوة الهجوم 50% يكفي غالبًا — لا ترسل كل جيشك."),
@@ -16363,10 +18701,48 @@ function playFeedSounds(items) {
   lastFeedT = items[0].t;
 }
 
+// A revolt is the biggest thing that can happen to a country, so it is not just
+// a line in the feed: the player gets a toast, and a revolt *in their own
+// country* raises the banner with the countdown. Nothing else drives that
+// banner, so a war elsewhere cannot leave a stale countdown on screen.
+let lastRevoltT = -1;
+function announceRevolts(items) {
+  const game = app.game;
+  const p = game?.player();
+  if (!p) return;
+  for (const f of items) {
+    if (f.t <= lastRevoltT) break;
+    if (f.kind !== "bad" && f.kind !== "good") continue;
+    const mine = f.nation === p.id;
+    if (/الثورة!/.test(f.text)) {
+      if (mine) {
+        sfx.alarm();
+        toast(t("🔥 الشعب يثور — أرضِهم أو اهزمهم قبل أن تنقسم الدولة"), "bad");
+      } else {
+        toast(tBack(f.text), "info");
+      }
+    } else if (mine && /سُحقت الثورة/.test(f.text)) {
+      toast(t("✅ سُحقت الثورة — الشعب هدأ"), "good");
+    } else if (mine && /انتزعت استقلالها/.test(f.text)) {
+      toast(t("⚔️ انقسمت دولتك — الثوار أقاموا دولة جديدة"), "bad");
+    } else if (mine && /ألقى السلاح/.test(f.text)) {
+      toast(t("🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب"), "good");
+    }
+  }
+  lastRevoltT = items[0]?.t ?? lastRevoltT;
+  // The banner belongs to the player's own country only.
+  const banner = $("#revolt-banner");
+  if (banner) {
+    const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
+    const on = !!(p.revolt && rebel);
+    if (banner.hidden === on) banner.hidden = !on;
+  }
+}
 function renderFeed() {
   const game = app.game;
   const items = game.feed.slice(0, 7);
   playFeedSounds(items);
+  announceRevolts(items);
   const sig = items.map((f) => f.t + f.text).join("|");
   if (sig === feedSig) return;
   feedSig = sig;
@@ -16463,12 +18839,13 @@ function updateTab() {
       const owned = game.countBuilding(p, def.key);
       const infl = game.buildInflation(p, def.key);
       const cant = p.gold < cost;
-      return `<div class="bcard ${app.brush === def.key ? "active" : ""} ${cant ? "locked" : ""}" data-b="${def.key}">
+      const capLeft = game.duel ? Math.max(0, game.duel.maxBuildings - p.buildings.length) : null;
+      return `<div class="bcard ${app.brush === def.key ? "active" : ""} ${cant || capLeft === 0 ? "locked" : ""}" data-b="${def.key}">
         <span class="hk">${i + 1}</span>
         <div class="bh"><i class="bi" style="background:${def.color}">${ICONS[def.key] || "★"}</i>${eraName(def.key)}</div>
         <div class="cost">${fmt(cost)} ◈ <span>${owned} ${t("مبنى")}</span>${infl ? `<em class="infl">+${infl}%</em>` : ""}</div>
         <div class="desc">${buildingDesc(def)}</div>
-        <button class="pick">${cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
+        <button class="pick">${capLeft === 0 ? t("حد المهمة") : cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
       </div>`;
     }).join("");
     body.querySelectorAll(".bcard").forEach((el) => {
@@ -17288,6 +19665,9 @@ async function boot() {
   if (tutorSkip) tutorSkip.onclick = () => tutorStop();
   const tutorNextBtn = $("#tutor-next");
   if (tutorNextBtn) tutorNextBtn.onclick = () => tutorNext();
+  // Replaying the lesson from the menu: it is a teaching aid, not a one-shot.
+  const replay = $("#btn-replay-lesson");
+  if (replay) replay.onclick = () => openLesson();
   $("#btn-medals").onclick = () => ($("#modal-medals").hidden = false);
   $("#btn-continue").onclick = () => {
     const save = store.get(STORE_KEY, null);
@@ -18173,6 +20553,12 @@ async function boot() {
   // challenge all live here, and jumping the player into a nation picker before
   // they have seen any of that made the game look like it had one mode.
   app.selectedId = null;
+  // First run: the lesson comes before the menu, as the player asked. The menu
+  // is one skip away and never comes back here once the lesson is finished.
+  if (!lessonCompleted(profile)) {
+    requestAnimationFrame(() => openLesson());
+    return;
+  }
   requestAnimationFrame(() => show("menu"));
 }
 

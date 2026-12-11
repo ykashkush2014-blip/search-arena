@@ -671,6 +671,18 @@ function applyAction(game, n, msg) {
     case "melt":
       n.melt = !!msg.on;
       return null;
+    // The people's three lines and the appeasement payment. Same validation as
+    // everywhere else: a guest sends an intent, the host applies it to the
+    // nation it actually owns.
+    case "policy": {
+      const key = ["tax", "wages", "shopTax"].includes(msg.key) ? msg.key : null;
+      if (!key) return "سياسة غير معروفة";
+      const v = Math.max(0, Math.min(10, Math.round(Number(msg.value) || 0)));
+      n[key] = v;
+      return null;
+    }
+    case "calm":
+      return game.calmPeople(n);
     case "surrender": {
       game.surrendered.add(n.seat);
       n.isPlayer = false;

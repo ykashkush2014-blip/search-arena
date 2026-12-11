@@ -53,9 +53,12 @@ const ok = (c, m, x = "") => { console.log(`${c ? "OK  " : "FAIL"} ${m}${x ? " â
 for (const lang of ["en", "ar"]) {
   const { win, doc, errors } = await boot(lang);
   const back = () => doc.getElementById("btn-back-menu")?.click();
-  // The five mode cards: selecting one, then pressing Play, must land somewhere.
-  const expected = ["screen-country", "screen-country", "screen-custom", "screen-country", "screen-online"];
-  for (let i = 0; i < 5; i++) {
+  // The six mode cards: selecting one, then pressing Play, must land somewhere.
+  // (world, history, custom editor, daily, today's mission, online.)
+  // Today's mission builds its own world and drops the player straight into the
+  // match (two camps, no peace), so card 4 must reach the game screen.
+  const expected = ["screen-country", "screen-country", "screen-custom", "screen-country", "screen-game", "screen-online"];
+  for (let i = 0; i < expected.length; i++) {
     const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
     cards[i].click();
     await sleep(150);
@@ -63,8 +66,11 @@ for (const lang of ["en", "ar"]) {
     await sleep(900);
     const at = shown(doc);
     ok(at === expected[i], `${lang}: mode ${i} opens ${expected[i]}`, at);
-    back();
-    await sleep(300);
+    // Today's mission starts a match directly, so coming back to the menu is
+    // the abandon button rather than the picker's back arrow.
+    if (at === "screen-game") doc.getElementById("btn-abandon")?.click();
+    else back();
+    await sleep(400);
   }
   // A real match: pick a country and play, then open every in-game panel.
   const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];

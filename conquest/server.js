@@ -1139,6 +1139,14 @@ function applyAction(game, n, msg) {
     case "melt":
       n.melt = !!msg.on;
       return null;
+    case "policy": {
+      const key = ["tax", "wages", "shopTax"].includes(msg.key) ? msg.key : null;
+      if (!key) return "سياسة غير معروفة";
+      n[key] = Math.max(0, Math.min(10, Math.round(Number(msg.value) || 0)));
+      return null;
+    }
+    case "calm":
+      return game.calmPeople(n);
     case "surrender": {
       game.surrendered.add(n.seat);
       n.isPlayer = false;

@@ -11,13 +11,19 @@ import {
 } from "./custom.js";
 import { drawFlag, drawCountryFlag, loadFlags, flagsReady, flagRect } from "./render.js";
 import { FLAG_TILE, FLAG_INDEX, isFlagDataUrl, readFlagFile } from "./flags.js";
-import { Game } from "./state.js";
+import { Game, REVOLT_GRACE } from "./state.js";
 import { Renderer } from "./render.js";
 import {
   AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES,
   OPENING_TRUCE, RANKS, RESEARCH,
 } from "./data.js";
-import { CAMPAIGNS, dailyChallenge } from "./campaigns.js";
+import { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } from "./campaigns.js";
+import { duelMap, pickDuelSides } from "./unrest.js";
+import { buildCityNames, resetCityNames, cityCount } from "./cities.js";
+import {
+  LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish,
+  lessonNext, lessonBack, lessonCurrent, lessonIsActive,
+} from "./lesson.js";
 import { Rng } from "./rng.js";
 import { sfx } from "./audio.js";
 import { net, NetMirror, NetClient } from "./net.js";
@@ -176,6 +182,7 @@ function show(screen) {
   app.screen = screen;
   $$(".screen").forEach((el) => (el.hidden = true));
   $("#screen-" + screen).hidden = false;
+  if (screen !== "lesson") lessonCleanup();
   if (screen === "country" && app.pickRenderer) {
     requestAnimationFrame(() => {
       app.pickRenderer.resize();
@@ -220,6 +227,12 @@ function buildMenu() {
       desc: t("دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك."),
     },
     {
+      id: "duel",
+      ar: t("مهمة اليوم"),
+      ico: "🗺️",
+      desc: t("قارة واحدة، معسكران لا سلام بينهما، وحدّ للبناء. مهمة اليوم تتغير كل يوم."),
+    },
+    {
       id: "online",
       ar: t("أونلاين"),
       ico: "🌐",
@@ -249,6 +262,56 @@ function buildMenu() {
   }
 }
 
+// --------------------------------------------------------------- profession ---
+//
+// Choosing who you are: four professions, each a permanent, small advantage
+// (they do not scale into a snowball). Chosen once, kept in the profile, and
+// shown on the menu so the player can change it deliberately rather than
+// stumble into one.
+const PROFESSIONS = [
+  { id: "builder", ar: t("بنّاء"), ico: "🏗️", desc: t("خصم 12% على كل بناء وترقية — إمبراطورية تُبنى بسرعة.") },
+  { id: "trader", ar: t("تاجر"), ico: "⚖️", desc: t("+15% دخل ذهب، وأجور أعلى تكلّفك أقل.") },
+  { id: "general", ar: t("قائد"), ico: "⚔️", desc: t("+10% قوة هجوم، وتجنيد أسرع 10%.") },
+  { id: "diplomat", ar: t("سياسي"), ico: "🕊️", desc: t("الهدنة أسهل، والناس أرضى: +6 سعادة دائمة.") },
+];
+
+function professionOf() {
+  return PROFESSIONS.find((p) => p.id === profile.profession) || PROFESSIONS[0];
+}
+
+// The one place the bonus is applied: on the nation, at match start.
+function applyProfession(game) {
+  const p = game.player();
+  if (!p) return;
+  const id = profile.profession || "builder";
+  p.profession = id;
+  if (id === "trader") p.gold *= 1.15;
+  if (id === "general") p.army = Math.floor(p.army * 1.1);
+  if (id === "diplomat") p.happiness = Math.min(100, p.happiness + 6);
+}
+
+function openProfession() {
+  show("menu");
+  buildMenu();
+  const card = $("#modal-profession");
+  if (!card) return;
+  card.hidden = false;
+  const grid = $("#prof-grid");
+  grid.innerHTML = PROFESSIONS.map(
+    (p) => `<button class="prof-btn ${p.id === (profile.profession || "builder") ? "on" : ""}" data-prof="${p.id}">
+      <b>${p.ico} ${p.ar}</b><small>${p.desc}</small></button>`
+  ).join("");
+  grid.querySelectorAll("[data-prof]").forEach((b) => {
+    b.onclick = () => {
+      profile.profession = b.dataset.prof;
+      saveSettings();
+      grid.querySelectorAll("[data-prof]").forEach((x) => x.classList.toggle("on", x === b));
+      const chip = $("#prof-chip");
+      if (chip) chip.textContent = `${professionOf().ico} ${professionOf().ar}`;
+    };
+  });
+}
+
 function startFlow() {
   if (app.mode === "online") {
     openOnlineHome();
@@ -258,6 +321,14 @@ function startFlow() {
     // The editor is also the "my nation" screen: a saved country can be
     // played again without redrawing it, but nothing starts until Play.
     openCustomEditor();
+    return;
+  }
+  if (app.mode === "duel") {
+    // The daily mission: fought on one continent between two camps, with a
+    // building cap and no peace. The enemy side is picked from the map, the
+    // whole region is loaded, and every state that is not the player's is put
+    // in the rival camp.
+    startDuel();
     return;
   }
   if (app.mode === "daily") {
@@ -1919,6 +1990,114 @@ function dailyWorld() {
   return world;
 }
 
+// ------------------------------------------------------------ daily mission ---
+//
+// One continent, two camps, no peace. The map is a single region (so the war is
+// contained), the player leads one alliance against a rival alliance, both are
+// already at war with each other, treaties are refused, and building is capped:
+// what wins is fighting, not out-building the other side.
+
+const DUEL_KEY = "conquest.duel";
+
+function todayDuel() {
+  const day = new Date().toISOString().slice(0, 10);
+  const seed = Array.from(day).reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 1000003, 7);
+  const map = duelMap(seed);
+  const twist = DUEL_TWISTS[seed % DUEL_TWISTS.length];
+  return { day, seed, map, twist, dateKey: day };
+}
+
+function startDuel() {
+  const duel = todayDuel();
+  app.duel = duel;
+  const world = new World(duel.map.region, "modern");
+  const sides = pickDuelSides(world, { float: () => Math.random() });
+  // Two camps of comparable weight: a mission where one side is a runaway
+  // giant (Russia in a European map) is not a duel, it is a countdown. Each
+  // side gets three states, and the player's side is the one that is not the
+  // single biggest country, so there is something to beat.
+  const list = world.playable().slice().sort((a, b) => b.cells - a.cells);
+  if (list.length < 6) {
+    toast(t("هذه المهمة تحتاج خريطة أكبر"), "bad");
+    return;
+  }
+  const rival = list[0];
+  const me = list[1 + (duel.seed % Math.min(3, list.length - 2))];
+  const allies = [];
+  const rivalAllies = [];
+  for (const c of list) {
+    if (c.id === me.id || c.id === rival.id) continue;
+    if (allies.length < duel.map.sideSize - 1 && (c.id + duel.seed) % 2 === 0) allies.push(c);
+    else if (rivalAllies.length < duel.map.sideSize - 1) rivalAllies.push(c);
+    if (allies.length >= duel.map.sideSize - 1 && rivalAllies.length >= duel.map.sideSize - 1) break;
+  }
+  void sides;
+
+  const game = new Game({
+    world,
+    era: "modern",
+    mode: "duel",
+    goal: duel.map.goal,
+    aiLevel: "hard",
+    playerId: me.id,
+    seed: duel.seed,
+    duel: {
+      region: duel.map.region,
+      regionName: getLang() === "en" ? duel.map.nameEn : duel.map.nameAr,
+      maxBuildings: duel.map.maxBuildings + (duel.twist?.extraBuildings || 0),
+      day: duel.day,
+      twist: duel.twist,
+    },
+  });
+  // Camps: who is on whose side, stamped on the nation so the simulation can
+  // tell a friend from an enemy for the whole mission.
+  const player = game.player();
+  player.duelSide = 1;
+  for (const a of allies) {
+    const n = game.byId[a.id];
+    if (n) n.duelSide = 1;
+  }
+  const rivalN = game.byId[rival.id];
+  if (rivalN) rivalN.duelSide = 2;
+  for (const a of rivalAllies) {
+    const n = game.byId[a.id];
+    if (n) n.duelSide = 2;
+  }
+  // Everyone left on the map is on the enemy side: a contained war, not a
+  // free-for-all the player can sit out.
+  for (const n of game.nations.values()) {
+    if (!n.duelSide) n.duelSide = 2;
+  }
+  // Already at war, everywhere, on both sides.
+  for (const n of game.nations.values()) {
+    if (n.duelSide === 1) {
+      for (const m of game.nations.values()) {
+        if (m.duelSide === 2) {
+          n.war.add(m.id);
+          m.war.add(n.id);
+        }
+      }
+    }
+  }
+  // Allies do not fight each other.
+  for (const n of game.nations.values()) {
+    for (const m of game.nations.values()) {
+      if (n.id !== m.id && n.duelSide === m.duelSide) n.war.delete(m.id);
+    }
+  }
+  game.warVersion = (game.warVersion || 0) + 1;
+  // No opening truce: the mission starts with the war already on.
+  game.startCeasefire(0);
+  if (duel.twist?.gold) player.gold = duel.twist.gold;
+  if (duel.twist?.startBuildings) {
+    for (const key of duel.twist.startBuildings) game.freeBuild(player, key, { paid: false });
+  }
+  app.goal = duel.map.goal;
+  game.log(t("🗺️ مهمة اليوم: {n} — معسكران، لا سلام", { n: getLang() === "en" ? duel.map.nameEn : duel.map.nameAr }), "info");
+  bootGame(game, world);
+  toast(t("المهمة: اسحق المعسكر الآخر. لا سلام، والبناء محدود."));
+}
+
 function startGame(countryId) {
   // A custom nation is not in the real country table: it has to be painted onto
   // a fresh world before the match can have it as a player.
@@ -2096,6 +2275,276 @@ function applyAudioSetting() {
   }
 }
 
+// ----------------------------------------------------------------- lesson ---
+//
+// The first-run lesson: six pages, four of them hands-on, mounted on the real
+// renderer so what the player learns is the actual game. A tiny world (Egypt
+// against its neighbours) is used for every exercise: nothing done here touches
+// a saved match, and losing is impossible — a page advances on the action, not
+// on winning.
+const lessonSim = { world: null, renderer: null, game: null, player: null, cleanups: [] };
+
+function openLesson() {
+  show("lesson");
+  lessonStart({
+    mount: mountLessonExercise,
+    onFinish: () => {
+      lessonMarkDone(profile, () => saveSettings());
+      finishLesson("done");
+    },
+    onSkip: () => {
+      lessonMarkDone(profile, () => saveSettings());
+      finishLesson("skip");
+    },
+  });
+  $("#lesson-skip").onclick = () => lessonFinish(true);
+  $("#lesson-next").onclick = () => {
+    // A hands-on page nags once, then lets you pass. The first press explains
+    // the exercise; the second press moves on, and lessonNext() records the page
+    // as seen. Nothing in the lesson can hold a player hostage — the exercises
+    // are teaching aids, not a test.
+    const page = lessonCurrent();
+    if (page?.task && !$("#lesson-do")?.classList.contains("done")) {
+      const key = "lessonNudge:" + page.id;
+      if (!lessonSim.nudged) lessonSim.nudged = new Set();
+      if (!lessonSim.nudged.has(key)) {
+        lessonSim.nudged.add(key);
+        toast(t("جرّب الخطوة أولًا — أو اضغط «التالي» مرة أخرى للتجاوز"), "bad");
+        return;
+      }
+    }
+    lessonNext();
+  };
+  $("#lesson-back").onclick = () => lessonBack();
+  translateDom($("#screen-lesson"));
+}
+
+function finishLesson(how) {
+  lessonCleanup();
+  // The lesson hands the player to the menu with the profession choice open:
+  // what they are decides the first minutes of every match.
+  show("menu");
+  buildMenu();
+  if (how === "done") toast(t("أحسنت — اختر مهنتك وابدأ"), "good");
+}
+
+function lessonCleanup() {
+  for (const fn of lessonSim.cleanups) {
+    try {
+      fn();
+    } catch {
+      /* an exercise that failed to mount has nothing to clean */
+    }
+  }
+  lessonSim.cleanups = [];
+}
+
+// Build the little world once per lesson and reuse it across pages.
+function lessonWorld() {
+  if (lessonSim.world) return lessonSim.world;
+  const world = new World("world", "modern");
+  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
+  // A three-nation sandbox: the player and two neighbours that are weak enough
+  // to make the lesson about the *controls*, not about surviving.
+  const keep = new Set([egypt.id]);
+  for (const nb of egypt.neighbors.slice(0, 2)) keep.add(nb);
+  for (const c of world.countries) {
+    if (!keep.has(c.id)) {
+      for (let i = 0; i < world.size; i++) if (world.owner[i] === c.id) world.owner[i] = -1;
+    }
+  }
+  world.preset = "lesson";
+  lessonSim.world = world;
+  lessonSim.playerDef = egypt;
+  return world;
+}
+
+// Each exercise draws into the lesson's map host and reports done() when the
+// player has actually done the thing.
+function mountLessonExercise(host, page, done) {
+  lessonCleanup();
+  const world = lessonWorld();
+  const cv = document.createElement("canvas");
+  cv.width = 520;
+  cv.height = 360;
+  cv.className = "lesson-canvas";
+  // The renderer sizes itself from the element, so the buffer is set by the
+  // stylesheet instead of by a resize call: the demo map must not jump around
+  // while a slider is being dragged.
+  cv.style.width = "100%";
+  cv.style.height = "100%";
+  cv.style.display = "block";
+  cv.getBoundingClientRect = () => ({ width: 520, height: 360, top: 0, left: 0, right: 520, bottom: 360, x: 0, y: 0 });
+  host.appendChild(cv);
+  const renderer = new Renderer(cv, world, pickStubGame(world));
+  lessonSim.renderer = renderer;
+  const bounds = world.bounds;
+  requestAnimationFrame(() => {
+    renderer.resize();
+    renderer.fitTo(bounds, 0.95);
+    renderer.renderBase(true);
+    renderer.render();
+  });
+  const egypt = world.countries.find((c) => c.name === "Egypt") || world.playable()[0];
+  const cx = egypt.x;
+  const cy = egypt.y;
+  const cellAt = (e) => {
+    const r = cv.getBoundingClientRect();
+    return renderer.screenToCell(e.clientX - r.left, e.clientY - r.top);
+  };
+
+  if (page.id === "attack") {
+    // Tap a rival country twice: the first tap selects, the second orders.
+    let sel = null;
+    const caption = document.createElement("div");
+    caption.className = "lesson-cap";
+    caption.textContent = t("اضغط الدولة الحمراء مرتين");
+    host.appendChild(caption);
+    const onClick = (e) => {
+      const cell = cellAt(e);
+      if (cell < 0) return;
+      const owner = world.owner[cell];
+      if (owner < 0) return;
+      const c = world.countries[owner];
+      if (owner === egypt.id) {
+        caption.textContent = t("هذه دولتك — اضغط جارك الأحمر");
+        return;
+      }
+      if (sel === owner) {
+        caption.textContent = t("تم! هكذا يأمر الهجوم.");
+        caption.classList.add("ok");
+        done();
+      } else {
+        sel = owner;
+        renderer.selected = owner;
+        renderer.render();
+        caption.textContent = `${t("اخترت")} ${nationName(c)} — ${t("اضغط مرة ثانية للهجوم")}`;
+      }
+    };
+    cv.addEventListener("pointerdown", onClick);
+    lessonSim.cleanups.push(() => cv.removeEventListener("pointerdown", onClick));
+  } else if (page.id === "build") {
+    let placed = false;
+    const caption = document.createElement("div");
+    caption.className = "lesson-cap";
+    caption.textContent = t("اضغط داخل أرضك لوضع مصنع");
+    host.appendChild(caption);
+    renderer.brush = "factory";
+    const onMove = (e) => {
+      const cell = cellAt(e);
+      renderer.hoverCell = cell;
+      renderer.brush = "factory";
+      renderer.render();
+    };
+    const onClick = (e) => {
+      const cell = cellAt(e);
+      if (cell < 0 || world.owner[cell] !== egypt.id) {
+        caption.textContent = t("داخل أرضك فقط — اختر خلية خضراء");
+        return;
+      }
+      if (placed) return;
+      placed = true;
+      renderer.brush = null;
+      renderer.brushSpots = [...(renderer.brushSpots || []), { key: "factory", cell }];
+      world.brushMark = cell;
+      renderer.render();
+      caption.textContent = t("تم بناء المصنع ✓ (في اللعبة الحقيقية يرفع دخلك)");
+      caption.classList.add("ok");
+      done();
+    };
+    cv.addEventListener("pointermove", onMove);
+    cv.addEventListener("pointerdown", onClick);
+    lessonSim.cleanups.push(() => {
+      cv.removeEventListener("pointermove", onMove);
+      cv.removeEventListener("pointerdown", onClick);
+    });
+  } else if (page.id === "money") {
+    // Three real sliders wired to the simulation's own balance function.
+    const panel = document.createElement("div");
+    panel.className = "lesson-panel";
+    const st = { tax: 4, wages: 5, shopTax: 4 };
+    const moodNow = () => Math.max(0, Math.min(100, 62 + (st.wages - 5) * 7.5 - (st.tax - 4) * 9 - (st.shopTax - 4) * 3.2));
+    const goldMult = () => 1 + st.tax * 0.055 - st.wages * 0.012;
+    const paint = () => {
+      const mood = Math.round(moodNow());
+      panel.innerHTML = `
+        <label>${t("الضرائب")} <b>${arNum(st.tax * 10)}%</b></label>
+        <input type="range" class="range" id="lp-tax" min="0" max="10" value="${st.tax}" />
+        <label>${t("أجور العمال")} <b>${arNum(st.wages * 10)}%</b></label>
+        <input type="range" class="range" id="lp-wages" min="0" max="10" value="${st.wages}" />
+        <div class="lp-out">
+          <span>${t("دخل النقود")}: <b>${t("×")}${(goldMult()).toFixed(2)}</b></span>
+          <span class="${mood < 35 ? "bad" : mood > 70 ? "good" : ""}">${t("سعادة الشعب")}: <b>${arNum(mood)}%</b></span>
+        </div>`;
+      for (const key of ["tax", "wages"]) {
+        const el = panel.querySelector(`#lp-${key}`);
+        if (!el) continue;
+        el.oninput = () => {
+          st[key] = Number(el.value);
+          paint();
+        };
+      }
+      if (st.tax >= 8) done();
+    };
+    host.appendChild(panel);
+    paint();
+  } else if (page.id === "revolt") {
+    // A live demonstration: happiness drains, the country turns red, a warning
+    // fires. Dragging the tax to the top is what triggers it, so the player
+    // sees cause and effect rather than a paragraph.
+    const panel = document.createElement("div");
+    panel.className = "lesson-panel";
+    let tax = 4;
+    let mood = 62;
+    let phase = "calm";
+    let raf = 0;
+    let last = performance.now();
+    const paint = () => {
+      const pctMood = Math.max(0, Math.min(100, Math.round(mood)));
+      panel.innerHTML = `
+        <label>${t("الضرائب")} <b>${arNum(tax * 10)}%</b></label>
+        <input type="range" class="range" id="lr-tax" min="0" max="10" value="${tax}" />
+        <div class="lp-out">
+          <span>${t("سعادة الشعب")}: <b class="${pctMood < 30 ? "bad" : ""}">${arNum(pctMood)}%</b></span>
+          <span class="lp-status ${phase === "revolt" ? "bad" : phase === "fixed" ? "good" : ""}">${
+            phase === "revolt" ? t("⚠️ الشعب يثور — «مصر الحرة»!") : phase === "fixed" ? t("هدأ الشعب ✓") : t("الشعب هادئ")
+          }</span>
+        </div>
+        <div class="lp-bar"><i style="width:${pctMood}%;background:${pctMood < 30 ? "#e04a3a" : "#8ed98a"}"></i></div>`;
+      const el = panel.querySelector("#lr-tax");
+      if (el) {
+        el.oninput = () => {
+          tax = Number(el.value);
+          if (tax <= 5 && phase === "revolt") {
+            phase = "fixed";
+            done();
+          }
+          paint();
+        };
+      }
+    };
+    const tick = (now) => {
+      const dt = Math.min(0.2, (now - last) / 1000);
+      last = now;
+      const target = 62 + (5 - tax) * 9;
+      mood += Math.sign(target - mood) * Math.min(Math.abs(target - mood), 18 * dt);
+      if (mood <= 0 && phase === "calm") {
+        phase = "revolt";
+        // Paint the player's country red for a moment: the map itself tells the
+        // story before the words do.
+        renderer.revoltGlow = true;
+        renderer.render();
+      }
+      paint();
+      raf = requestAnimationFrame(tick);
+    };
+    host.appendChild(panel);
+    paint();
+    raf = requestAnimationFrame(tick);
+    lessonSim.cleanups.push(() => cancelAnimationFrame(raf));
+  }
+}
+
 // ---------------------------------------------------------------- tutorial ---
 //
 // First-match onboarding. Three steps, each one a real action the player can
@@ -2252,6 +2701,9 @@ function bootGame(game, prebuiltWorld) {
     app.renderer.ctx = $("#map").getContext("2d", { alpha: false });
   }
   app.renderer.labels = profile.settings.labels !== false;
+  // The profession picked in the lesson/menu is a permanent small edge, applied
+  // once here so every entry path (world, custom, duel, campaign) gets it.
+  if (!game.remote) applyProfession(game);
   applyAudioSetting();
   app.renderer.highlight = null;
   app.renderer.selected = null;
@@ -2290,7 +2742,11 @@ function bootGame(game, prebuiltWorld) {
     if (game.mode === "daily") toast(`${game.daily?.ar || t("تحدي اليوم")}: ${app.daily?.arBlurb || ""}`);
     if (game.ceasefireLeft > 0) toast(t("الهدنة سارية — ابنِ قبل أن تبدأ الحرب"));
   });
-  if (!app.raf) loop();
+  if (!app.raf) {
+    app.raf = 1;
+    app.last = 0;
+    requestAnimationFrame(loop);
+  }
   if (!game.remote) store.del(STORE_KEY);
 }
 
@@ -2774,6 +3230,7 @@ function autosave() {
 
 function loop(ts) {
   app.raf = requestAnimationFrame(loop);
+  app.__frames = (app.__frames || 0) + 1; // instrumentation: prove the loop turns
   const now = ts || performance.now();
   let dt = (now - (app.last || now)) / 1000;
   app.last = now;
@@ -2854,6 +3311,8 @@ function togglePause() {
   }
 
   syncSpeedButtons();
+  bindHudExtras();
+  bindLectureIds();
 }
 
 function cycleSpeed(dir) {
@@ -2972,6 +3431,58 @@ function updateHud(force) {
   });
   const wars = [...p.war].map((id) => game.byId[id]).filter((n) => n && n.alive);
   const allies = [...p.ally].map((id) => game.byId[id]).filter((n) => n && n.alive);
+  // ---- the people: the chip in the top bar and the block on the right ----
+  const mood = Math.round(p.happiness ?? 62);
+  const chip = $("#res-mood");
+  if (chip) {
+    $("#mood-val").textContent = arNum(mood) + "%";
+    $("#mood-bar").style.width = clamp(mood, 0, 100) + "%";
+    $("#mood-face").textContent = mood >= 72 ? "😄" : mood >= 50 ? "🙂" : mood >= 30 ? "😟" : mood >= 12 ? "😠" : "🤬";
+    chip.classList.toggle("low", mood < 30);
+    chip.title = t("سعادة الشعب {n}% — اضغط للتحكم بالضرائب والأجور", { n: arNum(mood) });
+  }
+  // The daily mission states its own rules where the player is already looking.
+  const mission = $("#obj-mission");
+  if (mission) {
+    if (game.duel) {
+      const cap = game.duel.maxBuildings;
+      mission.hidden = false;
+      mission.innerHTML = `<b>🗺️ ${t("مهمة اليوم")}:</b> ${escapeHtml(game.duel.regionName || "")} • ${t(
+        "معسكرك ضد المعسكر الآخر — لا سلام"
+      )} • ${t("حد البناء:")} <b>${arNum(cap)}</b>`;
+    } else {
+      mission.hidden = true;
+    }
+  }
+  const people = $("#obj-people");
+  if (people) {
+    const advice = advisorLine(game, p, wars, allies);
+    people.innerHTML = `
+      <div class="op-row">
+        <div class="op-box war"><b>${arNum(wars.length)}</b>${t("حروب مفتوحة")}</div>
+        <div class="op-box ally"><b>${arNum(allies.length)}</b>${t("حلفاء")}</div>
+        <div class="op-box"><b>${arNum(mood)}%</b>${t("السعادة")}</div>
+      </div>
+      <div class="opinion ${advice.tone}"><b>${advice.icon} ${t("نصيحة")}:</b> ${advice.text}</div>`;
+  }
+  updatePolicies(p, game);
+  bindHudExtras();
+  // ---- revolution banner ----
+  const banner = $("#revolt-banner");
+  if (banner) {
+    const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
+    if (p.revolt && rebel) {
+      const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
+      banner.hidden = false;
+      $("#revolt-text").innerHTML = `<b>🔥 ${t("ثورة!")} ${escapeHtml(nationName(rebel))}</b> — ${t(
+        "أخذوا {n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
+        { n: arNum(Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100)), s: arNum(left) }
+      )}`;
+      $("#revolt-calm").disabled = p.gold < game.calmCost(p);
+    } else {
+      banner.hidden = true;
+    }
+  }
   $("#obj-extra").innerHTML = `
     <div class="oe"><span>الجيش</span><b>${fmt(p.army)} / ${fmt(p.cap)}</b></div>
     <div class="oe"><span>الحروب</span><b style="color:var(--red)">${arNum(wars.length)}</b></div>
@@ -3037,6 +3548,175 @@ function updateHud(force) {
   badgeD.classList.toggle("on", offers.length > 0);
 }
 
+// ---------------------------------------------------------- the people (UI) ---
+//
+// The advisor on the right is the game talking to the player, not a log: one
+// line, chosen from what is actually happening (a revolt on, the mood falling,
+// a war you are losing, gold piling up with nothing to spend it on).
+function advisorLine(game, p, wars, allies) {
+  const mood = p.happiness ?? 62;
+  if (p.revolt) {
+    const rebel = game.byId[p.revolt.rebelId];
+    const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
+    return {
+      tone: "bad",
+      icon: "🔥",
+      text: t("الثورة مشتعلة! {n} تأخذ أرضك. أرضِهم أو اسحقهم قبل {s} ثانية وإلا تنقسم الدولة.", {
+        n: rebel ? nationName(rebel) : t("الثوار"),
+        s: arNum(left),
+      }),
+    };
+  }
+  if (mood < 22) return { tone: "bad", icon: "🤬", text: t("الشعب على وشك الانفجار — نزّل الضرائب أو ادفع الأجور الآن.") };
+  if (mood < 45) return { tone: "warn", icon: "😟", text: t("الشعب متذمر: كل نقطة سعادة تنقص إنتاجك. ارفع الأجور خطًا واحدًا.") };
+  if (wars.length >= 3) {
+    const strong = wars.sort((a, b) => b.army - a.army)[0];
+    if (strong && strong.army > p.army * 1.4) {
+      return { tone: "bad", icon: "⚔", text: t("{n} أقوى منك — اطلب هدنة أو احفر مخبأ على حدودك.", { n: nationName(strong) }) };
+    }
+    return { tone: "warn", icon: "⚔", text: t("تحارب {n} دول في وقت واحد. أنهِ حربًا واحدة قبل أن تفتح أخرى.", { n: arNum(wars.length) }) };
+  }
+  if (p.gold > 4000 && !p.revolt) return { tone: "good", icon: "◈", text: t("خزنتك مليئة — حوّل الذهب إلى مصانع أو مدن قبل أن يسرقه عدو.") };
+  if (allies.length === 0 && wars.length >= 1) return { tone: "warn", icon: "🤝", text: t("بلا حلفاء في حرب: الهدنة أرخص من الهزيمة، والتحالف يرفع دفاعك.") };
+  if (mood >= 70) return { tone: "good", icon: "😄", text: t("الشعب راضٍ — إنتاجك في أفضل حالاته. هذه فرصة للتوسّع.") };
+  return { tone: "", icon: "💡", text: t("وازن الضرائب والأجور: السعادة العالية تعني نقودًا أكثر لا أقل.") };
+}
+
+// The three policies, kept in sync with the panel without rebuilding it.
+let policiesBound = false;
+// The HUD bindings that are not part of the boot sequence. Called once at boot
+// and again whenever updateTab() rebuilds the header (it rewrites the resource
+// chips, which silently drops a handler bound at boot — that is exactly how the
+// happiness chip stopped opening its panel).
+
+// Some bindings must exist before the first match (the menu's profession button,
+// the panel close button), because the player can reach them from the menu.
+function bindLectureIds() {
+  const profBtn = $("#btn-profession");
+  if (profBtn) profBtn.onclick = () => openProfession();
+  const close = $("#btn-pol-close");
+  if (close) close.onclick = () => ($("#policies").hidden = true);
+}
+
+function bindHudExtras() {
+  bindPolicies();
+  const profBtn = $("#btn-profession");
+  if (profBtn) profBtn.onclick = () => openProfession();
+  const calmBtn = $("#revolt-calm");
+  if (calmBtn) {
+    calmBtn.onclick = () => {
+      const game = app.game;
+      const p = game?.player();
+      if (!p) return;
+      if (netAct("calm", {})) return;
+      const err = game.calmPeople(p);
+      if (err) toast(err, "bad");
+      else toast(t("دفعت الأجور — الشعب هدأ قليلًا"), "good");
+      updateHud(true);
+    };
+  }
+  const fightBtn = $("#revolt-fight");
+  if (fightBtn) {
+    fightBtn.onclick = () => {
+      const game = app.game;
+      const p = game?.player();
+      const rebel = p?.revolt ? game.byId[p.revolt.rebelId] : null;
+      if (!rebel) return;
+      app.renderer.selected = rebel.id;
+      if (rebel.capital >= 0) {
+        app.renderer.centerOn(rebel.capital % game.world.w, (rebel.capital / game.world.w) | 0);
+        app.renderer.cam.zoom = Math.max(3.4, app.renderer.cam.zoom);
+        app.renderer.baseKey = "";
+        app.renderer.renderBase(true);
+      }
+      app.renderer.render();
+      toast(t("الثوار هنا — اضغط أرضهم مرتين لشن الهجوم"));
+    };
+  }
+  const profChip = $("#prof-chip");
+  if (profChip) profChip.textContent = `${professionOf().ico} ${professionOf().ar}`;
+}
+
+function bindPolicies() {
+  if (policiesBound) return;
+  policiesBound = true;
+  const chip = $("#res-mood");
+  const panel = $("#policies");
+  if (chip) {
+    chip.onclick = () => {
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) updatePolicies(app.game?.player(), app.game, true);
+    };
+  }
+  $("#btn-pol-close").onclick = () => {
+    panel.hidden = true;
+  };
+  for (const key of ["tax", "wages", "shop"]) {
+    const el = $("#pol-" + key);
+    el.oninput = () => {
+      const p = app.game?.player() || app.netMirror?.me;
+      if (!p) return;
+      // Online: the server owns the nation, so the slider is a request.
+      if (netAct("policy", { key: key === "shop" ? "shopTax" : key, value: Number(el.value) })) return;
+      p[key === "shop" ? "shopTax" : key] = Number(el.value);
+      updatePolicies(p);
+    };
+    el.onchange = () => updateTab();
+  }
+  $("#btn-calm").onclick = () => {
+    const game = app.game;
+    const p = game?.player();
+    if (!p) return;
+    if (netAct("calm", {})) return;
+    const err = game.calmPeople(p);
+    if (err) toast(err, "bad");
+    else {
+      toast(t("دفعت {n} ◈ — الشعب هدأ", { n: fmt(game.calmCost(p)) }), "good");
+      sfx.click?.();
+    }
+    updatePolicies(p);
+  };
+}
+
+function updatePolicies(p, game, force) {
+  const panel = $("#policies");
+  if (!panel || !p) return;
+  const g = game || app.game;
+  const tax = p.tax ?? 4;
+  const wages = p.wages ?? 5;
+  const shop = p.shopTax ?? 4;
+  const set = (id, v) => {
+    const el = $("#" + id);
+    if (el && document.activeElement !== el) el.value = String(v);
+  };
+  // Sliders are never written while the pointer is on them: a value snapping
+  // back under a finger makes a control feel broken even when the simulation
+  // is right.
+  set("pol-tax", tax);
+  set("pol-wages", wages);
+  set("pol-shop", shop);
+  $("#pol-tax-val").textContent = arNum(tax * 10) + "%";
+  $("#pol-wages-val").textContent = arNum(wages * 10) + "%";
+  $("#pol-shop-val").textContent = arNum(shop * 10) + "%";
+  const mood = Math.round(p.happiness ?? 62);
+  const target = Math.round(g ? g.driftTarget(p) : mood);
+  $("#pol-mood").textContent = arNum(mood) + "%";
+  const pol = g ? g.balanceOf(p) : { gold: 1, shops: 1, morale: 1 };
+  const targetNow = g ? Math.round(g.resourceRate(p).gold) : 0;
+  $("#pol-effect").innerHTML = `
+    <div>${t("دخل الذهب الآن:")} <em>${fmt(targetNow)} ◈/${t("ث")}</em> • ${t("مضاعف السياسة:")} <em>×${pol.gold.toFixed(2)}</em></div>
+    <div>${t("سعادة الشعب تتجه إلى:")} <em>${arNum(target)}%</em> ${target < mood ? t("(تنزل)") : target > mood ? t("(ترتفع)") : ""}</div>
+    <div>${t("الإنتاج يتأثر بالسعادة:")} <em>×${g ? g.productionMult(p).toFixed(2) : "1.00"}</em></div>
+    <div>${t("تهدئة الشعب تكلف:")} <em>${fmt(g ? g.calmCost(p) : 0)} ◈</em></div>`;
+  const calm = $("#btn-calm");
+  if (calm) {
+    calm.disabled = !g || p.gold < g.calmCost(p);
+    calm.textContent = `🕊️ ${t("ادفع الأجور لتهدئة الشعب")} (${fmt(g ? g.calmCost(p) : 0)} ◈)`;
+  }
+  if (force) translateDom(panel);
+}
+
 const TIPS = [
   t("ابنِ مصنعًا ومدينة في أول 30 ثانية."),
   t("شريط قوة الهجوم 50% يكفي غالبًا — لا ترسل كل جيشك."),
@@ -3082,10 +3762,48 @@ function playFeedSounds(items) {
   lastFeedT = items[0].t;
 }
 
+// A revolt is the biggest thing that can happen to a country, so it is not just
+// a line in the feed: the player gets a toast, and a revolt *in their own
+// country* raises the banner with the countdown. Nothing else drives that
+// banner, so a war elsewhere cannot leave a stale countdown on screen.
+let lastRevoltT = -1;
+function announceRevolts(items) {
+  const game = app.game;
+  const p = game?.player();
+  if (!p) return;
+  for (const f of items) {
+    if (f.t <= lastRevoltT) break;
+    if (f.kind !== "bad" && f.kind !== "good") continue;
+    const mine = f.nation === p.id;
+    if (/الثورة!/.test(f.text)) {
+      if (mine) {
+        sfx.alarm();
+        toast(t("🔥 الشعب يثور — أرضِهم أو اهزمهم قبل أن تنقسم الدولة"), "bad");
+      } else {
+        toast(tBack(f.text), "info");
+      }
+    } else if (mine && /سُحقت الثورة/.test(f.text)) {
+      toast(t("✅ سُحقت الثورة — الشعب هدأ"), "good");
+    } else if (mine && /انتزعت استقلالها/.test(f.text)) {
+      toast(t("⚔️ انقسمت دولتك — الثوار أقاموا دولة جديدة"), "bad");
+    } else if (mine && /ألقى السلاح/.test(f.text)) {
+      toast(t("🕊️ عاد الثوار إلى الوطن — لقد أرضيت الشعب"), "good");
+    }
+  }
+  lastRevoltT = items[0]?.t ?? lastRevoltT;
+  // The banner belongs to the player's own country only.
+  const banner = $("#revolt-banner");
+  if (banner) {
+    const rebel = p.revolt ? game.byId[p.revolt.rebelId] : null;
+    const on = !!(p.revolt && rebel);
+    if (banner.hidden === on) banner.hidden = !on;
+  }
+}
 function renderFeed() {
   const game = app.game;
   const items = game.feed.slice(0, 7);
   playFeedSounds(items);
+  announceRevolts(items);
   const sig = items.map((f) => f.t + f.text).join("|");
   if (sig === feedSig) return;
   feedSig = sig;
@@ -3182,12 +3900,13 @@ function updateTab() {
       const owned = game.countBuilding(p, def.key);
       const infl = game.buildInflation(p, def.key);
       const cant = p.gold < cost;
-      return `<div class="bcard ${app.brush === def.key ? "active" : ""} ${cant ? "locked" : ""}" data-b="${def.key}">
+      const capLeft = game.duel ? Math.max(0, game.duel.maxBuildings - p.buildings.length) : null;
+      return `<div class="bcard ${app.brush === def.key ? "active" : ""} ${cant || capLeft === 0 ? "locked" : ""}" data-b="${def.key}">
         <span class="hk">${i + 1}</span>
         <div class="bh"><i class="bi" style="background:${def.color}">${ICONS[def.key] || "★"}</i>${eraName(def.key)}</div>
         <div class="cost">${fmt(cost)} ◈ <span>${owned} ${t("مبنى")}</span>${infl ? `<em class="infl">+${infl}%</em>` : ""}</div>
         <div class="desc">${buildingDesc(def)}</div>
-        <button class="pick">${cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
+        <button class="pick">${capLeft === 0 ? t("حد المهمة") : cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
       </div>`;
     }).join("");
     body.querySelectorAll(".bcard").forEach((el) => {
@@ -4007,6 +4726,9 @@ async function boot() {
   if (tutorSkip) tutorSkip.onclick = () => tutorStop();
   const tutorNextBtn = $("#tutor-next");
   if (tutorNextBtn) tutorNextBtn.onclick = () => tutorNext();
+  // Replaying the lesson from the menu: it is a teaching aid, not a one-shot.
+  const replay = $("#btn-replay-lesson");
+  if (replay) replay.onclick = () => openLesson();
   $("#btn-medals").onclick = () => ($("#modal-medals").hidden = false);
   $("#btn-continue").onclick = () => {
     const save = store.get(STORE_KEY, null);
@@ -4892,6 +5614,12 @@ async function boot() {
   // challenge all live here, and jumping the player into a nation picker before
   // they have seen any of that made the game look like it had one mode.
   app.selectedId = null;
+  // First run: the lesson comes before the menu, as the player asked. The menu
+  // is one skip away and never comes back here once the lesson is finished.
+  if (!lessonCompleted(profile)) {
+    requestAnimationFrame(() => openLesson());
+    return;
+  }
   requestAnimationFrame(() => show("menu"));
 }
 

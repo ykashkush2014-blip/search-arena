@@ -2219,8 +2219,63 @@ export class Renderer {
     ctx.restore();
   }
 
+  // The revolt, on the map: rebel territory gets a red edge and the country
+  // that is burning gets a pulsing ring on its capital, so a player looking at
+  // the map (not the HUD) still sees that something is wrong.
+  drawRevoltGlow(ctx, zoom) {
+    const game = this.game;
+    if (!game || !game.revolts || !game.revolts.length) return;
+    const w = this.world.w;
+    const camX = this.cam.x;
+    const camY = this.cam.y;
+    const tick = game.time;
+    ctx.save();
+    for (const r of game.revolts) {
+      const rebel = game.byId[r.rebelId];
+      const crown = game.byId[r.by];
+      if (!rebel || !rebel.alive) continue;
+      if (crown && crown.revolt) {
+        // crown capital: a slow red ring
+        if (crown.capital >= 0) {
+          const cx = crown.capital % w;
+          const cy = (crown.capital / w) | 0;
+          const s = { x: (cx - camX) * zoom, y: (cy - camY) * zoom };
+          if (s.x > -40 && s.y > -40 && s.x < this.viewW + 40 && s.y < this.viewH + 40) {
+            ctx.globalAlpha = 0.35 + Math.sin(tick * 2.4) * 0.2;
+            ctx.strokeStyle = "#ff6a5a";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 26 + Math.sin(tick * 2.4) * 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+      // rebel cells: only the rim, so a 900-cell rebellion costs a few hundred
+      // line segments rather than a fill per cell.
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = "#ff5a48";
+      ctx.lineWidth = Math.max(1.5, zoom * 0.2);
+      ctx.beginPath();
+      const owner = game.owners;
+      for (let i = 0; i < owner.length; i++) {
+        if (owner[i] !== rebel.id) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        const px = (x - camX) * zoom;
+        const py = (y - camY) * zoom;
+        if (px < -4 || py < -4 || px > this.viewW + 4 || py > this.viewH + 4) continue;
+        if (x === 0 || owner[i - 1] !== rebel.id) { ctx.moveTo(px, py); ctx.lineTo(px, py + zoom); }
+        if (x === w - 1 || owner[i + 1] !== rebel.id) { ctx.moveTo(px + zoom, py); ctx.lineTo(px + zoom, py + zoom); }
+        if (y === 0 || owner[i - w] !== rebel.id) { ctx.moveTo(px, py); ctx.lineTo(px + zoom, py); }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawDynamic(ctx, zoom) {
     const game = this.game;
+    this.drawRevoltGlow(ctx, zoom);
     const id = this.selected != null ? this.selected : this.highlight;
     if (id != null) {
       const n = game.byId[id];
