@@ -97,14 +97,15 @@ export function flagColors(color) {
   return { base: { r, g, b }, dark, light };
 }
 
-// The three land colours of a draft, from its flag: real-flag swatches when the
-// player picked one, otherwise the generated stripes of their own colour.
-function draftBands(def) {
-  const c = flagColors((def && def.color) || { r: 84, g: 124, b: 168 });
-  const sw = def && def.flagSwatch;
-  const band = (x) => `rgb(${x.r},${x.g},${x.b})`;
-  const out = sw && sw.length >= 3 ? sw : [c.base, c.dark, c.light];
-  return [band(out[0]), band(out[1]), band(out[2])];
+// The single colour a draft's land is painted in: the player's own nation
+// colour, pulled towards full saturation so it stays readable at 80% opacity
+// over the map (the map's own countries are already muted).
+function draftLandColor(def) {
+  const c = (def && def.color) || { r: 84, g: 124, b: 168 };
+  const mx = Math.max(c.r, c.g, c.b);
+  if (mx < 70) return `rgb(${c.r},${c.g},${c.b})`;
+  const lift = (v) => Math.round(Math.max(0, Math.min(255, v * 1.18 + 12)));
+  return `rgb(${lift(c.r)},${lift(c.g)},${lift(c.b)})`;
 }
 
 // The flag identity a cached draft layer was painted with; when this changes the
@@ -297,8 +298,21 @@ export class Renderer {
   fitTo(bounds, pad = 0.94) {
     const bw = bounds.x1 - bounds.x0 + 1;
     const bh = bounds.y1 - bounds.y0 + 1;
-    const zoom = Math.min((this.viewW * pad) / bw, (this.viewH * pad) / bh);
-    this.cam.zoom = Math.max(this.minZoom(), Math.min(this.maxZoom(), zoom));
+    // pad 1 means "fill the panel": whatever is left over after matching the
+    // aspect ratio is covered by zooming to the *larger* of the two fits, so the
+    // map bleeds off the edges instead of leaving dark bands top and bottom.
+    // Every picker, lobby and editor "fit" was leaving those bands.
+    const fill = pad >= 1;
+    const zoom = fill
+      ? Math.max((this.viewW * pad) / bw, (this.viewH * pad) / bh)
+      : Math.min((this.viewW * pad) / bw, (this.viewH * pad) / bh);
+    // fitTo means "show me this region", so it must never be refused by the
+    // camera's own zoom floor. minZoom() is 0.9× the whole-world fit: on a
+    // panel smaller than the world map that floor is *greater* than a real fit,
+    // so every picker/lobby/editor "fit" overshot and the map spilled out of
+    // its box, leaving black bands at the top (the two screenshots). The floor
+    // stays for pinch/wheel zoom; a fit is allowed to go down to 0.2.
+    this.cam.zoom = Math.max(0.2, Math.min(this.maxZoom(), zoom));
     this.cam.x = bounds.x0 + bw / 2 - this.viewW / (2 * this.cam.zoom);
     this.cam.y = bounds.y0 + bh / 2 - this.viewH / (2 * this.cam.zoom);
     this.clampCam();
@@ -671,7 +685,18 @@ export class Renderer {
     const snap = this.dpr;
     const sdx = Math.round(dx * snap) / snap;
     const sdy = Math.round(dy * snap) / snap;
-    ctx.drawImage(this.mapCanvas, 0, 0, cols, rows, sdx, sdy, cols * zoom, rows * zoom);
+    // One screen pixel of bleed on the right and bottom only. Rounding the blit
+    // origin and the cell-snapped edge math leaves a hairline of background
+    // where the map should meet the panel edge at fractional zooms. Bleeding the
+    // *interior* side (not the top/left) cannot paint over anything real: every
+    // cell is only ever the same cell squashed by a fraction of a pixel.
+    const bleed = 1 / Math.max(1, snap);
+    ctx.drawImage(
+      this.mapCanvas,
+      0, 0, cols, rows,
+      sdx, sdy,
+      cols * zoom + bleed, rows * zoom + bleed
+    );
   }
 
   // ------------------------------------------------------------- borders ---
@@ -2361,15 +2386,42 @@ export class Renderer {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, bw, bh);
       // One fillRect per cell, but only when the cells changed — a stroke, not a
-      // frame. The stripes follow the flag: top/middle/bottom bands, so the
-      // preview already looks like the nation the player is founding.
-      const bands = draftBands(def);
-      const span = Math.max(1, bh);
+      // frame. The land colour is the nation's own colour, kept vivid: a
+      // drafted country is one piece of ground, so it gets one colour. Painting
+      // the flag's bands across the territory instead drew a pale horizontal
+      // stripe over the whole country, which reads as a rendering fault.
+      const landColor = draftLandColor(def);
+      // Two pixels per cell. At one pixel per cell the blit left one-pixel gaps
+      // between cells whenever the zoom was not a whole number, and the gaps
+      // average out to grey: a 7-million-km² draft looked like a grey blob
+      // instead of a country in its own colours.
+      // Resolution of the offscreen draft. One pixel per cell is never enough:
+      // blitted at a fractional zoom it lands on alternating screen columns and
+      // the country turns into a field of vertical stripes (which, at a glance,
+      // is a grey blob — exactly the report). So the layer is painted a few
+      // pixels per cell and scaled down with smoothing on, which averages the
+      // cells into one solid shape. The budget keeps a world-sized draft from
+      // allocating a 100 MB canvas.
+      const sc = 2;
+      const cw = Math.ceil(bw * sc);
+      const chh = Math.ceil(bh * sc);
+      if (cv.width < cw || cv.height < chh) {
+        cv.width = Math.max(cv.width, cw);
+        cv.height = Math.max(cv.height, chh);
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, cw, chh);
+      // One solid colour for the land. This used to paint the flag's three
+      // bands across the whole draft, which drew a pale horizontal stripe over
+      // the country from top to bottom — on the map that reads as a rendering
+      // fault, not as a flag (real countries are not striped across their
+      // land). The bands still describe the flag; they just live on the flag
+      // badge, not on the territory.
+      g.fillStyle = landColor;
       for (let k = 0; k < cells.length; k++) {
         const i = cells[k];
         const y = ((i / w) | 0) - by0;
-        g.fillStyle = bands[Math.min(2, ((y / span) * 3) | 0)];
-        g.fillRect((i % w) - bx0, y, 1, 1);
+        g.fillRect(((i % w) - bx0) * sc, y * sc, sc, sc);
       }
       // Capital = the painted cell nearest the bbox middle, computed once per
       // stroke instead of on every frame.
@@ -2384,7 +2436,7 @@ export class Renderer {
         const dd = dx * dx + dy * dy;
         if (dd < best) { best = dd; cap = i; }
       }
-      this._draftGeo = { cells, v: cells.__v || 0, n: cells.__n ?? cells.length, x0: bx0, y0: by0, w: bw, h: bh, cap, flagKey };
+      this._draftGeo = { cells, v: cells.__v || 0, n: cells.__n ?? cells.length, x0: bx0, y0: by0, w: bw, h: bh, cap, flagKey, sc };
     }
     const geo2 = this._draftGeo;
     if (!geo2) return;
@@ -2393,12 +2445,52 @@ export class Renderer {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
-    ctx.drawImage(cv, 0, 0, geo2.w, geo2.h, px, py, geo2.w * zoom, geo2.h * zoom);
-    // The outline: only the rim of the block, never per cell. A 2px stroke in
-    // the flag's gold reads as a border at every zoom.
+    // Half opacity over the real map: this is a *proposal* laid on the world,
+    // not a country yet. At full opacity the draft hid the neighbours it is
+    // about to take land from, which is the one thing the editor exists to show.
+    ctx.globalAlpha = 0.8;
+    // Smoothing ON for the draft blit: this layer is scaled down from a few
+    // pixels per cell, and hard pixels there are the stripe artefact. (The map
+    // itself stays crisp; this is a translucent overlay on top of it.)
+    const dsc = geo2.sc || 1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(cv, 0, 0, Math.ceil(geo2.w * dsc), Math.ceil(geo2.h * dsc), px, py, geo2.w * zoom, geo2.h * zoom);
+    ctx.imageSmoothingEnabled = false;
+    // The extent is published for the caller: the draft's own rectangle is the
+    // cheapest thing to verify from a screenshot, and it is what tests assert.
+    this.lastDraft = { x: px, y: py, w: geo2.w * zoom, h: geo2.h * zoom, cells: cells.length };
+    ctx.globalAlpha = 1;
+    // The outline: by default the rim of the block. A mask painted with the
+    // brush is not a rectangle, so a plain strokeRect around the bbox told the
+    // player their country was a box. When the renderer is handed the mask it
+    // traces the real edge instead.
     ctx.strokeStyle = "#ffe9a8";
     ctx.lineWidth = Math.max(1.5, zoom * 0.28);
-    ctx.strokeRect(px - 0.5, py - 0.5, geo2.w * zoom + 1, geo2.h * zoom + 1);
+    const mask = this.draftMask;
+    if (mask && mask.length === this.world.size) {
+      const w2 = this.world.w;
+      const h2 = this.world.h;
+      const x0 = Math.max(0, Math.floor((0 - px) / zoom) + 0);
+      const x1 = Math.min(w2 - 1, Math.ceil((this.viewW - px) / zoom));
+      const y0 = Math.max(0, Math.floor((0 - py) / zoom));
+      const y1 = Math.min(h2 - 1, Math.ceil((this.viewH - py) / zoom));
+      ctx.beginPath();
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const i = y * w2 + x;
+          if (!mask[i]) continue;
+          const sx = (x - this.cam.x) * zoom;
+          const sy = (y - this.cam.y) * zoom;
+          if (x === 0 || !mask[i - 1]) { ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + zoom); }
+          if (x === w2 - 1 || !mask[i + 1]) { ctx.moveTo(sx + zoom, sy); ctx.lineTo(sx + zoom, sy + zoom); }
+          if (y === 0 || !mask[i - w2]) { ctx.moveTo(sx, sy); ctx.lineTo(sx + zoom, sy); }
+          if (y === h2 - 1 || !mask[i + w2]) { ctx.moveTo(sx, sy + zoom); ctx.lineTo(sx + zoom, sy + zoom); }
+        }
+      }
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(px - 0.5, py - 0.5, geo2.w * zoom + 1, geo2.h * zoom + 1);
+    }
     // The capital the nation will get: the cell nearest its own middle.
     const s = this.cellToScreen(geo2.cap);
     const r = Math.max(9, Math.min(20, zoom * 3));

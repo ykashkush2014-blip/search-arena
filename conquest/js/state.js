@@ -468,13 +468,10 @@ export class Game {
     // by how much of the army the people can turn rather than by the mood
     // number at the instant of the revolt (which is always 0 here).
     const shareAt = 0.46;
-    // 26% of the army at a short, sharp crisis; 44% after a long one. Never
-    // more than the crown keeps, so a revolt is survivable, and never so small
-    // that the civil war is a formality.
-    // The rebels take a token sliver of the standing army — 1% — because the
-    // army is still the crown's. A rebellion grows by recruiting, not by
-    // defection: what the player loses is land and time, not their divisions.
-    const armyShare = 0.01;
+    // The army itself splits, and the rebels get the bigger half: a country of
+    // 50,000 soldiers rises with ~30,000 under the rebellion and ~20,000 left
+    // to the crown. Most of the soldiers are the people, not the palace guard.
+    const armyShare = 0.6;
     const rebel = spawnRebelNation(this, n, { shareAt, armyShare });
     if (!rebel) return null;
     const entry = { by: n.id, rebelId: rebel.id, at: this.time };

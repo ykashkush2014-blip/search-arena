@@ -1014,4 +1014,8 @@ export const EN = {
   "لا سلام مع الثوار": "No peace with rebels",
   "🚫 لا سلام مع الثوار — الأرض تعود بالإرضاء أو بالسيف، لا بالمعاهدات": "🚫 No peace with the rebels — land returns through appeasement or the sword, never a treaty",
   "ثوار — لا سلام، أرضِهم أو اهزمهم": "Rebels — no peace: appease them or defeat them",
+  "عدد الجيران": "Neighbours",
+  "مساحة (خلية)": "Area (cells)",
+  "الصعوبة": "Difficulty",
+  "معهم {a}% من جيشك و{n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.": "They have {a}% of your army and {n}% of your land. Appease them or defeat them within {s} seconds or the country splits.",
 };

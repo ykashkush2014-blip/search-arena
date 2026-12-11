@@ -10,6 +10,8 @@ package-lock.json
 
 # dev-only render previews
 _crops-*.png
+/_shots/
+/_crop*.mjs
 _shot-*.mjs
 /_t-*.mjs
 /_check-*.mjs

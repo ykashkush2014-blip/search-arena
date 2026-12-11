@@ -1098,19 +1098,12 @@ function fitPick() {
   const w = app.pickWorld;
   const r = app.pickRenderer;
   if (!r) return;
-  const ids = w.playable().map((c) => c.id);
-  let x0 = 1e9;
-  let y0 = 1e9;
-  let x1 = -1e9;
-  let y1 = -1e9;
-  for (const id of ids) {
-    const c = w.countries[id];
-    x0 = Math.min(x0, c.x);
-    x1 = Math.max(x1, c.x);
-    y0 = Math.min(y0, c.y);
-    y1 = Math.max(y1, c.y);
-  }
-  r.fitTo({ x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 }, 0.95);
+  // Fit the land, not the country centroids. Centroids stop short of the map's
+  // edges (a country's centre is inside it), so fitting them left a strip of
+  // empty ocean along the top of the panel. The world bounds are the real
+  // extent of the map being shown.
+  const b = w.bounds || { x0: 0, y0: 0, x1: w.w - 1, y1: w.h - 1 };
+  r.fitTo(b, 1);
   r.renderBase(true);
   r.render();
 }
@@ -1171,12 +1164,12 @@ function renderCountryCard(id) {
       <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"><canvas width="84" height="56" data-flag="${escapeHtml(c.iso || "")}"></canvas></div>
       <div><h3>${escapeHtml(nationName(c))}</h3><small>${c.iso || "—"} • ${t("{n} خلية", { n: arNum(c.cells.toLocaleString("en")) })}</small></div>
     </div>
-    <div class="diff-row"><span>الصعوبة</span><span class="stars">${"★".repeat(c.difficulty)}${"☆".repeat(5 - c.difficulty)}</span></div>
+    <div class="diff-row"><span>${t("الصعوبة")}</span><span class="stars">${"★".repeat(c.difficulty)}${"☆".repeat(5 - c.difficulty)}</span></div>
     <div class="stat-grid">
-      <div class="stat"><b>${arNum(c.cells)}</b><small>مساحة (خلية)</small></div>
-      <div class="stat"><b>${arNum(neigh.length)}</b><small>حدود برية</small></div>
-      <div class="stat"><b>${arNum(Math.round(c.area / 1000))}k</b><small>كم² تقريبًا</small></div>
-      <div class="stat"><b>${eraLabel(app.era)}</b><small>العصر</small></div>
+      <div class="stat"><b>${arNum(c.cells)}</b><small>${t("مساحة (خلية)")}</small></div>
+      <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("عدد الجيران")}</small></div>
+      <div class="stat"><b>${arNum(Math.round(c.area / 1000))}k</b><small>${t("كم² تقريبًا")}</small></div>
+      <div class="stat"><b>${eraLabel(app.era)}</b><small>${t("العصر")}</small></div>
     </div>
     <div class="cc-sub" style="font-size:11.5px;color:var(--muted);margin-bottom:4px">الجيران:</div>
     <div class="neigh-list">${
@@ -1460,7 +1453,9 @@ function openCustomEditor() {
   show("custom");
   requestAnimationFrame(() => {
     app.customRenderer.resize();
-    app.customRenderer.fitTo(world.bounds, 0.96);
+    // pad 1: the editor is a full-screen map, not a framed picture — a 4%
+    // margin here is a visible black band around the whole world.
+    app.customRenderer.fitTo(world.bounds, 1);
     app.customRenderer.renderBase(true);
     app.customRenderer.render();
   });
@@ -1727,6 +1722,9 @@ function renderCustomPreview() {
   pushFlagIdentity();
   const cells = customPreviewCells();
   app.customRenderer.draft = cells.length ? { cells, def: draftNation() } : null;
+  // The draft's own mask, so the outline traces the painted shape instead of
+  // its bounding box.
+  app.customRenderer.draftMask = cells.length ? app.custom.mask : null;
   app.customRenderer.renderBase(true);
   app.customRenderer.render();
   renderCustomCard(cells);
@@ -1778,7 +1776,7 @@ function renderCustomCard(cells) {
     </div>
     <div class="stat-grid">
       <div class="stat"><b>${fmt(cells.length * 269)}</b><small>${t("كم² تقريبًا")}</small></div>
-      <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("حدود برية")}</small></div>
+      <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("عدد الجيران")}</small></div>
       <div class="stat"><b>${fmt(power)}</b><small>${t("القوة")}</small></div>
       <div class="stat"><b>${getLang() === "en" ? tier.en : t(tier.ar)}</b><small>${t("التقييم")}</small></div>
     </div>
@@ -3639,9 +3637,14 @@ function updateHud(force) {
     if (p.revolt && rebel) {
       const left = Math.max(0, Math.ceil(REVOLT_GRACE - (game.time - p.revolt.startedAt)));
       banner.hidden = false;
+      // Two numbers, because they answer two different fears: how much land the
+      // rebellion holds, and how much of the army stands with it. A player who
+      // sees "ال army تبعهم أكثر منك" understands the fight they are in.
+      const landPct = Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100);
+      const armyPct = Math.round((rebel.army / Math.max(1, rebel.army + p.army)) * 100);
       $("#revolt-text").innerHTML = `<b>🔥 ${t("ثورة!")} ${escapeHtml(nationName(rebel))}</b> — ${t(
-        "أخذوا {n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
-        { n: arNum(Math.round((rebel.cells / Math.max(1, rebel.cells + p.cells)) * 100)), s: arNum(left) }
+        "معهم {a}% من جيشك و{n}% من أرضك. أرضِهم أو اسحقهم خلال {s} ثانية وإلا تنقسم الدولة.",
+        { a: arNum(armyPct), n: arNum(landPct), s: arNum(left) }
       )}`;
       $("#revolt-calm").disabled = p.gold < game.calmCost(p);
     } else {

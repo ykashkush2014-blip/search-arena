@@ -191,8 +191,12 @@ export function paintArea(world, seedCell, target) {
 // in two strokes keeps both lobes); shrinking erodes from the outline inwards,
 // which rounds a ragged edge off instead of slicing a piece away.
 export function growMaskTo(world, mask, target, opts = {}) {
+  // The flood writes the mask directly, so the cached projection is stale
+  // *before* the call as well as after it: leaving it in place made the size
+  // check read an old cell count, and the re-measure after the fill reported the
+  // number from the previous stroke.
+  dropCellSet(mask);
   const got = growMaskInPlace(world, mask, target, opts);
-  // The flood writes the mask directly, so the cell projection is stale now.
   dropCellSet(mask);
   return got;
 }
@@ -200,6 +204,26 @@ export function growMaskTo(world, mask, target, opts = {}) {
 function growMaskInPlace(world, mask, target, opts) {
   const { w, h, owner } = world;
   const shape = opts.shape || "round";
+  // Which way the land under the paint runs, measured from the painted cells
+  // themselves: the longer side of their bounding box decides the band's axis.
+  let longAxis = null;
+  if (shape === "long") {
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    longAxis = x1 - x0 >= y1 - y0 ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    const seedCell = mask.indexOf(1);
+    opts = { ...opts, seedX: seedCell % w, seedY: (seedCell / w) | 0 };
+  }
+  const seedX = opts.seedX ?? 0;
+  const seedY = opts.seedY ?? 0;
   let count = mask.length ? cellSet(mask).cells.length : 0;
   target = Math.max(1, Math.min(CUSTOM_LIMITS.maxCells, target | 0));
   if (count === target) return count;
@@ -211,7 +235,14 @@ function growMaskInPlace(world, mask, target, opts) {
     return (rnd >>> 0) / 4294967296;
   };
   if (count < target) {
-    // Frontier = every unpainted land cell that touches a painted one.
+    // A breadth-first flood from every painted cell. Two rules matter here and
+    // both were once wrong in a way the player could see on the map:
+    //  * the frontier is picked at random, never "oldest first" — oldest-first
+    //    is a depth-first walk, which runs to the edge of a continent in a thin
+    //    stalk and left the editor's draft as a comb of vertical stripes;
+    //  * nothing is ever refused, so the flood cannot punch holes: an interior
+    //    hole is a stripe on screen. Shape comes from the frontier walk, size
+    //    from the count.
     const inFrontier = new Uint8Array(mask.length);
     const frontier = [];
     const pushIf = (i) => {
@@ -228,16 +259,22 @@ function growMaskInPlace(world, mask, target, opts) {
       if (i + w < mask.length) pushIf(i + w);
     }
     while (count < target && frontier.length) {
-      // "round" takes the oldest frontier cells (a clean edge), "wild" takes
-      // random ones (a ragged coast), "long" favours horizontal neighbours.
-      let k;
-      if (shape === "wild") k = (next() * frontier.length) | 0;
-      else if (shape === "long") k = (next() * Math.min(frontier.length, 96)) | 0;
-      else k = (next() * Math.min(frontier.length, 16)) | 0;
+      const k = (next() * frontier.length) | 0;
       const cell = frontier[k];
       frontier[k] = frontier[frontier.length - 1];
       frontier.pop();
+      inFrontier[cell] = 0;
       if (mask[cell]) continue;
+      // "long" keeps a band along the seed's axis. The test is deterministic so
+      // it can only refuse cells *outside* the band; a random refusal punched
+      // holes in the interior, which read as stripes on the map.
+      if (shape === "long" && longAxis) {
+        const dx = (cell % w) - seedX;
+        const dy = ((cell / w) | 0) - seedY;
+        const across = Math.abs(dx * longAxis.y - dy * longAxis.x);
+        const along = Math.abs(dx * longAxis.x + dy * longAxis.y);
+        if (across > 12 + along * 0.15) continue;
+      }
       mask[cell] = 1;
       count++;
       const x = cell % w;
@@ -246,10 +283,32 @@ function growMaskInPlace(world, mask, target, opts) {
       if (cell - w >= 0) pushIf(cell - w);
       if (cell + w < mask.length) pushIf(cell + w);
     }
-    return count;
+    // Thicken: a two-cell-wide strip survives the zoom-out, a one-cell spike
+    // becomes a hairline. Two passes of "3 of 4 neighbours painted".
+    for (let pass = 0; pass < 2; pass++) {
+      const add = [];
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          if (mask[i] || owner[i] < 0) continue;
+          const n = (mask[i - 1] ? 1 : 0) + (mask[i + 1] ? 1 : 0) + (mask[i - w] ? 1 : 0) + (mask[i + w] ? 1 : 0);
+          if (n >= 3) add.push(i);
+        }
+      }
+      if (!add.length) break;
+      for (const i of add) mask[i] = 1;
+    }
+    fillPinholes(mask, owner, w, h, 2);
+    // Count the grid itself, not the cached projection: the flood writes cells
+    // straight into the array, so a projection taken earlier reports the old
+    // size.
+    count = 0;
+    for (let i = 0; i < mask.length; i++) if (mask[i]) count++;
   }
+
   // Shrink: peel one layer at a time, dropping a random share of each layer so
-  // the result keeps the original silhouette instead of becoming a blob.
+  // the result keeps the original silhouette instead of becoming a blob. This
+  // pass is also what trims the few cells fillPinholes() added past the target.
   while (count > target) {
     const edge = [];
     for (let i = 0; i < mask.length; i++) {
@@ -344,17 +403,52 @@ export function growTerritory(world, seedCell, target, opts = {}) {
     return (rnd >>> 0) / 4294967296;
   };
   const spread = opts.spread ?? 1;
-  const round = shape === "round";
+  const banned = new Uint8Array(w.size);
+  // Which way the land at the seed runs: the longest horizontal or vertical run
+  // of land through the seed, measured up to 40 cells each way.
+  let longAxis = null;
+  if (shape === "long") {
+    const run = (dx, dy) => {
+      let n = 0;
+      for (let s = 1; s <= 40; s++) {
+        const x = seedX + dx * s;
+        const y = seedY + dy * s;
+        if (x < 0 || y < 0 || x >= w || y >= h || owner[y * w + x] < 0) break;
+        n++;
+      }
+      return n;
+    };
+    const hx = run(1, 0) + run(-1, 0);
+    const hy = run(0, 1) + run(0, -1);
+    longAxis = hx >= hy ? { x: 1, y: 0 } : { x: 0, y: 1 };
+  }
   while (count < target && frontier.length) {
-    // Pick from the frontier: round growth prefers older cells (a circle),
-    // "wild" growth takes any edge cell (a ragged coastline), "long" favours
-    // the axis it started on (a stretched country).
-    let pickIdx;
-    if (round) pickIdx = (next() * Math.min(frontier.length, 24)) | 0;
-    else if (shape === "wild") pickIdx = (next() * frontier.length) | 0;
-    else pickIdx = (next() * Math.min(frontier.length, 64)) | 0;
+    // The frontier is consumed in random order, never "oldest first": oldest
+    // first is a depth-first walk, which runs to the edge of the continent in a
+    // one-cell stalk. That is what turned a 40,000-cell draft into a field of
+    // vertical stripes rather than a country.
+    //
+    // "round" — a disc. "long" — a slab, shaped in the neighbour test below.
+    // "wild" (وعر) — a ragged coast: a share of frontier cells is banned, so the
+    // border grows capes and inlets instead of a smooth arc. A ban can never land
+    // in the interior (the frontier *is* the border) and fillPinholes() below
+    // closes any single cell it strands, so the territory stays solid.
+    if (shape === "wild" && next() < 0.2) {
+      const k = (next() * frontier.length) | 0;
+      banned[frontier[k]] = 1;
+      frontier[k] = frontier[frontier.length - 1];
+      frontier.pop();
+      continue;
+    }
+    const pickIdx = (next() * frontier.length) | 0;
+    // Swap-and-pop, not splice. splice() is O(n) and — worse — it shifts the
+    // whole list, so the cell pushed a moment ago can end up at the index just
+    // read and be dropped. The visible symptom was a draft that grew into
+    // vertical stripes instead of a country: growth leaked its newly discovered
+    // cells every few steps and only a narrow column survived.
     const cell = frontier[pickIdx];
-    frontier.splice(pickIdx, 1);
+    frontier[pickIdx] = frontier[frontier.length - 1];
+    frontier.pop();
     const x = cell % w;
     const y = (cell / w) | 0;
     const around = [];
@@ -363,24 +457,52 @@ export function growTerritory(world, seedCell, target, opts = {}) {
     if (y > 0) around.push(cell - w);
     if (y < h - 1) around.push(cell + w);
     for (const nb of around) {
-      if (out[nb]) continue;
+      if (out[nb] || banned[nb]) continue;
       if (owner[nb] < 0) continue; // never grow into the sea
-      // Elongated shape: bias towards the initial direction, so the country
-      // becomes a band instead of a disc.
-      if (shape === "long") {
-        const dx = Math.abs((nb % w) - seedX);
-        const dy = Math.abs(((nb / w) | 0) - seedY);
-        const along = Math.max(dx, dy) > Math.min(dx, dy) * 1.2;
-        if (!along && next() > 0.34) continue;
+      // Elongated shape: a slab that widens as it runs along the axis the
+      // seed's own land already follows. The test is *deterministic* and only
+      // ever refuses cells outside the slab — a random per-cell refusal (the
+      // old version) punched holes inside the territory, which read as stripes
+      // on the map. Direction is measured once, from the land around the seed.
+      if (shape === "long" && longAxis) {
+        const dx = x - seedX;
+        const dy = y - seedY;
+        const across = Math.abs(dx * longAxis.y - dy * longAxis.x);
+        const along = Math.abs(dx * longAxis.x + dy * longAxis.y);
+        if (across > 16 + along * 0.1) continue;
       }
       if (next() > spread) continue;
       out[nb] = 1;
       count++;
       frontier.push(nb);
-      if (count >= target) return out;
+      if (count >= target) break;
     }
+    if (count >= target) break;
   }
+  fillPinholes(out, owner, w, h, opts.fill);
   return out;
+}
+
+// A grown territory is a country, not a comb. A single unpainted cell with
+// painted land on all four sides is a hole the eye reads as a stripe on the
+// map (one cell is a few screen pixels); closing those costs a pass over the
+// bounding box and makes every shape solid.
+export function fillPinholes(mask, owner, w, h, maxPasses = 2) {
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const add = [];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (mask[i] || owner[i] < 0) continue;
+        // 3 of 4 rather than 4 of 4: a one-cell notch that a "wild" slope carved
+        // off reads as a dot on the map, and closing it costs nothing.
+        const n = (mask[i - 1] ? 1 : 0) + (mask[i + 1] ? 1 : 0) + (mask[i - w] ? 1 : 0) + (mask[i + w] ? 1 : 0);
+        if (n >= 3) add.push(i);
+      }
+    }
+    if (!add.length) return;
+    for (const i of add) mask[i] = 1;
+  }
 }
 
 // The same blob as a list of cells, for the ownership grid.

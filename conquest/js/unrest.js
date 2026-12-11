@@ -81,7 +81,7 @@ export function spawnRebelNation(game, parent, opts = {}) {
   const world = game.world;
   const { w } = world;
   const shareAt = opts.shareAt ?? 0.42;
-  const armyShare = opts.armyShare ?? 0.3;
+  const armyShare = opts.armyShare ?? 0.6;
   // Collect the parent's cells. A country of 40k cells is a 40k loop once per
   // revolt, not per frame: the cost is paid when the shot is fired.
   const cells = [];
@@ -162,9 +162,15 @@ export function spawnRebelNation(game, parent, opts = {}) {
   // The army: a share of the standing army walks over to the rebellion. This is
   // the "الكمية تأتي من جنود اللاعب" the player asked for — a revolution is not
   // a free army, it is half of yours pointing the other way.
-  const desert = Math.floor(parent.army * armyShare);
-  rebel.army = desert;
-  parent.army = Math.max(0, parent.army - desert);
+  // A revolution is not a free army and it is not a token either: the standing
+  // army divides, and the majority of it goes over to the people (a 50,000-strong
+  // army leaves ~20,000 to the crown and puts ~30,000 in the field against it).
+  // Capped so the crown is never left literally unarmed at the moment it needs
+  // to defend itself: it keeps at least a fifth of what it had.
+  const total = Math.max(0, Math.floor(parent.army));
+  const won = Math.max(0, Math.min(total - Math.max(0, Math.round(total * 0.2)), Math.round(total * armyShare)));
+  rebel.army = won;
+  parent.army = Math.max(0, total - won);
   // Rebels are soldiers first: they recruit and they push, but they do not
   // build towns while the war for their own country is on.
   rebel.ai = {

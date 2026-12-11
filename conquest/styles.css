@@ -784,7 +784,10 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* ======================= custom nation editor ======================= */
 /* The panel is deliberately narrow and fixed: the map next to it is the real
    editor, and every control here changes what that map shows. */
-.custom-body { grid-template-columns: 300px 1fr 280px; }
+/* The right-hand card is the second-largest block on this screen and it was
+   showing four stat boxes and a list of names in 280 px, leaving the map a
+   third of the width. The editor's map is the point: it gets the space. */
+.custom-body { grid-template-columns: 290px 1fr 236px; }
 .custom-panel {
   border-left: 1px solid var(--line); padding: 14px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 16px;
