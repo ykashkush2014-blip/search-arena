@@ -413,10 +413,11 @@ export class Game {
     return Math.max(0, Math.min(100, base));
   }
 
-  // Happiness moves toward its target slowly, 1.6 points a second: a slider is
-  // a decision that plays out over half a minute, not an instant switch. At the
-  // bottom of a slider the wait is the point — the player has time to fix it
-  // before the country snaps, and time to watch it go wrong if they do not.
+  // Happiness moves toward its target at 6 points a second when falling and 3
+  // when rising: a slider is a decision that plays out over half a minute, not
+  // an instant switch. At the bottom of a slider the wait is the point — the
+  // player has time to fix it before the country snaps, and time to watch it go
+  // wrong if they do not.
   stepHappiness(n, dt) {
     if (n.revoltCooldown > 0) n.revoltCooldown = Math.max(0, n.revoltCooldown - dt);
     const target = this.driftTarget(n);
