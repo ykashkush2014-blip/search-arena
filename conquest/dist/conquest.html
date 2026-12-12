@@ -10859,7 +10859,15 @@ class Renderer {
       return;
     }
     const def = (n && n.def) || world.countries[o];
-    const col = def.color;
+    // An Arena half is one nation, so painting from `owner` alone flattened the
+    // continent into two solid blocks with no borders inside them. `arenaBase`
+    // keeps the ownership from before the halves were merged: the colour still
+    // comes from the camp, so "whose side" is answered at a glance, but the
+    // brightness comes from the original country, so the half still reads as
+    // the countries it is made of.
+    const baseOwner = world.arenaBase ? world.arenaBase[i] : o;
+    const baseDef = world.arenaBase && baseOwner >= 0 ? world.countries[baseOwner] : null;
+    const col = (baseDef && baseDef.color) || def.color;
     const sh = world.shade[i] * 0.01;
     let r = col.r * sh;
     let g = col.g * sh;
@@ -10884,7 +10892,14 @@ class Renderer {
       if (side) {
         const cc = side === 1 ? camps.mine : camps.theirs;
         const leader = side === 1 ? camps.leader : camps.rival;
-        if (o === leader) {
+        // In an Arena match a half *is* one nation — mergeCamps gives the whole
+        // side to a single country. Exempting that country from the camp colour
+        // therefore exempted the entire half: every cell took this branch, the
+        // board painted in two national colours, and the two camp colours never
+        // appeared at all. That is why every Arena map looked the same. The
+        // exemption still applies in a daily mission, where a camp holds a
+        // dozen countries and picking one out is useful.
+        if (o === leader && camps.keepLeader !== false) {
           // The two countries that started the war keep their own colour, so
           // the player can always find himself and his enemy on the map.
           const t = camps.tintLeader;
@@ -10899,6 +10914,9 @@ class Renderer {
           // only the brightness carries over.
           const lum = (r * 0.299 + g * 0.587 + bl * 0.114) / 255;
           const f = 0.62 + 0.72 * Math.max(0, Math.min(1, lum));
+          // `lum` is the *original country's*, so with arenaBase the half keeps
+          // the internal borders of the countries it was built from while the
+          // hue still says which side owns them.
           r = cc[0] * f;
           g = cc[1] * f;
           bl = cc[2] * f;
@@ -14724,6 +14742,11 @@ class NetMirror {
       }
     } else if (state.owners) {
       this.gridVersion = state.ownersVersion ?? 0;
+      // The pre-merge countries, carried once with the full grid. They are what
+      // keeps each half from painting as one featureless block.
+      if (state.arenaBase && !world.arenaBase) {
+        world.arenaBase = rleToGrid(decodeVarintPairs(state.arenaBase), world.size);
+      }
       const grid = rleToGrid(decodeVarintPairs(state.owners), world.size);
       let changed = false;
       for (let i = 0; i < world.size; i++) {
@@ -15339,8 +15362,8 @@ function b64(bytes) {
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
 }
-function encodeOwners(game) {
-  const grid = game.owners;
+function encodeOwners(game, grid0) {
+  const grid = grid0 || game.owners;
   const out = [];
   let prev = -2;
   let run = 0;
@@ -15790,6 +15813,13 @@ class HostRoom {
       mode: game.mode,
       map: game.world ? game.world.preset : null,
       era: game.era,
+      // The countries each half is built from, as they were before the merge.
+      // The guest paints its half's hue from the camps but its shape from this,
+      // so without it the guest's continent came out as two flat blocks while
+      // the host saw the countries inside each half.
+      arenaBase: game.world && game.world.arenaBase
+        ? encodeOwners(game, game.world.arenaBase)
+        : undefined,
       duel: game.duel
         ? {
           region: game.duel.region,
@@ -16759,6 +16789,11 @@ class ArenaRoom extends HostRoom {
     // `mid` came from splitCamps: the land-balanced cut along the continent's
     // long axis. A country straddling it is divided, which is the honest way to
     // halve a continent whose biggest country is a third of it.
+    // Keep the pre-merge ownership: the map is painted from it so each half
+    // still shows the countries it is made of. Without this the whole continent
+    // collapsed into two featureless blocks — the halves were the right size and
+    // the right colours, but no country border survived the merge.
+    const base = Int16Array.from(owner);
     const mid = split.cut;
     const keyOf = (i) => (split.axis === "x" ? i % w : (i / w) | 0);
     let a = 0, b = 0;
@@ -16785,6 +16820,7 @@ class ArenaRoom extends HostRoom {
     // buildNations() and playable() derive the nation list from the land, so
     // turning them off is unnecessary — and the empty nations are what the two
     // players take from each other as the war moves.
+    world.arenaBase = base;
     setup.worldCells = [world.cellCount[target[0]], world.cellCount[target[1]]];
     setup.balance = Math.abs(a - b) / Math.max(1, a + b);
     return setup.worldCells;
@@ -21210,6 +21246,10 @@ function campTintSet(game) {
     theirs: [206, 74, 68],
     line: "#ffe9a8",
     tintLeader: 0.16,
+    // An Arena half is a single nation, so letting it keep its own colour would
+    // leave the whole side untinted (see paintCell). Ordinary play and the
+    // daily mission keep the leader's own colour so the player can find himself.
+    keepLeader: !game.arena,
     leader,
     // `leader` and `rival` decide which two nations keep their own colour instead
     // of wearing the camp's. They must be *different* nations: on a mirror

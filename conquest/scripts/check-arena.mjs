@@ -452,6 +452,33 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
         "  both halves carry land", `${bySide[1][3]} / ${bySide[2][3]}`);
       ok(dist > 90, "  and they are painted in clearly different colours",
         `rgb(${a}) vs rgb(${b2}) = ${Math.round(dist)}`);
+      // Different is not enough — they must be the *camp* colours. Measured
+      // against the two national colours, blue and lilac also passed, and that
+      // was the whole bug: every Arena half is one nation, so the "keep the
+      // leader's own colour" rule exempted the entire half and the camp palette
+      // never appeared on any map.
+      const near = (c, ref) => Math.hypot(c[0] - ref[0], c[1] - ref[1], c[2] - ref[2]);
+      const dMine = near(a, rc.camps.mine);
+      const dTheirs = near(b2, rc.camps.theirs);
+      ok(dMine < 90, "  side 1 wears the camp's own colour",
+        `rgb(${a}) vs camp rgb(${rc.camps.mine}) = ${Math.round(dMine)}`);
+      ok(dTheirs < 90, "  and so does side 2",
+        `rgb(${b2}) vs camp rgb(${rc.camps.theirs}) = ${Math.round(dTheirs)}`);
+      // The half must still read as the countries it is made of. With every
+      // cell painted from the merged owner the continent collapsed into two
+      // solid blocks — right colours, right sizes, no borders anywhere — so the
+      // pre-merge ownership has to survive on the world.
+      ok(!!mate.world.arenaBase, "  the countries behind each half are kept");
+      if (mate.world.arenaBase) {
+        const perSide = { 1: new Set(), 2: new Set() };
+        for (let i = 0; i < mate.world.size; i++) {
+          const s2 = rc.camps?.sides?.get(mate.world.owner[i]);
+          if (s2) perSide[s2].add(mate.world.arenaBase[i]);
+        }
+        ok(perSide[1].size > 5 && perSide[2].size > 5,
+          "  so each half still shows the countries inside it",
+          `${perSide[1].size} / ${perSide[2].size} countries`);
+      }
     }
     const mine = mate?.player();
     const cells = mate ? [...mate.nations.values()].reduce((n, x) => n + x.cells, 0) : 0;

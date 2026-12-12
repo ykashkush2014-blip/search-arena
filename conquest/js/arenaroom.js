@@ -95,6 +95,11 @@ export class ArenaRoom extends HostRoom {
     // `mid` came from splitCamps: the land-balanced cut along the continent's
     // long axis. A country straddling it is divided, which is the honest way to
     // halve a continent whose biggest country is a third of it.
+    // Keep the pre-merge ownership: the map is painted from it so each half
+    // still shows the countries it is made of. Without this the whole continent
+    // collapsed into two featureless blocks — the halves were the right size and
+    // the right colours, but no country border survived the merge.
+    const base = Int16Array.from(owner);
     const mid = split.cut;
     const keyOf = (i) => (split.axis === "x" ? i % w : (i / w) | 0);
     let a = 0, b = 0;
@@ -121,6 +126,7 @@ export class ArenaRoom extends HostRoom {
     // buildNations() and playable() derive the nation list from the land, so
     // turning them off is unnecessary — and the empty nations are what the two
     // players take from each other as the war moves.
+    world.arenaBase = base;
     setup.worldCells = [world.cellCount[target[0]], world.cellCount[target[1]]];
     setup.balance = Math.abs(a - b) / Math.max(1, a + b);
     return setup.worldCells;

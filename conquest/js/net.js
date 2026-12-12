@@ -800,6 +800,11 @@ export class NetMirror {
       }
     } else if (state.owners) {
       this.gridVersion = state.ownersVersion ?? 0;
+      // The pre-merge countries, carried once with the full grid. They are what
+      // keeps each half from painting as one featureless block.
+      if (state.arenaBase && !world.arenaBase) {
+        world.arenaBase = rleToGrid(decodeVarintPairs(state.arenaBase), world.size);
+      }
       const grid = rleToGrid(decodeVarintPairs(state.owners), world.size);
       let changed = false;
       for (let i = 0; i < world.size; i++) {

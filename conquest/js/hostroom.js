@@ -82,8 +82,8 @@ function b64(bytes) {
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
 }
-function encodeOwners(game) {
-  const grid = game.owners;
+function encodeOwners(game, grid0) {
+  const grid = grid0 || game.owners;
   const out = [];
   let prev = -2;
   let run = 0;
@@ -533,6 +533,13 @@ export class HostRoom {
       mode: game.mode,
       map: game.world ? game.world.preset : null,
       era: game.era,
+      // The countries each half is built from, as they were before the merge.
+      // The guest paints its half's hue from the camps but its shape from this,
+      // so without it the guest's continent came out as two flat blocks while
+      // the host saw the countries inside each half.
+      arenaBase: game.world && game.world.arenaBase
+        ? encodeOwners(game, game.world.arenaBase)
+        : undefined,
       duel: game.duel
         ? {
           region: game.duel.region,

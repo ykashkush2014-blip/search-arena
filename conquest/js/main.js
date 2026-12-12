@@ -3005,6 +3005,10 @@ function campTintSet(game) {
     theirs: [206, 74, 68],
     line: "#ffe9a8",
     tintLeader: 0.16,
+    // An Arena half is a single nation, so letting it keep its own colour would
+    // leave the whole side untinted (see paintCell). Ordinary play and the
+    // daily mission keep the leader's own colour so the player can find himself.
+    keepLeader: !game.arena,
     leader,
     // `leader` and `rival` decide which two nations keep their own colour instead
     // of wearing the camp's. They must be *different* nations: on a mirror

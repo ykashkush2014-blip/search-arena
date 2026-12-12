@@ -536,7 +536,15 @@ export class Renderer {
       return;
     }
     const def = (n && n.def) || world.countries[o];
-    const col = def.color;
+    // An Arena half is one nation, so painting from `owner` alone flattened the
+    // continent into two solid blocks with no borders inside them. `arenaBase`
+    // keeps the ownership from before the halves were merged: the colour still
+    // comes from the camp, so "whose side" is answered at a glance, but the
+    // brightness comes from the original country, so the half still reads as
+    // the countries it is made of.
+    const baseOwner = world.arenaBase ? world.arenaBase[i] : o;
+    const baseDef = world.arenaBase && baseOwner >= 0 ? world.countries[baseOwner] : null;
+    const col = (baseDef && baseDef.color) || def.color;
     const sh = world.shade[i] * 0.01;
     let r = col.r * sh;
     let g = col.g * sh;
@@ -561,7 +569,14 @@ export class Renderer {
       if (side) {
         const cc = side === 1 ? camps.mine : camps.theirs;
         const leader = side === 1 ? camps.leader : camps.rival;
-        if (o === leader) {
+        // In an Arena match a half *is* one nation — mergeCamps gives the whole
+        // side to a single country. Exempting that country from the camp colour
+        // therefore exempted the entire half: every cell took this branch, the
+        // board painted in two national colours, and the two camp colours never
+        // appeared at all. That is why every Arena map looked the same. The
+        // exemption still applies in a daily mission, where a camp holds a
+        // dozen countries and picking one out is useful.
+        if (o === leader && camps.keepLeader !== false) {
           // The two countries that started the war keep their own colour, so
           // the player can always find himself and his enemy on the map.
           const t = camps.tintLeader;
@@ -576,6 +591,9 @@ export class Renderer {
           // only the brightness carries over.
           const lum = (r * 0.299 + g * 0.587 + bl * 0.114) / 255;
           const f = 0.62 + 0.72 * Math.max(0, Math.min(1, lum));
+          // `lum` is the *original country's*, so with arenaBase the half keeps
+          // the internal borders of the countries it was built from while the
+          // hue still says which side owns them.
           r = cc[0] * f;
           g = cc[1] * f;
           bl = cc[2] * f;
