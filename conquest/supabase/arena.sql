@@ -91,6 +91,21 @@ begin
   -- Expire the dead: a tab that closed mid-search must never be matched.
   delete from public.arena_queue where at < now() - interval '90 seconds';
 
+  -- Finished handshakes are only needed for the seconds the offer/answer is in
+  -- flight. Clearing them here keeps the live-match window meaningful.
+  delete from public.arena_match where created_at < now() - interval '1 day';
+
+  -- But `at` is a heartbeat, not the moment the search began: a player who is
+  -- still polling keeps proving he is alive. Without this, two players who are
+  -- both waiting for more than 90 seconds would silently fall out of the queue
+  -- and could never meet each other — the search would only ever work for
+  -- whoever happened to press the button within a minute and a half of the
+  -- other. Refreshing here makes the window "90 s since you last asked", which
+  -- is what the expiry check already means.
+  update public.arena_queue
+     set at = now()
+   where player_id = p_player and tab_id = p_tab;
+
   select * into me from public.arena_queue
    where player_id = p_player and tab_id = p_tab;
 
@@ -104,8 +119,9 @@ begin
   return query
     select m.id, m.host, m.guest, m.host_rating, m.guest_rating, m.offer, m.answer, m.host_ready
       from public.arena_match m
-     where (m.host = p_player and m.answer is null)
-        or (m.guest = p_player and m.offer is null)
+     where ((m.host = p_player and m.answer is null)
+         or (m.guest = p_player and m.offer is null))
+       and m.created_at >= now() - interval '2 minutes'
      order by m.created_at desc
      limit 1;
   if found then
@@ -113,12 +129,18 @@ begin
   end if;
 
   -- Take the oldest waiting opponent, skipping rows another poller has locked.
+  --
+  -- The `not exists` guard is what stops the same pair meeting twice; it looks
+  -- only at matches that are still *live*. Without the age limit, one finished
+  -- match would exclude a player from the queue forever — a row left behind by a
+  -- closed tab would silently make ranked play impossible for him.
   select * into other from public.arena_queue q
    where q.player_id <> p_player
      and q.at >= now() - interval '90 seconds'
      and not exists (
        select 1 from public.arena_match m
-        where m.host = q.player_id or m.guest = q.player_id
+        where (m.host = q.player_id or m.guest = q.player_id)
+          and m.created_at >= now() - interval '10 minutes'
      )
    order by q.at asc
    for update skip locked
