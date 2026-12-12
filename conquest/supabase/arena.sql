@@ -30,12 +30,20 @@ create table if not exists public.arena_match (
   created_at timestamptz not null default now(),
   host text not null,
   guest text not null,
+  -- The tab each side searched from. Two tabs of one browser are two waiting
+  -- players (that is what tab_id exists for), so the player id alone does not
+  -- identify side of a match.
+  host_tab text not null default '',
+  guest_tab text not null default '',
   host_rating int not null default 1000,
   guest_rating int not null default 1000,
   offer text,
   answer text,
   host_ready boolean not null default false
 );
+
+alter table public.arena_match add column if not exists host_tab text not null default '';
+alter table public.arena_match add column if not exists guest_tab text not null default '';
 
 create index if not exists arena_match_created on public.arena_match (created_at);
 
@@ -116,11 +124,22 @@ begin
 
   -- Already paired? Reuse the existing match so a dropped poll response does not
   -- cost the player his opponent.
+  --
+  -- This *has* to be keyed on the tab, not just the player. The host is the
+  -- older row, so a player with two tabs can be host in one and guest in the
+  -- other; keyed on the player id, the second tab was handed the first tab's
+  -- match and then sat waiting fourteen seconds for an offer that only it could
+  -- have produced — the match could never start, by construction.
+  --
+  -- A match is only reusable while it is actually in flight. Once the row's own
+  -- side has filled in its half of the handshake there is nothing left to
+  -- answer, and handing it back would trap the player in a match that is already
+  -- running on another device.
   return query
     select m.id, m.host, m.guest, m.host_rating, m.guest_rating, m.offer, m.answer, m.host_ready
       from public.arena_match m
-     where ((m.host = p_player and m.answer is null)
-         or (m.guest = p_player and m.offer is null))
+     where ((m.host = p_player and m.host_tab = p_tab and m.offer is null)
+         or (m.guest = p_player and m.guest_tab = p_tab and m.answer is null))
        and m.created_at >= now() - interval '2 minutes'
      order by m.created_at desc
      limit 1;
@@ -128,18 +147,31 @@ begin
     return;
   end if;
 
+  -- A player polling from a tab that is not part of the match he is in (a stale
+  -- tab, a reload) must not be glued to it: clear his queue row's association by
+  -- simply continuing below — the pairing rules below decide on live rows only.
+
   -- Take the oldest waiting opponent, skipping rows another poller has locked.
   --
   -- The `not exists` guard is what stops the same pair meeting twice; it looks
   -- only at matches that are still *live*. Without the age limit, one finished
   -- match would exclude a player from the queue forever — a row left behind by a
   -- closed tab would silently make ranked play impossible for him.
+  --
+  -- And only a row that is *currently* polling is a candidate. The cleanup above keeps
+  -- dead rows for 90 s, but a row that stopped asking is a tab that is closed,
+  -- asleep, or throttled in the background — it cannot open a WebRTC connection
+  -- and it cannot send the offer, so pairing with it hands the live player a
+  -- match that is dead on arrival: the "found" panel sits on "connecting…"
+  -- while the other player is still (correctly) searching. That is exactly the
+  -- state two players end up stuck in when one of them tabbed away.
   select * into other from public.arena_queue q
    where q.player_id <> p_player
-     and q.at >= now() - interval '90 seconds'
+     and q.at >= now() - interval '20 seconds'
      and not exists (
        select 1 from public.arena_match m
-        where (m.host = q.player_id or m.guest = q.player_id)
+        where ((m.host = q.player_id and m.host_tab = q.tab_id)
+            or (m.guest = q.player_id and m.guest_tab = q.tab_id))
           and m.created_at >= now() - interval '10 minutes'
      )
    order by q.at asc
@@ -151,8 +183,8 @@ begin
     return;
   end if;
 
-  insert into public.arena_match (host, guest, host_rating, guest_rating)
-  values (other.player_id, me.player_id, other.rating, me.rating)
+  insert into public.arena_match (host, guest, host_tab, guest_tab, host_rating, guest_rating)
+  values (other.player_id, me.player_id, other.tab_id, me.tab_id, other.rating, me.rating)
   returning arena_match.id into new_id;
 
   -- Both leave the queue; the match row is now their meeting point.

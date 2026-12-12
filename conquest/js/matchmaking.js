@@ -65,14 +65,19 @@ export function isOnline() {
   return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
-function tabId() {
-  // A tab-less id: the queue row belongs to this browser session, and a second
+export function tabId() {
+  // A tab-scoped id: the queue row belongs to this browser session, and a second
   // tab of the same player must be a *different* waiting player, or the player
-  // would be matched with himself.
-  if (!window.__arenaTab) {
-    window.__arenaTab = Math.random().toString(36).slice(2, 10);
+  // would be matched with himself. Exported because the match row records it
+  // too — the player id alone cannot tell two tabs apart.
+  //
+  // `globalThis` rather than `window` so the module can be loaded outside a
+  // browser (the gate does exactly that to test the pairing rules).
+  const scope = typeof window !== "undefined" ? window : globalThis;
+  if (!scope.__arenaTab) {
+    scope.__arenaTab = Math.random().toString(36).slice(2, 10);
   }
-  return window.__arenaTab;
+  return scope.__arenaTab;
 }
 
 // Join the queue and return a handle the caller can poll/cancel.
@@ -140,6 +145,17 @@ export async function postAnswer(matchId, answer) {
     headers: { Prefer: "return=minimal" },
     body: { answer },
   });
+}
+
+// Which side of a reused match this tab is, or null if this tab is not in it.
+// Needed because the pairing function decides host/guest, and a player polling
+// from a tab that lost the race may be the *guest* of a match his other tab
+// hosts.
+export function sideOf(match, playerId, tab = tabId()) {
+  if (!match) return null;
+  if (match.host === playerId && match.host_tab === tab) return "host";
+  if (match.guest === playerId && match.guest_tab === tab) return "guest";
+  return null;
 }
 
 // Wait for a column to be filled by the other side. Polling, not Realtime, on

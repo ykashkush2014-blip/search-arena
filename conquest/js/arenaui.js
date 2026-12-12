@@ -15,7 +15,7 @@
 // those two blobs between them. After that the browsers talk to each other.
 
 import {
-  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch,
+  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch, sideOf,
 } from "./matchmaking.js";
 import {
   arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START,
@@ -173,12 +173,27 @@ function showCountdown(n, done) {
   if (!el) return done();
   el.textContent = num(n);
   clearTimeout(arena.countdownTimer);
+  // Stamped so a *stale* countdown (one left over from a match that already
+  // ended, or from the other tab) can be told apart from the live one.
+  arena.countdownAt = Date.now();
   if (n <= 0) {
     el.textContent = "⚔️";
     arena.countdownTimer = setTimeout(done, 350);
     return;
   }
   arena.countdownTimer = setTimeout(() => showCountdown(n - 1, done), 900);
+}
+
+// The "found" panel must never show a number it is not actually counting down
+// from. Both tabs in a failed handshake used to keep the last ⚔️ on screen under
+// the log line "أوصّل الخط بينكما…" — the countdown had finished and started a
+// connection that never opened, so the panel was frozen mid-flow.
+function resetFoundPanel() {
+  clearTimeout(arena.countdownTimer);
+  arena.countdownTimer = null;
+  arena.countdownAt = 0;
+  const el = $("#arena-count");
+  if (el) el.textContent = "3";
 }
 
 // ------------------------------------------------------------ the search ---
@@ -218,10 +233,34 @@ export function closeArena() {
   }
   arena.match = null;
   arena.role = null;
+  resetFoundPanel();
   setPhaseUI("idle");
 }
 
 // Press the button.
+// How long to wait for the other player's half of the handshake before giving
+// up. 24 x 600 ms is 14 s: long enough for a slow phone on a bad line, short
+// enough that "أوصّل الخط بينكما…" never just sits there for a minute.
+const HANDSHAKE_TRIES = 24;
+
+// ICE gathering plus one direct connection, realistically: a few seconds on a
+// good line. This is the one thing the server cannot help with, so when it
+// fails the player gets a real message and his place in the queue back.
+const OPEN_TIMEOUT_MS = 12000;
+
+function waitForOpen(ms) {
+  return new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const step = () => {
+      if (!arena.peer) return reject(new Error("no peer"));
+      if (arena.peer.open) return resolve();
+      if (Date.now() - t0 > ms) return reject(new Error("transport never opened"));
+      setTimeout(step, 200);
+    };
+    step();
+  });
+}
+
 export async function findArenaMatch(store, profile) {
   if (!matchmakingReady()) {
     setLog(lang("مطلوب إعداد الاتصال بالساحة أولًا.", "the arena connection is not configured yet."));
@@ -276,7 +315,17 @@ async function onPaired(row, profile) {
   clearTimeout(arena.pollTimer);
   arena.pollTimer = null;
   arena.match = row;
-  arena.role = row.host === profile.id ? "host" : "guest";
+  // Which side of this match *this tab* is. The player id is not enough: the
+  // host is the older queue row, so a player with two tabs can be host in one
+  // and guest in the other, and the wrong answer here means each tab waits for
+  // a message that only the other tab could have sent.
+  // Which side of this match *this tab* is. The player id is not enough: the host
+  // is the older queue row, so a player with two tabs can be host in one and
+  // guest in the other. Then each tab waits for a message that only the other
+  // tab could send, and both sit on "connecting…" forever — the map and the
+  // countdown appear on both, then nothing. Keyed on the tab, that cannot happen.
+  const role = sideOf(row, profile.id) || (row.host === profile.id ? "host" : "guest");
+  arena.role = role;
   const foe = {
     name: arena.role === "host" ? t("الخصم") : t("الخصم"),
     rating: arena.role === "host" ? row.guest_rating : row.host_rating,
@@ -287,6 +336,7 @@ async function onPaired(row, profile) {
   if (!setup) {
     setLog(lang("تعذر تجهيز خريطة المباراة.", "could not prepare the match map."));
     await dropMatch(row.id);
+    resetFoundPanel();
     setPhaseUI("idle");
     return;
   }
@@ -315,20 +365,41 @@ async function connectMatch(row, setup, profile) {
     if (host) {
       const offer = await arena.peer.offer();
       await postOffer(row.id, offer);
-      const answered = await waitFor(row.id, "answer", { tries: 20, every: 600 });
+      // Two windows, deliberately: the shorter one looks for the guest's answer
+      // to *this* offer, the longer one is only reachable if he asked for the
+      // offer before we published it (a guest that starts his own search the
+      // instant he sees the match). Without the second window a fast guest and a
+      // slow host could each time out waiting for the other.
+      let answered = await waitFor(row.id, "answer", { tries: HANDSHAKE_TRIES, every: 600 });
+      if (!answered) {
+        // He never answered, so re-offer in case his first attempt missed it.
+        await postOffer(row.id, offer);
+        answered = await waitFor(row.id, "answer", { tries: HANDSHAKE_TRIES, every: 600 });
+      }
       if (!answered) throw new Error("no answer");
       await arena.peer.accept(answered.answer);
+      await waitForOpen(OPEN_TIMEOUT_MS);
     } else {
-      const offered = await waitFor(row.id, "offer", { tries: 24, every: 600 });
+      const offered = await waitFor(row.id, "offer", { tries: HANDSHAKE_TRIES, every: 600 });
       if (!offered) throw new Error("no offer");
       const answer = await arena.peer.answer(offered.offer);
       await postAnswer(row.id, answer);
+      // The guest's transport is still gathering ICE candidates at this point.
+      // Publishing the answer is not the same as being connected: `onOpen` fires
+      // when the two browsers actually reach each other, and if they never do
+      // the player must be told rather than left on "connecting…".
+      await waitForOpen(OPEN_TIMEOUT_MS);
     }
   } catch (err) {
     setLog(lang("تعذر إتمام الاتصال. أعد المحاولة.", "could not finish the handshake. Try again."));
+    resetFoundPanel();
     setPhaseUI("idle");
     if (arena.peer) arena.peer.close();
     arena.peer = null;
+    // Both sides drop it. The pairing function is what decides who is host, so
+    // the guest has no way of knowing the host vanished — and the host's row is
+    // the one that keeps a dead match alive for the reuse window. Either side
+    // cleaning up ends the match for both.
     await dropMatch(row.id);
   }
 }
@@ -435,6 +506,7 @@ export function cancelSearch() {
   if (arena.queue) arena.queue.leave();
   arena.queue = null;
   arena.phase = "idle";
+  resetFoundPanel();
   setPhaseUI("idle");
   setLog(lang("أُلغي البحث.", "search cancelled."));
 }

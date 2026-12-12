@@ -221,6 +221,47 @@ ok(p.rating >= 100, "the rating never falls below the floor", String(p.rating));
 const raw = win.localStorage.getItem("conquest.arena.v1");
 ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately from the campaign");
 
+// ------------------------------------------------------ the pairing rules ---
+// A player who opens the Arena in two tabs used to be able to stop himself from
+// ever playing: the host of a match is the *older* queue row, so with two tabs he
+// could be host in one and guest in the other. The match row was handed back
+// keyed on the player id, so each tab was told it was the same side and each sat
+// waiting for a message only the other tab could send. Both screens showed the
+// map, the countdown and then "أوصّل الخط بينكما…" forever.
+{
+  const mm = await import("../js/matchmaking.js");
+  ok(typeof mm.sideOf === "function", "a match knows which tab each side came from (test hook)");
+  const match = { host: "p1", guest: "p1", host_tab: "tabA", guest_tab: "tabB" };
+  // Each tab of that player resolves to a *different* side.
+  const sideA = mm.sideOf(match, "p1", "tabA");
+  const sideB = mm.sideOf(match, "p1", "tabB");
+  ok(sideA === "host" && sideB === "guest", "  each tab resolves to its own side", `${sideA}/${sideB}`);
+  ok(sideA !== sideB, "  two tabs of one player are never told they are the same side");
+  // A tab that is not in the match at all is not silently told it is a side.
+  const other = { host: "p1", guest: "p2", host_tab: "nope", guest_tab: "nope2" };
+  ok(mm.sideOf(other, "p1", "tabA") === null, "  a tab outside the match resolves to no side");
+  // Two tabs of the same player must not resolve to the same side — that is the
+  // exact shape of the deadlock.
+  ok(match.host_tab !== match.guest_tab, "  two tabs of one player are two different sides");
+}
+
+// The waiting room must never hand a live player an opponent who stopped
+// polling: that tab cannot open a connection or send the offer, so the live
+// player is stuck on "connecting…" while the other is still searching.
+{
+  const sql = fs.readFileSync(path.join(root, "supabase/arena.sql"), "utf8");
+  ok(/q\.at >= now\(\) - interval '20 seconds'/.test(sql),
+    "only a row that is still polling can be paired");
+  ok(/host_tab/.test(sql) && /guest_tab/.test(sql),
+    "  the match records the tab of each side, not just the player");
+  ok(/m\.host_tab = p_tab/.test(sql) && /m\.guest_tab = p_tab/.test(sql),
+    "  and a match is only reused by the tab that is actually in it");
+  // The heartbeat: without it a player who waits longer than the window drops
+  // out of the queue silently and can never be matched.
+  ok(/update public\.arena_queue\s+set at = now\(\)/.test(sql),
+    "a player who keeps polling keeps his place in the queue");
+}
+
 // ------------------------------------------------------------- the guest ---
 // The guest does not simulate: it renders the host's state. That path had two
 // holes worth a permanent test — the first state message arrived without the
