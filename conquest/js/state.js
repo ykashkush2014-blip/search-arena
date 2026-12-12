@@ -3284,6 +3284,12 @@ export class Game {
         revoltCooldown: n.revoltCooldown,
         grievance: Math.round((n.grievance || 0) * 100) / 100,
         duelSide: n.duelSide || 0,
+        // The cabinet is part of the nation's state, so it has to travel with
+        // the save. Without these two lines a reload silently sacked every
+        // minister the player had hired — the salary stopped, the bonuses went,
+        // and the panel came back empty.
+        cabinet: n.cabinet || null,
+        cabinetSeen: !!n.cabinetSeen,
         rebel: !!n.rebel,
         stats: n.stats,
         originalCells: n.originalCells,
@@ -3381,6 +3387,17 @@ export class Game {
       if (ns.shopTax != null) n.shopTax = ns.shopTax;
       n.revoltCooldown = ns.revoltCooldown || 0;
       n.duelSide = ns.duelSide || 0;
+      // Restore the cabinet, and make sure a half-written entry cannot crash
+      // the salary pass on the next tick.
+      if (ns.cabinet && typeof ns.cabinet === "object") {
+        n.cabinet = {};
+        for (const role of ["head", "military", "economy", "build"]) {
+          const m = ns.cabinet[role];
+          if (m && m.hired && typeof m.salary === "number") n.cabinet[role] = m;
+          else n.cabinet[role] = null;
+        }
+      }
+      n.cabinetSeen = !!ns.cabinetSeen;
       n.rebel = !!ns.rebel;
       if (ns.revolt) n.revolt = { ...ns.revolt, share: 0.42, shareArmy: 0.3 };
       if (ns.ai) n.ai = { ...ns.ai, target: -1 };

@@ -590,10 +590,23 @@ export class Renderer {
     const y = (i / w2) | 0;
     let edge = 0;
     let war = false;
+    let front = false;
     const chk = (j) => {
       const o2 = world.owner[j];
       if (o2 === o) return;
       edge = 1;
+      // The seam between the two camps is the front line, not a skirmish. In a
+      // duel *every* nation is at war with the other camp, so the war glow lit
+      // the whole seam: blended over lilac land it came out pink and read as a
+      // rendering artefact straight across the continent (the reported line).
+      // The seam is drawn on purpose by drawCampsOverlay instead, so the red
+      // wash is skipped exactly there.
+      const campsHere = this.camps && this.camps.sides;
+      if (campsHere && o >= 0 && o2 >= 0) {
+        const a = campsHere.get(o);
+        const b2 = campsHere.get(o2);
+        if (a && b2 && a !== b2) { front = true; return; }
+      }
       if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };
     if (x > 0) chk(i - 1);
@@ -601,7 +614,12 @@ export class Renderer {
     if (y > 0) chk(i - w2);
     if (y < world.h - 1) chk(i + w2);
     if (edge) {
-      if (war) {
+      if (front) {
+        // A clean edge on the front line; the gold seam goes on top of it.
+        r *= 0.72;
+        g *= 0.72;
+        bl *= 0.76;
+      } else if (war) {
         r = r * 0.55 + 190 * 0.45;
         g = g * 0.55 + 40 * 0.45;
         bl = bl * 0.55 + 36 * 0.45;

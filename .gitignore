@@ -16,3 +16,4 @@ __pycache__/
 
 # render-preview images from local harnesses (not part of the deliverable)
 /_shots/
+conquest/dist/_seam.png

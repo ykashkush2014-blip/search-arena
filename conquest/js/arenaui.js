@@ -91,18 +91,22 @@ function setPhaseUI(phase) {
 
 export function renderArenaProfile(profile) {
   const title = rankTitle(profile.rating);
+  const fresh = !profile.games;
   const avatar = $("#arena-avatar");
   if (avatar) avatar.textContent = title.ico;
   if ($("#arena-face-you")) $("#arena-face-you").textContent = title.ico;
   const name = $("#arena-name");
   if (name) name.textContent = displayName(profile.name, profile.id);
   const ttl = $("#arena-title");
-  if (ttl) ttl.textContent = lang(title.ar, title.en);
+  // Before the first match the rank is not an achievement — it is the default
+  // every new player has. Saying "Soldier" next to a 1000 rating read as a
+  // rank already earned; "rating starting point" is what is actually true.
+  if (ttl) ttl.textContent = fresh ? lang("نقطة البداية", "starting rating") : lang(title.ar, title.en);
   const rating = $("#arena-rating");
   if (rating) rating.textContent = num(profile.rating);
   const rec = $("#arena-record");
   if (rec) {
-    rec.textContent = lang(
+    rec.textContent = fresh ? lang("لم تلعب مباراة بعد", "no match yet") : lang(
       `${num(profile.wins)} فوز · ${num(profile.losses)} خسارة`,
       `${profile.wins}W · ${profile.losses}L`,
     );

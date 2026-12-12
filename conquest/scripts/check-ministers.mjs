@@ -211,6 +211,32 @@ const p = game.player();
     "the menu carries a build stamp", doc.getElementById("build-stamp")?.textContent);
 }
 
+// ------------------------------------------- a reload must not sack the cabinet ---
+// Reported symptom: ministers are hired, the game is closed, and they are gone.
+// They were never in the save. This drives the real serialize/restore pair and
+// then checks the tab still shows the seat filled.
+{
+  const before = Object.keys(p.cabinet).filter((k) => p.cabinet[k] && p.cabinet[k].hired);
+  p.cabinetSeen = true;
+  const save = JSON.parse(JSON.stringify(game.serialize()));
+  ok(!!save.nations.find((n) => n.id === p.id && n.cabinet && Object.values(n.cabinet).some((m) => m && m.hired)),
+    "the save carries the cabinet", `${before.length} hired before saving`);
+
+  const { Game } = await import("../js/state.js");
+  const again = Game.restore(save, game.world);
+  const p2 = again.byId[p.id];
+  ok(p2 && p2.cabinet && ["head", "military", "economy", "build"].every((r) => r in p2.cabinet),
+    "and the restored nation has all four seats");
+  const hiredAfter = Object.keys(p2.cabinet).filter((k) => p2.cabinet[k] && p2.cabinet[k].hired);
+  ok(hiredAfter.length === before.length,
+    "every hired minister is still employed after a reload", `${before.length} -> ${hiredAfter.length}`);
+  const sample = hiredAfter[0] && p2.cabinet[hiredAfter[0]];
+  ok(!sample || (typeof sample.expertise === "number" && typeof sample.salary === "number"),
+    "  with his expertise and salary intact", sample && `${sample.name} ${sample.expertise}% ${sample.salary}/min`);
+  ok(p2.cabinetSeen === true, "and the cabinet stays marked as seen");
+}
+
 ok(errors.length === 0, "no uncaught errors", errors.slice(0, 2).join(" | "));
 console.log(fail ? `\n${fail} FAILED` : "\nministers clean");
 process.exit(fail ? 1 : 0);
+

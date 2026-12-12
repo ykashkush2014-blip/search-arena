@@ -835,7 +835,18 @@ function renderLobby(view) {
   $("#btn-ready").className = "btn " + (online.ready ? "green" : "ghost");
   $("#btn-start-online").hidden = !isHost;
   $("#btn-start-online").disabled = !everyone || view.seats.length < 2;
-  $("#lobby-sub").textContent =
+  // A disabled button with no reason reads as a broken game. The title says
+  // which of the two conditions is missing.
+  $("#btn-start-online").title =
+    view.seats.length < 2
+      ? t("تحتاج لاعبين اثنين على الأقل")
+      : !everyone
+        ? t("بانتظار جاهزية اللاعبين…")
+        : "";
+  // "Everyone is ready" must never be shown when there is nobody else: on a
+  // solo room `every()` is vacuously true, so the lobby told the host the match
+  // could start while one player was connected (the screenshot).
+  $("lobby-sub").textContent =
     view.seats.length < 2
       ? t("شارك الكود مع صديق للبدء")
       : everyone
@@ -4297,6 +4308,7 @@ function updateTab() {
   const p = game?.player();
   if (!p) return;
   const body = $("#tab-body");
+  if (app.tab !== "cabinet") body.classList.remove("min-open");
   $$("#tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === app.tab));
   // The "new" dot follows the player's own state, refreshed on every tab draw
   // rather than only on the HUD tick.
@@ -4643,7 +4655,9 @@ function renderCabinetTab(body, game, p) {
       </div>`;
   };
 
+  body.classList.add("min-open");
   body.innerHTML = `
+    <div class="min-panel">
     <div class="min-head">
       <div class="mil-box"><b>${arNum(money)}</b><small>${t("الخزينة")}</small></div>
       <div class="mil-box"><b>${arNum(perMin)}</b><small>${t("أجور/دقيقة")}</small></div>
@@ -4656,6 +4670,7 @@ function renderCabinetTab(body, game, p) {
     ${seat("build", t("وزير البناء"), "🏗️")}
     <div class="hint min-hint">
       ${t("كل وزير يأخذ أجره من الخزينة كل دقيقة. لو ما فيش ذهب، بيستقيل أرخصهم أولًا.")}
+    </div>
     </div>`;
 
   body.querySelector("#btn-scout")?.addEventListener("click", () => {

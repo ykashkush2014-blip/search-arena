@@ -1028,7 +1028,13 @@ input, select { font-family: inherit; }
   padding: 8px 10px;
   background: linear-gradient(180deg, rgba(6, 10, 17, 0.92), rgba(6, 10, 17, 0.55) 70%, transparent);
   z-index: 12;
-  flex-wrap: nowrap;
+  /* It must never overlap itself. At 1500px the seven chips plus five buttons
+     are wider than the screen, and `nowrap` pushed the row past the right edge
+     so the icon buttons stacked on top of the gold chip (the screenshot).
+     Wrapping costs a second line only when it is genuinely needed, and the
+     map's own offsets already read the bar's real height. */
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 .nation-chip {
   display: flex; align-items: center; gap: 9px;
@@ -2037,6 +2043,8 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* ============================== the people ============================== */
 /* Happiness chip in the top bar: a face, a number and a thin bar, so the player
    reads the country's mood at a glance without opening anything. */
+.hud-top > .res, .hud-top > .nation-chip, .hud-top > .goal-chip { min-width: 0; }
+.hud-top .spacer { min-width: 0; }
 .res.mood { position: relative; padding-bottom: 9px; }
 .res.mood .mood-bar {
   position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px;
@@ -2423,8 +2431,13 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
   margin-bottom: 8px;
 }
 .min-head .btn { margin-inline-start: auto; }
+/* .tab-body is a wrapping flex ROW, so without this the four seats laid out
+   side by side and the last two were clipped by the bar's overflow. The seats
+   stack; the whole panel is then one column. */
+.min-panel { flex: 0 0 100%; width: 100%; display: block; }
 .min-seat {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
@@ -2450,7 +2463,7 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 .min-face.empty { opacity: 0.4; }
-.min-main { flex: 1; min-width: 0; }
+.min-main { flex: 1 1 140px; min-width: 0; }
 .min-name {
   font-weight: 700;
   font-size: 12.5px;
@@ -2464,6 +2477,14 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .min-pay b { display: block; font-size: 13px; color: #ffe9a8; line-height: 1.1; }
 .min-pay small { font-size: 9px; color: var(--muted); }
 .min-hint { margin-top: 4px; }
+/* The cabinet is the one tab that is a list rather than a row of cards, so it
+   gets a taller bar and scrolls instead of clipping. */
+.tab-body.min-open {
+  max-height: calc(52vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-content: flex-start;
+}
 
 /* The ministers strip on the empire tab: one line, always present, so the
    cabinet is visible without opening anything. Green edge once ministers sit. */
@@ -2484,6 +2505,29 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 /* the dot on the cabinet tab, same shape as the research badge */
 .tab-badge.dot { width: 6px; height: 6px; border-radius: 50%; }
 @media (max-width: 640px) { .min-strip .ms-txt { white-space: normal; } }
+
+/* ---------------------------------------------------------- readable type ---
+   The HUD's smallest labels were set in absolute px at 9–11px, and on a wide
+   desktop they rendered as the hairline text in the screenshot: present,
+   unreadable. Below is the floor for anything the player has to read to decide
+   something — seat names, wages, effects, panel rows, chips. Nothing goes under
+   ~11.5px; the numbers that matter (pay, gold) get 13px. `clamp` keeps them
+   readable on a phone without letting them balloon on a big monitor. */
+.min-name   { font-size: clamp(12.5px, 0.86vw, 14px); }
+.min-sub,
+.min-effect { font-size: clamp(11.5px, 0.76vw, 12.5px); line-height: 1.5; }
+.min-pay b  { font-size: clamp(13px, 0.9vw, 15px); }
+.min-pay small { font-size: clamp(10.5px, 0.68vw, 11.5px); }
+.min-strip .ms-txt { font-size: clamp(11.5px, 0.76vw, 12.5px); }
+.obj-extra .oe { font-size: clamp(11.5px, 0.78vw, 13px); line-height: 1.55; }
+.obj-sub, #obj-sub { font-size: clamp(11px, 0.72vw, 12px); }
+.obj-mission { font-size: clamp(11.5px, 0.76vw, 12.5px); line-height: 1.55; }
+.res small { font-size: clamp(10.5px, 0.66vw, 11.5px); }
+.nc-text small { font-size: clamp(11px, 0.7vw, 12px); }
+.panel-title { font-size: clamp(11.5px, 0.76vw, 12.5px); }
+.ev, .feed .line { font-size: clamp(11.5px, 0.76vw, 12.5px); }
+.tab { font-size: clamp(12.5px, 0.8vw, 13.5px); }
+.bcard .cost, .bcard .desc { font-size: clamp(11px, 0.7vw, 12px); }
 
 </style>
 
@@ -10124,6 +10168,12 @@ class Game {
         revoltCooldown: n.revoltCooldown,
         grievance: Math.round((n.grievance || 0) * 100) / 100,
         duelSide: n.duelSide || 0,
+        // The cabinet is part of the nation's state, so it has to travel with
+        // the save. Without these two lines a reload silently sacked every
+        // minister the player had hired — the salary stopped, the bonuses went,
+        // and the panel came back empty.
+        cabinet: n.cabinet || null,
+        cabinetSeen: !!n.cabinetSeen,
         rebel: !!n.rebel,
         stats: n.stats,
         originalCells: n.originalCells,
@@ -10221,6 +10271,17 @@ class Game {
       if (ns.shopTax != null) n.shopTax = ns.shopTax;
       n.revoltCooldown = ns.revoltCooldown || 0;
       n.duelSide = ns.duelSide || 0;
+      // Restore the cabinet, and make sure a half-written entry cannot crash
+      // the salary pass on the next tick.
+      if (ns.cabinet && typeof ns.cabinet === "object") {
+        n.cabinet = {};
+        for (const role of ["head", "military", "economy", "build"]) {
+          const m = ns.cabinet[role];
+          if (m && m.hired && typeof m.salary === "number") n.cabinet[role] = m;
+          else n.cabinet[role] = null;
+        }
+      }
+      n.cabinetSeen = !!ns.cabinetSeen;
       n.rebel = !!ns.rebel;
       if (ns.revolt) n.revolt = { ...ns.revolt, share: 0.42, shareArmy: 0.3 };
       if (ns.ai) n.ai = { ...ns.ai, target: -1 };
@@ -10846,10 +10907,23 @@ class Renderer {
     const y = (i / w2) | 0;
     let edge = 0;
     let war = false;
+    let front = false;
     const chk = (j) => {
       const o2 = world.owner[j];
       if (o2 === o) return;
       edge = 1;
+      // The seam between the two camps is the front line, not a skirmish. In a
+      // duel *every* nation is at war with the other camp, so the war glow lit
+      // the whole seam: blended over lilac land it came out pink and read as a
+      // rendering artefact straight across the continent (the reported line).
+      // The seam is drawn on purpose by drawCampsOverlay instead, so the red
+      // wash is skipped exactly there.
+      const campsHere = this.camps && this.camps.sides;
+      if (campsHere && o >= 0 && o2 >= 0) {
+        const a = campsHere.get(o);
+        const b2 = campsHere.get(o2);
+        if (a && b2 && a !== b2) { front = true; return; }
+      }
       if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };
     if (x > 0) chk(i - 1);
@@ -10857,7 +10931,12 @@ class Renderer {
     if (y > 0) chk(i - w2);
     if (y < world.h - 1) chk(i + w2);
     if (edge) {
-      if (war) {
+      if (front) {
+        // A clean edge on the front line; the gold seam goes on top of it.
+        r *= 0.72;
+        g *= 0.72;
+        bl *= 0.76;
+      } else if (war) {
         r = r * 0.55 + 190 * 0.45;
         g = g * 0.55 + 40 * 0.45;
         bl = bl * 0.55 + 36 * 0.45;
@@ -17228,18 +17307,22 @@ function setPhaseUI(phase) {
 
 function renderArenaProfile(profile) {
   const title = rankTitle(profile.rating);
+  const fresh = !profile.games;
   const avatar = $("#arena-avatar");
   if (avatar) avatar.textContent = title.ico;
   if ($("#arena-face-you")) $("#arena-face-you").textContent = title.ico;
   const name = $("#arena-name");
   if (name) name.textContent = displayName(profile.name, profile.id);
   const ttl = $("#arena-title");
-  if (ttl) ttl.textContent = lang(title.ar, title.en);
+  // Before the first match the rank is not an achievement — it is the default
+  // every new player has. Saying "Soldier" next to a 1000 rating read as a
+  // rank already earned; "rating starting point" is what is actually true.
+  if (ttl) ttl.textContent = fresh ? lang("نقطة البداية", "starting rating") : lang(title.ar, title.en);
   const rating = $("#arena-rating");
   if (rating) rating.textContent = num(profile.rating);
   const rec = $("#arena-record");
   if (rec) {
-    rec.textContent = lang(
+    rec.textContent = fresh ? lang("لم تلعب مباراة بعد", "no match yet") : lang(
       `${num(profile.wins)} فوز · ${num(profile.losses)} خسارة`,
       `${profile.wins}W · ${profile.losses}L`,
     );
@@ -18930,7 +19013,18 @@ function renderLobby(view) {
   $("#btn-ready").className = "btn " + (online.ready ? "green" : "ghost");
   $("#btn-start-online").hidden = !isHost;
   $("#btn-start-online").disabled = !everyone || view.seats.length < 2;
-  $("#lobby-sub").textContent =
+  // A disabled button with no reason reads as a broken game. The title says
+  // which of the two conditions is missing.
+  $("#btn-start-online").title =
+    view.seats.length < 2
+      ? t("تحتاج لاعبين اثنين على الأقل")
+      : !everyone
+        ? t("بانتظار جاهزية اللاعبين…")
+        : "";
+  // "Everyone is ready" must never be shown when there is nobody else: on a
+  // solo room `every()` is vacuously true, so the lobby told the host the match
+  // could start while one player was connected (the screenshot).
+  $("lobby-sub").textContent =
     view.seats.length < 2
       ? t("شارك الكود مع صديق للبدء")
       : everyone
@@ -22392,6 +22486,7 @@ function updateTab() {
   const p = game?.player();
   if (!p) return;
   const body = $("#tab-body");
+  if (app.tab !== "cabinet") body.classList.remove("min-open");
   $$("#tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === app.tab));
   // The "new" dot follows the player's own state, refreshed on every tab draw
   // rather than only on the HUD tick.
@@ -22738,7 +22833,9 @@ function renderCabinetTab(body, game, p) {
       </div>`;
   };
 
+  body.classList.add("min-open");
   body.innerHTML = `
+    <div class="min-panel">
     <div class="min-head">
       <div class="mil-box"><b>${arNum(money)}</b><small>${t("الخزينة")}</small></div>
       <div class="mil-box"><b>${arNum(perMin)}</b><small>${t("أجور/دقيقة")}</small></div>
@@ -22751,6 +22848,7 @@ function renderCabinetTab(body, game, p) {
     ${seat("build", t("وزير البناء"), "🏗️")}
     <div class="hint min-hint">
       ${t("كل وزير يأخذ أجره من الخزينة كل دقيقة. لو ما فيش ذهب، بيستقيل أرخصهم أولًا.")}
+    </div>
     </div>`;
 
   body.querySelector("#btn-scout")?.addEventListener("click", () => {
