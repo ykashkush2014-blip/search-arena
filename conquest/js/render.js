@@ -496,6 +496,14 @@ export class Renderer {
   // them once the duel is built), so a new set forces the baked buffer to repaint.
   setCamps(c) {
     this.camps = c || null;
+    // Repaint the cell buffer (the camp hue is baked into it) *and* throw away
+    // the cached static layer. renderBase() decides whether to repaint from the
+    // camera and the ownership version alone, so without this the board kept
+    // showing the pixels from before the camps arrived: a match painted as an
+    // ordinary world, two flat national colours, with the camp palette sitting
+    // unused in the buffer. Every gate measured the buffer and passed.
+    this.baseKey = "";
+    this.baseOwn = -1;
     this.fullBuffer();
   }
 
@@ -2311,7 +2319,10 @@ export class Renderer {
     const ownKey = (this.game.ownerVersion || 0) + ":" + (this.game.warVersion || 0);
     const camSame = camKey === this.baseKey;
     const ownSame = ownKey === this.baseOwn;
-    if (camSame && ownSame) return;
+    // `dirty` is set by fullBuffer() and applyDirty() — anything that changes the
+    // cell buffer without touching ownership (the camp colours, a flag swap, a
+    // rebuilt buffer) has to be able to reach the screen.
+    if (camSame && ownSame && !this.dirty) return;
     if (camSame && !ownSame) {
       // Ownership changed (a capture). Rebuilding the static layer is the most
       // expensive path, so throttle it a little during big offensives.
