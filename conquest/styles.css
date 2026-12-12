@@ -200,6 +200,11 @@ input, select { font-family: inherit; }
 .menu-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .menu-actions .btn { min-width: 150px; flex-direction: column; gap: 2px; padding: 13px 22px; }
 .menu-foot { color: rgba(147, 166, 189, 0.7); font-size: 12px; letter-spacing: 0.3px; }
+/* The build stamp is how a player (and I) can tell two zips apart. */
+.menu-ver {
+  display: block; margin-top: 4px; font-size: 11px;
+  color: rgba(244, 210, 122, 0.62); letter-spacing: 0.4px;
+}
 
 /* ========================================================= COUNTRY SELECT == */
 #screen-country { background: linear-gradient(170deg, #08111c, #060a11); }
@@ -1712,3 +1717,23 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 .min-pay b { display: block; font-size: 13px; color: #ffe9a8; line-height: 1.1; }
 .min-pay small { font-size: 9px; color: var(--muted); }
 .min-hint { margin-top: 4px; }
+
+/* The ministers strip on the empire tab: one line, always present, so the
+   cabinet is visible without opening anything. Green edge once ministers sit. */
+.min-strip {
+  flex: 0 0 100%; display: flex; align-items: center; gap: 8px;
+  width: 100%; margin-bottom: 6px; padding: 6px 10px;
+  border: 1px solid rgba(255,255,255,0.10); border-radius: 10px;
+  background: rgba(255,255,255,0.03);
+  font-size: 12px; color: var(--text); min-width: 0;
+}
+.min-strip.on { border-color: rgba(126,224,168,0.42); background: rgba(126,224,168,0.08); }
+.min-strip .ms-ico { font-size: 15px; line-height: 1; flex: 0 0 auto; }
+.min-strip .ms-txt {
+  flex: 1 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.min-strip .ms-btn { flex: 0 0 auto; padding: 4px 10px; font-size: 12px; }
+/* the dot on the cabinet tab, same shape as the research badge */
+.tab-badge.dot { width: 6px; height: 6px; border-radius: 50%; }
+@media (max-width: 640px) { .min-strip .ms-txt { white-space: normal; } }

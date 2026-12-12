@@ -3729,6 +3729,10 @@ function updateHud(force) {
   setRes("#res-army", p.army, pct(p.army / Math.max(1, p.cap)));
   setRes("#res-research", p.research, "+" + rate.research.toFixed(1) + t("/ث"));
   // Affordable research is advertised on the tab itself.
+  // A quiet dot on the cabinet tab until the player has actually opened it, so
+  // the new feature advertises itself instead of sitting unread.
+  const cabBadge = $("#cabinet-badge");
+  if (cabBadge && app.tab !== "cabinet") cabBadge.hidden = !!p.cabinetSeen;
   const techBadge = $("#research-badge");
   if (techBadge) {
     const ready = RESEARCH.some((r) => (p.tech[r.key] || 0) < 5 && p.research >= game.researchCost(r.key, p));
@@ -4294,8 +4298,15 @@ function updateTab() {
   if (!p) return;
   const body = $("#tab-body");
   $$("#tabs .tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === app.tab));
+  // The "new" dot follows the player's own state, refreshed on every tab draw
+  // rather than only on the HUD tick.
+  const newDot = $("#cabinet-badge");
+  if (newDot) newDot.hidden = !!p.cabinetSeen || app.tab === "cabinet";
   if (app.tab === "empire") {
-    body.innerHTML = BUILDINGS.map((def, i) => {
+    // The cabinet is announced here, on the tab the player lands on, because a
+    // feature that only lives behind an unvisited tab is a feature nobody sees.
+    const cabStrip = cabinetStripHTML(game, p);
+    body.innerHTML = cabStrip + BUILDINGS.map((def, i) => {
       // The price on the card is what the *next* one costs, which climbs with
       // every copy you already own.
       const cost = game.buildPrice(p, def.key, 1);
@@ -4313,6 +4324,10 @@ function updateTab() {
     }).join("");
     body.querySelectorAll(".bcard").forEach((el) => {
       el.onclick = () => pickBuilding(el.dataset.b);
+    });
+    body.querySelector("#btn-open-cabinet")?.addEventListener("click", () => {
+      app.tab = "cabinet";
+      updateTab();
     });
   } else if (app.tab === "research") {
     // Same cards as the old modal, but in the bottom bar where the player is
@@ -4474,6 +4489,11 @@ function updateTab() {
     body.querySelector("#btn-missile").onclick = () => arm("missile");
     body.querySelector("#btn-nuke").onclick = () => arm("nuke");
   } else if (app.tab === "cabinet") {
+    if (!p.cabinetSeen) p.cabinetSeen = true;
+    // Clear the "new" dot here, not on the HUD tick, so it goes away the
+    // instant the tab opens.
+    const dot = $("#cabinet-badge");
+    if (dot) dot.hidden = true;
     renderCabinetTab(body, game, p);
   }
 }
@@ -4542,6 +4562,35 @@ function scoutMinisters(p, force = false) {
     }
   });
   cabinetOffers.scouted = true;
+}
+
+// Shown on the empire tab: one line that says what the cabinet is doing for
+// the player right now, and a way in. Never returns an empty string — an empty
+// strip is exactly the "I see nothing new" problem it exists to solve.
+function cabinetStripHTML(game, p) {
+  const cab = ensureCabinet(p);
+  const sum = cabinetSummary(cab);
+  const eff = cabinetEffects(cab);
+  const money = Math.round(p.gold);
+  const parts = [];
+  if (sum.count > 0) {
+    if (eff.attack > 1.0001) parts.push(`${t("هجوم")} +${Math.round((eff.attack - 1) * 100)}٪`);
+    if (eff.income > 1.0001) parts.push(`${t("دخل")} +${Math.round((eff.income - 1) * 100)}٪`);
+    if (eff.defense < 0.9999) parts.push(`${t("دفاع")} +${Math.round((1 - eff.defense) * 100)}٪`);
+    if (eff.buildCost < 0.9999) parts.push(`${t("بناء")} −${Math.round((1 - eff.buildCost) * 100)}٪`);
+  }
+  const line = sum.count
+    ? `${t("الوزراء")} ${arNum(sum.count)}/${arNum(4)} · ${parts.join(" · ")} · −${arNum(Math.round(eff.salaryPerMin))} ${t("ذهب/دقيقة")}`
+    : t("مقاعد الوزراء فاضية — عيّن وزراء يزوّدوا هجومك ودخلك");
+  const affordable = cabinetOffers.head || cabinetOffers.military || cabinetOffers.economy || cabinetOffers.build;
+  return `
+    <div class="min-strip ${sum.count ? "on" : ""}">
+      <span class="ms-ico">🎩</span>
+      <span class="ms-txt">${escapeHtml(line)}</span>
+      <button class="btn ${sum.count ? "ghost" : "gold"} ms-btn" id="btn-open-cabinet">
+        ${sum.count ? t("مجلس الوزراء") : t("عيّن وزير")}
+      </button>
+    </div>`;
 }
 
 function renderCabinetTab(body, game, p) {

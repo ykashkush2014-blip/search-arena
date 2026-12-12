@@ -167,6 +167,50 @@ const p = game.player();
   game.resourceRate = real;
 }
 
+// ------------------------------------------- the feature is visible on arrival ---
+// The whole reason this round exists: the cabinet was built but the player could
+// not see it. These assertions pin the banner that proves it, on the screen the
+// player actually lands on, before any tab is touched.
+{
+  doc.querySelector('#tabs .tab[data-tab="empire"]').click();
+  await sleep(200);
+  const strip = doc.querySelector(".min-strip");
+  ok(!!strip, "the empire tab announces the cabinet without opening a tab");
+  const txt = (strip?.textContent || "").replace(/\s+/g, " ");
+  ok(/فاضية|الوزراء/.test(txt), "  and says what state the seats are in", txt.slice(0, 60));
+  ok(!!doc.querySelector("#btn-open-cabinet"), "  with a button straight into it");
+
+  // A dot on the tab until it has been opened, gone the instant it is.
+  const badge = doc.getElementById("cabinet-badge");
+  p.cabinetSeen = false;
+  doc.querySelector('#tabs .tab[data-tab="empire"]').click();
+  await sleep(200);
+  ok(badge && badge.hidden === false, "an unopened cabinet is marked with a dot");
+  doc.querySelector('#tabs .tab[data-tab="cabinet"]').click();
+  await sleep(200);
+  ok(badge.hidden === true, "  and the dot clears when the panel opens");
+
+  // After hiring, the banner reports the real effect, so the player can see the
+  // ministers working without hunting for numbers.
+  p.cabinet = {
+    head: { name: "H", role: "head", expertise: 100, salary: 300, hired: true },
+    military: { name: "M", role: "military", expertise: 100, salary: 300, hired: true },
+    economy: null, build: null,
+  };
+  if (!p.cabinetSeen) p.cabinetSeen = true;
+  doc.querySelector('#tabs .tab[data-tab="empire"]').click();
+  await sleep(200);
+  const after = (doc.querySelector(".min-strip")?.textContent || "").replace(/\s+/g, " ");
+  ok(/هجوم \+/.test(after) && /ذهب\/دقيقة/.test(after),
+    "  and turns into a live effect line once ministers sit", after.slice(0, 70));
+  ok(doc.querySelector(".min-strip").classList.contains("on"),
+    "  (highlighted, so it reads as active)");
+
+  // The version stamp: how to tell one build from another.
+  ok(/[0-9٠-٩]/.test(doc.getElementById("build-stamp")?.textContent || ""),
+    "the menu carries a build stamp", doc.getElementById("build-stamp")?.textContent);
+}
+
 ok(errors.length === 0, "no uncaught errors", errors.slice(0, 2).join(" | "));
 console.log(fail ? `\n${fail} FAILED` : "\nministers clean");
 process.exit(fail ? 1 : 0);

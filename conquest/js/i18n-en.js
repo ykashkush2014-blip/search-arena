@@ -236,6 +236,17 @@ export const EN = {
   "تجنيد": "recruitment",
   "يقوّي كل الوزراء": "strengthens every minister",
   "المهمة اليومية": "Daily mission",
+  // The cabinet's banner and its short tab label (the strip is the only place
+  // the player meets ministers before opening the tab).
+  "وزر": "Cab",
+  "مقاعد الوزراء فاضية — عيّن وزراء يزوّدوا هجومك ودخلك":
+    "Cabinet seats are empty — appoint ministers to raise attack and income",
+  "عيّن وزير": "Appoint a minister",
+  "مجلس الوزراء": "The cabinet",
+  "هجوم": "Attack",
+  "دخل": "Income",
+  "بناء": "Build",
+  "دفاع": "Defence",
   "البحث": "Research",
   "البحث (R)": "Research (R)",
   "البحث •": "Research •",
