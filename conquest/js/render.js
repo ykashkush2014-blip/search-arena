@@ -492,6 +492,13 @@ export class Renderer {
   }
 
   // Colour a single cell into the buffer (shared by full & incremental paths).
+  // The camps can arrive after a match has already been painted (bootGame sets
+  // them once the duel is built), so a new set forces the baked buffer to repaint.
+  setCamps(c) {
+    this.camps = c || null;
+    this.fullBuffer();
+  }
+
   paintCell(i) {
     const { world, game } = this;
     const o = world.owner[i];
@@ -542,6 +549,38 @@ export class Renderer {
       r = flagTone.r * sh;
       g = flagTone.g * sh;
       bl = flagTone.b * sh;
+    }
+    // In a daily mission the map has to answer one question at a glance: whose
+    // land is this? Two camps, two banners — so every country is tinted towards
+    // its camp's colour while its own colour and flag still show through. Before
+    // this, the mission was fought on a map of 40 ordinary nation colours and
+    // nothing told the player which of them were on his side.
+    const camps = this.camps;
+    if (camps && camps.sides) {
+      const side = camps.sides.get(o);
+      if (side) {
+        const cc = side === 1 ? camps.mine : camps.theirs;
+        const leader = side === 1 ? camps.leader : camps.rival;
+        if (o === leader) {
+          // The two countries that started the war keep their own colour, so
+          // the player can always find himself and his enemy on the map.
+          const t = camps.tintLeader;
+          r = r * (1 - t) + cc[0] * t;
+          g = g * (1 - t) + cc[1] * t;
+          bl = bl * (1 - t) + cc[2] * t;
+        } else {
+          // Every other member of a camp wears the camp's colour. Mixing the
+          // nation's own colour in at this level kept its shade (so the terrain
+          // still reads) but made both camps a muddy warm brown: the whole
+          // continent looked like one side. The camp hue is now near-total and
+          // only the brightness carries over.
+          const lum = (r * 0.299 + g * 0.587 + bl * 0.114) / 255;
+          const f = 0.62 + 0.72 * Math.max(0, Math.min(1, lum));
+          r = cc[0] * f;
+          g = cc[1] * f;
+          bl = cc[2] * f;
+        }
+      }
     }
     // Bake the border into the pixels: cells that touch another nation (or the
     // sea) get a darker rim, and war fronts glow red. This keeps the map
@@ -2344,22 +2383,93 @@ export class Renderer {
   //   this.camps = { mine: Set<countryId>, theirs: Set<countryId>, colors: [a, b] }
   drawCampsOverlay(ctx, zoom) {
     const c = this.camps;
-    if (!c || !c.mine || !c.theirs) return;
-    const w = this.world.w;
+    if (!c || !c.sides) return;
+    // The camps' colours are baked into the map pixels (see paintCell), which
+    // keeps the front sharp at every zoom. What is drawn here is the *front
+    // line itself*: the seam between the two halves, so "us" and "them" is
+    // obvious the moment the mission opens.
+    const world = this.world;
+    const w = world.w;
+    const owner = world.owner;
+    if (zoom < 0.35) return;
     ctx.save();
-    ctx.globalAlpha = 0.42;
-    const paint = (set, color) => {
-      ctx.fillStyle = color;
-      for (let i = 0; i < this.world.size; i++) {
-        const o = this.world.owner[i];
-        if (o < 0 || !set.has(o)) continue;
-        const x = (i % w) * zoom - this.cam.x * zoom;
-        const y = ((i / w) | 0) * zoom - this.cam.y * zoom;
-        ctx.fillRect(x, y, Math.max(1, zoom), Math.max(1, zoom));
+    ctx.strokeStyle = c.line || "#ffffff";
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = Math.max(1, Math.min(3, zoom * 1.4));
+    ctx.beginPath();
+    const firstCol = Math.max(0, Math.floor(this.cam.x) - 1);
+    const lastCol = Math.min(w - 1, Math.ceil(this.cam.x + this.viewW / zoom) + 1);
+    const firstRow = Math.max(0, Math.floor(this.cam.y) - 1);
+    const lastRow = Math.min(world.h - 1, Math.ceil(this.cam.y + this.viewH / zoom) + 1);
+    for (let y = firstRow; y <= lastRow; y++) {
+      for (let x = firstCol; x <= lastCol; x++) {
+        const i = y * w + x;
+        const o = owner[i];
+        if (o < 0) continue;
+        const side = c.sides.get(o);
+        if (!side) continue;
+        const sx = x * zoom - this.cam.x * zoom;
+        const sy = y * zoom - this.cam.y * zoom;
+        const sz = Math.max(1, zoom);
+        const other = (j) => {
+          if (j < 0) return false;
+          const o2 = owner[j];
+          if (o2 < 0) return false;
+          const s2 = c.sides.get(o2);
+          return !!s2 && s2 !== side;
+        };
+        // One segment per shared edge, so the seam reads as a line rather than
+        // a smear of diagonal ticks.
+        if (x > 0 && other(i - 1)) {
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy + sz);
+        }
+        if (x < w - 1 && other(i + 1)) {
+          ctx.moveTo(sx + sz, sy);
+          ctx.lineTo(sx + sz, sy + sz);
+        }
+        if (y > 0 && other(i - w)) {
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + sz, sy);
+        }
+        if (y < world.h - 1 && other(i + w)) {
+          ctx.moveTo(sx, sy + sz);
+          ctx.lineTo(sx + sz, sy + sz);
+        }
       }
-    };
-    paint(c.mine, (c.colors && c.colors[0]) || "#f4d27a");
-    paint(c.theirs, (c.colors && c.colors[1]) || "#e0564a");
+    }
+    ctx.stroke();
+    // Your own country is outlined in white: with two camps painted over the
+    // whole continent, "which of these is me?" has to be answered by a line, not
+    // by remembering where the capital was. The line hugs the player's borders
+    // and, being white, cannot be mistaken for either camp's colour.
+    const me = c.leader;
+    if (me != null && me >= 0 && zoom >= 0.35) {
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1.4, Math.min(3, zoom * 1.8));
+      ctx.beginPath();
+      for (let y = firstRow; y <= lastRow; y++) {
+        for (let x = firstCol; x <= lastCol; x++) {
+          const i = y * w + x;
+          if (owner[i] !== me) continue;
+          const sx = x * zoom - this.cam.x * zoom;
+          const sy = y * zoom - this.cam.y * zoom;
+          const sz = Math.max(1, zoom);
+          const mine = (j) => {
+            if (j < 0) return false;
+            const o2 = owner[j];
+            if (o2 < 0) return false;
+            return o2 === me || (c.sides.get(o2) === c.sides.get(me));
+          };
+          if (!mine(x > 0 ? i - 1 : -1)) { ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + sz); }
+          if (!mine(x < w - 1 ? i + 1 : -1)) { ctx.moveTo(sx + sz, sy); ctx.lineTo(sx + sz, sy + sz); }
+          if (!mine(y > 0 ? i - w : -1)) { ctx.moveTo(sx, sy); ctx.lineTo(sx + sz, sy); }
+          if (!mine(y < world.h - 1 ? i + w : -1)) { ctx.moveTo(sx, sy + sz); ctx.lineTo(sx + sz, sy + sz); }
+        }
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

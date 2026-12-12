@@ -2213,6 +2213,7 @@ function startDuel() {
       // rule and the post-match summary all read them from here.
       camps: duel.camps,
       imbalance: duel.imbalance,
+      rivalId: rival.id,
     },
   });
   // Camps: who is on whose side, stamped on the nation so the simulation can
@@ -2988,6 +2989,27 @@ function tutorTick() {
   tutorNext();
 }
 
+// The map's two camp colours. The picker thumbnail and the mission both speak
+// the same language: gold for your alliance, red for theirs, and the seam
+// between them is where the war starts. `sides` maps countryId -> 1 | 2 so
+// paintCell can tint a cell without walking nations; a freshly conquered cell
+// changes owner, the buffer repaints, and its tint follows automatically.
+function campTintSet(game) {
+  const sides = new Map();
+  for (const n of game.nations.values()) {
+    if (n.duelSide === 1 || n.duelSide === 2) sides.set(n.id, n.duelSide);
+  }
+  return {
+    sides,
+    mine: [238, 198, 96],
+    theirs: [206, 74, 68],
+    line: "#ffe9a8",
+    tintLeader: 0.16,
+    leader: game.nations.get(game.playerId)?.id ?? [...game.nations.values()].find((n) => n.isPlayer)?.id ?? -1,
+    rival: game.duel?.rivalId ?? -1,
+  };
+}
+
 function bootGame(game, prebuiltWorld) {
   if (prebuiltWorld) {
     app.pickWorld = prebuiltWorld;
@@ -3018,6 +3040,9 @@ function bootGame(game, prebuiltWorld) {
   app.renderer.highlight = null;
   app.renderer.selected = null;
   app.renderer.brush = null;
+  // Only a daily mission paints camps; every other entry point clears them so a
+  // match started after a mission never inherits its two-colour map.
+  app.renderer.setCamps(game.mode === "duel" && game.duel?.camps ? campTintSet(game) : null);
   const p = game.player();
   game.onMedal = (id) => {
     if (!profile.medals.includes(id)) {

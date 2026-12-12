@@ -134,6 +134,37 @@ if (game) {
   }
 }
 
+  // The map must show the two camps at a glance. This was silently missing: the
+  // camp overlay existed in the renderer but nothing ever handed it the camps,
+  // so a mission was fought on a map of ordinary nation colours.
+  const campApp = doc.getElementById("map")?.__app;
+  const cset = campApp?.renderer?.camps;
+  ok(!!cset, "the map paints the two camps");
+  if (cset) {
+    const me = game.nations.get(game.playerId) || [...game.nations.values()].find((n) => n.isPlayer);
+    const rv = game.byId[game.duel?.rivalId];
+    ok(cset.sides.get(me?.id) === 1 && cset.sides.get(rv?.id) === 2, "  each camp is on its own side of the paint",
+      `you ${cset.sides.get(me?.id)} / rival ${cset.sides.get(rv?.id)}`);
+    ok(cset.leader === me?.id, "  and your own country is picked out on it", `leader ${cset.leader} = you ${me?.id}`);
+    ok(cset.mine[0] > cset.theirs[0] && cset.theirs[2] < cset.mine[2], "  the two camp colours differ (gold vs red)",
+      `mine ${cset.mine} theirs ${cset.theirs}`);
+  }
+  // Leaving the mission for ordinary play must clear the camps with it: abandon
+  // goes straight back to the menu, then ordinary play starts a plain world.
+  doc.getElementById("btn-abandon")?.click();
+  await sleep(600);
+  [...doc.querySelectorAll("#mode-grid .mode-card")][0]?.click();
+  await sleep(200);
+  doc.getElementById("btn-play")?.click();
+  await sleep(900);
+  doc.querySelectorAll("#country-list .list-item")[0]?.click();
+  await sleep(500);
+  (doc.getElementById("btn-start-game") || doc.getElementById("btn-play"))?.click();
+  await sleep(1500);
+  const plainApp = doc.getElementById("map")?.__app;
+  ok(!!plainApp, "ordinary play starts after the mission");
+  if (plainApp) ok(!plainApp.renderer?.camps, "  and it does not inherit the mission's two camps");
+
 ok(errors.length === 0, "no uncaught errors", errors.join(" | "));
 
 console.log(fail ? `\n${fail} FAILED` : "\ndaily mission clean");
