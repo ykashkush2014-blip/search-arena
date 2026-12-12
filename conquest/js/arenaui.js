@@ -360,8 +360,16 @@ async function connectMatch(row, setup, profile, store) {
       startMatch(row, setup, profile);
     },
     onMessage: (msg) => {
-      // Incoming from the guest: intents and chat, handled as seat 1.
-      if (arena.room && arena.room.handle) arena.room.handle(1, msg);
+      // Messages arriving at the HOST are the guest's intents (pick/ready/act),
+      // and they go through the room's action whitelist as seat 1.
+      //
+      // On the GUEST this callback must do nothing at all. The guest owns no
+      // simulation to drive: every byte it needs already arrives as a "state"
+      // broadcast. Feeding those to `handle(1, ...)` made the room try to
+      // interpret a state message as a guest *action*, which is why the guest
+      // sat on "connected, starting…" over a frozen map while the host was
+      // already playing.
+      if (host && arena.room && arena.room.handle) arena.room.handle(1, msg);
     },
     onClose: () => {
       if (arena.phase === "playing") setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
@@ -469,8 +477,13 @@ function startMatch(row, setup, profile) {
       return;
     }
   } else {
+    // The guest runs no simulation: it renders the host's "state" broadcasts,
+    // and its own input is sent as intents. This object exists only so the rest
+    // of the module can ask "is there a room?" without knowing which side it is
+    // on — it must never be handed a state message to apply.
     arena.room = {
       handle: () => {},
+      guest: true,
     };
   }
   beginArenaSession(row, setup, profile);

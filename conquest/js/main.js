@@ -1055,6 +1055,27 @@ async function applyNetState(state) {
 // Intents ---------------------------------------------------------------
 function netAct(a, payload) {
   if (app.game && app.game.remote) {
+    // A ranked Arena match has its own peer, not the online screen's one. Sending
+    // through roomNet() here dropped every order the guest made: that transport
+    // is not connected during an Arena match, so `send` fell through to a closed
+    // channel and the guest watched a map that never answered him. Arena has
+    // exactly one wire, so it is checked first and directly.
+    if (app.arenaContext) {
+      const ctx = app.arenaContext;
+      const host = ctx.role === "host";
+      // The host's order goes straight into its own room, which then broadcasts
+      // the outcome to both players. The guest's order travels over the link and
+      // is applied by the host's room as seat 1.
+      if (host && ctx.room && ctx.room.handle) {
+        ctx.room.handle(0, { t: "act", a, ...payload });
+        return true;
+      }
+      if (ctx.peer && ctx.peer.open) {
+        ctx.peer.send({ t: "act", a, ...payload });
+        return true;
+      }
+      return false;
+    }
     // Every order in an online match goes through here, so this is the one line
     // that decides which wire it takes. It used to always be the server, which
     // meant a direct (peer-hosted) match silently dropped everything the player

@@ -272,6 +272,26 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     "a player is told about his match before he is checked for a queue row");
 }
 
+// ------------------------------------------- the guest is not the host ---
+// The Arena reuses the room protocol, but only the host has a room. The guest's
+// peer callback was calling `room.handle(1, msg)` for every state broadcast, so
+// the "room" was asked to interpret the host's state as a guest's own order —
+// and the guest's map froze on "connected, starting…" while the host played.
+{
+  const src = fs.readFileSync(path.join(root, "js/arenaui.js"), "utf8");
+  ok(/if \(host && arena\.room && arena\.room\.handle\) arena\.room\.handle\(1, msg\)/.test(src),
+    "only the host applies incoming messages as guest orders");
+
+  const mainSrc = fs.readFileSync(path.join(root, "js/main.js"), "utf8");
+  // The guest's orders have to travel on the Arena's own peer. Sending them
+  // through the online transport dropped every click: that link is not open
+  // during a ranked match.
+  ok(/ctx\.peer\.send\(\{ t: "act"/.test(mainSrc),
+    "a guest's order is sent over the Arena link");
+  ok(/ctx\.room\.handle\(0, \{ t: "act"/.test(mainSrc),
+    "  and the host's own order goes straight into its room");
+}
+
 // ------------------------------------------------------------- the guest ---
 // The guest does not simulate: it renders the host's state. That path had two
 // holes worth a permanent test — the first state message arrived without the
