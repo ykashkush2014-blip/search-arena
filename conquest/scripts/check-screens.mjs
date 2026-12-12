@@ -63,7 +63,8 @@ for (const lang of ["en", "ar"]) {
     ["world", "screen-country"],
     ["history", "screen-country"],
     ["custom", "screen-custom"],
-    ["daily", "screen-country"],
+    // The daily *challenge* is gone (the player asked for it to be deleted);
+    // the daily *mission* is the only daily mode left.
     ["duel", "screen-game"],
     ["arena", "screen-arena"],
     ["online", "screen-online"],

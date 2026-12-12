@@ -49,11 +49,11 @@ await sleep(900);
 const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
 const duelCard = cards.find((c) => /المهام اليومية|مهمة اليوم|Daily/.test(c.textContent));
 ok(!!duelCard, "the menu has the daily-mission card", duelCard ? duelCard.textContent.slice(0, 40) : "missing");
-const mini = duelCard?.querySelector("canvas.mode-mini");
-ok(!!mini, "  the card shows a picture of today's split");
-const legend = duelCard?.querySelector(".mini-legend");
-const legendNames = legend ? [...legend.querySelectorAll("i")].length : 0;
-ok(legendNames === 2 && /حلف/.test(legend.textContent), "  and names both camps under it", legend ? legend.textContent.trim() : "none");
+// The player asked for the alliance picture on this card to be removed: the
+// mission says what it is in one line, and the illustration made the menu card
+// taller than every other one.
+ok(!duelCard?.querySelector("canvas.mode-mini"), "  the card no longer carries the alliance picture");
+ok(!duelCard?.querySelector(".mini-legend"), "  nor the camp names under it");
 duelCard?.click();
 await sleep(200);
 doc.getElementById("btn-play")?.click();

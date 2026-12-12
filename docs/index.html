@@ -536,6 +536,7 @@
              "more" menu on narrow screens. It is now a tab of its own, which is
              also what the ✦ resource chip in the top bar opens. -->
         <button class="tab" data-tab="research" data-short="بحث"><span class="tab-long">البحث</span><span class="tab-short">بحث</span><span class="tab-badge" id="research-badge" hidden></span></button>
+        <button class="tab" data-tab="cabinet" data-short="وزراء"><span class="tab-long">الوزراء</span><span class="tab-short">وزراء</span><span class="tab-badge" id="cabinet-badge" hidden></span></button>
       </div>
       <div class="tab-body" id="tab-body"></div>
       <div class="force-row">
@@ -2404,6 +2405,60 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
   min-height: 16px;
 }
 
+/* ------------------------------------------------------------- ministers ---
+   One row per seat, portrait first. The row is the unit because the player is
+   comparing four people, not reading four paragraphs: face, name, what he does,
+   what he costs, and the one button that matters. */
+.min-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.min-head .btn { margin-inline-start: auto; }
+.min-seat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.min-seat.filled {
+  border-color: rgba(255, 233, 168, 0.28);
+  background: rgba(255, 205, 110, 0.07);
+}
+.min-seat.offered { border-color: rgba(120, 200, 160, 0.3); }
+.min-face {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.min-face.empty { opacity: 0.4; }
+.min-main { flex: 1; min-width: 0; }
+.min-name {
+  font-weight: 700;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.min-sub { font-size: 10.5px; color: var(--muted); }
+.min-effect { font-size: 10.5px; color: #9fd6b4; margin-top: 2px; }
+.min-pay { text-align: center; flex: 0 0 auto; }
+.min-pay b { display: block; font-size: 13px; color: #ffe9a8; line-height: 1.1; }
+.min-pay small { font-size: 9px; color: var(--muted); }
+.min-hint { margin-top: 4px; }
+
 </style>
 
 <script>
@@ -2730,6 +2785,49 @@ const EN = {
   "الخزينة": "Treasury",
   "الذهب": "Gold",
   "ذهب": "gold",
+  "الوزراء": "Ministers",
+  "وزراء": "Ministers",
+  "الوزير الشامل": "Overall Minister",
+  "الوزير العسكري": "Military Minister",
+  "الوزير الاقتصادي": "Economic Minister",
+  "وزير البناء": "Building Minister",
+  "مقعد فارغ — ابحث عن وزير": "Empty seat — search for a minister",
+  "ابحث عن وزراء": "Search for ministers",
+  "انتهى البحث — دي الترشيحات": "Search finished — these are the candidates",
+  "ذهب/دقيقة": "gold/min",
+  "أجور/دقيقة": "Wages/min",
+  "الخزينة": "Treasury",
+  "خبرة": "Expertise",
+  "عيّن": "Appoint",
+  "لا يكفي": "Not enough",
+  "إقالة": "Dismiss",
+  "ابحث": "Search",
+  "تم تعيين": "Appointed",
+  "تمت إقالة": "Dismissed",
+  "الخزينة لا تكفي أجره": "The treasury cannot cover his salary",
+  "كل وزير يأخذ أجره من الخزينة كل دقيقة. لو ما فيش ذهب، بيستقيل أرخصهم أولًا.":
+    "Every minister is paid from the treasury once a minute. With no gold, the cheapest resigns first.",
+  "{who} استقال — الخزينة لا تكفي أجره": "{who} resigned — the treasury cannot cover his salary",
+  "فريق أول": "General",
+  "مشير": "Marshal",
+  "أمير البحر": "Admiral",
+  "رئيس المخابرات": "Spymaster",
+  "أمين الخزينة": "Treasurer",
+  "رئيس الجباية": "Tax Collector",
+  "تاجر الدولة": "State Merchant",
+  "مدير المصرف": "Banker",
+  "كبير المهندسين": "Chief Engineer",
+  "المعماري": "Architect",
+  "رئيس العمال": "Foreman",
+  "مفتش المباني": "Building Inspector",
+  "هجوم": "Attack",
+  "خسائر أقل": "less damage taken",
+  "دخل": "Income",
+  "سخط": "unrest",
+  "بناء أرخص": "cheaper building",
+  "تجنيد": "recruitment",
+  "يقوّي كل الوزراء": "strengthens every minister",
+  "المهمة اليومية": "Daily mission",
   "البحث": "Research",
   "البحث (R)": "Research (R)",
   "البحث •": "Research •",
@@ -6710,6 +6808,7 @@ const { t, tnum, getLang } = __req("js/i18n.js");
 const { gridToRle, rleToGrid } = __req("js/world.js");
 const { restoreCustomNation } = __req("js/custom.js");
 const { spawnRebelNation, cityName, usedCityNames, duelPeaceRefused, duelBuildingCap } = __req("js/unrest.js");
+const { cabinetEffects, payCabinet } = __req("js/ministers.js");
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
@@ -7132,7 +7231,11 @@ class Game {
   // where a slider is taking them before they get there.
   driftTarget(n) {
     const b = this.balanceOf(n);
-    const base = 62 + b.mood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
+    // A cabinet's mood cost is part of the policy line: the economic minister's
+    // money comes out of the people, so his bonus must show up here or the
+    // happiness panel would lie about where the country is heading.
+    const cabinetMood = cabinetEffects(n.cabinet).mood;
+    const base = 62 + b.mood + cabinetMood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
     return Math.max(0, Math.min(100, base));
   }
 
@@ -7476,9 +7579,13 @@ class Game {
     const mood = this.productionMult(n);
     // Towns are where the shops are: each city also pays its share of shop tax.
     const shops = (agg.city || 0) * 0.5 * pol.shops * (n.cells > 0 ? 1 : 0);
+    // The economic minister's effect lands here, on the one number the economy
+    // panel shows: a good treasurer is visible as a moving income line, not as a
+    // footnote.
+    const cabinet = cabinetEffects(n.cabinet);
     const gold = (B.baseGoldRate + agg.factory * B.goldPerFactory + (agg.port || 0) * B.portGold +
       shops + n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1) *
-      pol.gold * mood;
+      pol.gold * mood * cabinet.income;
     const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1) * mood;
     return { gold, research };
   }
@@ -7493,12 +7600,17 @@ class Game {
     // An army is made of people too: recruits arrive slowly in a country at
     // war with itself and quickly in one that is content.
     const morale = this.balanceOf(n).morale;
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale;
+    const cabinet = cabinetEffects(n.cabinet);
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale * cabinet.recruit;
   }
 
   attackMult(n) {
     const era = (ERAS[this.era] || ERAS.modern).armyMult;
-    return (1 + n.tech.weapons * 0.1) * era * (n.isPlayer ? 1.02 : 0.94 + (n.ai ? n.ai.skill : 1) * 0.1);
+    // The military minister is the difference between a general and a clerk: he
+    // is the reason hiring one changes the outcome of a battle rather than just
+    // a line in a panel.
+    const cabinet = cabinetEffects(n.cabinet);
+    return (1 + n.tech.weapons * 0.1) * era * (n.isPlayer ? 1.02 : 0.94 + (n.ai ? n.ai.skill : 1) * 0.1) * cabinet.attack;
   }
 
   defenseMult(n, cell) {
@@ -7506,6 +7618,11 @@ class Game {
     let m = (1 + n.tech.defense * 0.09) * era;
     // Alliances are a defensive pact: +18% defence per living ally (max 2).
     m *= 1 + Math.min(2, this.allyCount(n)) * 0.18;
+    // A cabinet's defence bonus is expressed as *less damage taken*, and the
+    // combat model reads a larger multiplier as "harder to take", so the two are
+    // inverses. Kept explicit: mixing the two directions is how a bonus silently
+    // becomes a penalty.
+    m *= 1 / cabinetEffects(n.cabinet).defense;
     if (cell != null && this.bunkerCover(n, cell)) m *= 1.35;
     return m;
   }
@@ -9236,6 +9353,22 @@ class Game {
       const skill = n.ai ? n.ai.skill : 0.5;
       n.gold += rate.gold * dt * (n.isPlayer ? 1 : 0.6 + skill * 0.5);
       n.research += rate.research * dt * (n.isPlayer ? 1 : 0.7);
+      // The cabinet is paid out of the same treasury. This is the whole point of
+      // ministers being a decision: the income line is up, the treasury line is
+      // down, and the player can see both.
+      if (n.cabinet) {
+        const paid = payCabinet(n.cabinet, n.gold, dt);
+        n.gold = paid.gold;
+        for (const gone of paid.resigned) {
+          // Only the player's own cabinet is news; the AI has no screen to read.
+          if (n.isPlayer) {
+            this.log(
+              t("{who} استقال — الخزينة لا تكفي أجره", { who: gone.name }),
+              "bad",
+            );
+          }
+        }
+      }
       n.cap = this.capacityOf(n);
 
       // troop growth / melt
@@ -16722,6 +16855,252 @@ __exp.__done = true;
 return { ArenaRoom };
 });
 
+__def("js/ministers.js", function (__req, __exp, __reexport) {
+// Ministers — the government the player hires.
+//
+// The player asked for a cabinet: a place in the game where you appoint
+// ministers, a "scout" who finds them and shows you who they are before you
+// hire them, and each one asks for a salary and gives you something back.
+//
+// The design rule that keeps this from being a stat shop: a minister is a pair
+// of *decisions*, not a bonus. He costs money every second out of the treasury,
+// and he does one thing well in a way that costs you something else — the
+// military man wins battles and empties the treasury, the economic man fills it
+// and makes the street angrier, the builder keeps the books level and slows the
+// army down.
+//
+// Everything here is data plus small pure helpers, so the whole cabinet can be
+// tested without a running game (see scripts/check-ministers.mjs).
+
+const { t, getLang } = __req("js/i18n.js");
+
+// ---------------------------------------------------------------- the roster ---
+//
+// `role` fixes which of the three seats a minister can fill. A country has one
+// military seat, one economic seat, one building seat — and then the overall
+// minister, who is the one the player asked for last: "هذا يتحكم بكل الوزراء
+// ويرسل لهم معلومات تساعدهم".
+const MINISTER_ROLES = ["military", "economy", "build"];
+
+// Salary is quoted per minute of play, because that is how the player thinks
+// about money in this game (the HUD shows gold/second and gold/minute).
+//
+// `expertise` is 10..100 in steps that matter: below 40 a minister is cheap and
+// barely better than nobody; at 90+ he is expensive and genuinely decisive.
+const MINISTER_POOL = [
+  // ------------------------------------------------------------- military ---
+  { key: "general", role: "military", ar: "فريق أول", en: "General", face: "🎖️" },
+  { key: "marshal", role: "military", ar: "مشير", en: "Marshal", face: "🪖" },
+  { key: "admiral", role: "military", ar: "أمير البحر", en: "Admiral", face: "⚓" },
+  { key: "spymaster", role: "military", ar: "رئيس المخابرات", en: "Spymaster", face: "🕵️" },
+  // -------------------------------------------------------------- economy ---
+  { key: "treasurer", role: "economy", ar: "أمين الخزينة", en: "Treasurer", face: "💰" },
+  { key: "taxman", role: "economy", ar: "رئيس الجباية", en: "Tax Collector", face: "🧾" },
+  { key: "merchant", role: "economy", ar: "تاجر الدولة", en: "State Merchant", face: "🏪" },
+  { key: "banker", role: "economy", ar: "مدير المصرف", en: "Banker", face: "🏦" },
+  // --------------------------------------------------------------- build ---
+  { key: "engineer", role: "build", ar: "كبير المهندسين", en: "Chief Engineer", face: "📐" },
+  { key: "architect", role: "build", ar: "المعماري", en: "Architect", face: "🏛️" },
+  { key: "foreman", role: "build", ar: "رئيس العمال", en: "Foreman", face: "🔧" },
+  { key: "inspector", role: "build", ar: "مفتش المباني", en: "Inspector", face: "📋" },
+];
+
+// What each role actually does, in the player's words. Shown above the roster so
+// "لماذا أوظف هذا؟" has an answer on screen instead of only in the effects.
+const ROLE_BLURB = {
+  military: {
+    ar: "يقود جيشك: هجوم أقوى، وعدوك يخسر أكثر في كل معركة. أجره هو الأغلى.",
+    en: "Commands your army: stronger attacks, and the enemy loses more in every battle. The most expensive seat.",
+  },
+  economy: {
+    ar: "يدير المال: دخل أعلى كل ثانية، لكن الشعب يغضب أسرع لأن المال يأتي منه.",
+    en: "Runs the money: more income every second, but the street angers faster because it comes from them.",
+  },
+  build: {
+    ar: "يدير البناء: مبانٍ أرخص وأسرع، لكن الجيش يتأخر قليلًا في التجنيد.",
+    en: "Runs construction: cheaper and faster buildings, but recruitment slows a little.",
+  },
+};
+
+// ------------------------------------------------------------------ names ---
+//
+// Names are generated per country so a minister reads as belonging to the map
+// the player is on ("اسم على حسب الدولة"). Two pools: given names and family
+// names, picked from the same seed so a minister keeps his name for the whole
+// match and both peers agree on it.
+const FIRST_NAMES = {
+  ar: ["سليم", "فاروق", "كمال", "أنور", "حسام", "طلال", "منصور", "رامي", "نبيل", "عادل", "سامي", "مروان", "زياد", "بشير", "غازي", "عصام"],
+  en: ["Salim", "Farouk", "Kamal", "Anwar", "Husam", "Talal", "Mansour", "Rami", "Nabil", "Adel", "Sami", "Marwan", "Ziyad", "Bashir", "Ghazi", "Isam"],
+};
+const FAMILY_NAMES = {
+  ar: ["الحلبي", "الطرابلسي", "المصري", "البغدادي", "الشامي", "القرشي", "الأنصاري", "الظاهري", "السعدي", "الرفاعي", "العبدلي", "الكناني"],
+  en: ["al-Halabi", "al-Tarabulsi", "al-Masri", "al-Baghdadi", "al-Shami", "al-Qurashi", "al-Ansari", "al-Zahiri", "al-Saadi", "al-Rifai", "al-Abdali", "al-Kanani"],
+};
+
+// A tiny seeded RNG. Kept local so a minister's identity never depends on the
+// global Math.random state — the host and the guest must draw the same cabinet.
+function rng(seed) {
+  let s = (seed | 0) || 1;
+  return () => {
+    s ^= s << 13;
+    s |= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s |= 0;
+    return ((s >>> 0) % 100000) / 100000;
+  };
+}
+
+// ------------------------------------------------------------- a candidate ---
+//
+// One minister, as the scouting panel shows him: portrait, name, subject, how
+// good he is, and what he wants to be paid.
+//
+//   portrait — an emoji "face" (the game has no character art, and a generated
+//              icon reads better than a grey box)
+//   subject  — "military" | "economy" | "build"
+//   expertise— 10..100; drives how strong the effect is
+//   salary   — gold per minute, derived from expertise so the quote is fair
+function makeCandidate(seed, role, countryName = "") {
+  const r = rng(seed);
+  const pool = MINISTER_POOL.filter((m) => m.role === role);
+  const base = pool[Math.floor(r() * pool.length) % pool.length] || pool[0];
+  const lang = getLang() === "en" ? "en" : "ar";
+  const first = FIRST_NAMES[lang][Math.floor(r() * FIRST_NAMES[lang].length) % FIRST_NAMES[lang].length];
+  const family = FAMILY_NAMES[lang][Math.floor(r() * FAMILY_NAMES[lang].length) % FAMILY_NAMES[lang].length];
+  // Expertise is rounded to 5 so the numbers on screen look deliberate rather
+  // than random: "٧٥٪" reads like a rating, "٧٣.٤٪" reads like noise.
+  const expertise = 10 + Math.round((r() * 90) / 5) * 5;
+  const salary = salaryFor(expertise);
+  return {
+    id: `${role}-${base.key}-${Math.floor(r() * 1e6)}`,
+    key: base.key,
+    role,
+    face: base.face,
+    ar: base.ar,
+    en: base.en,
+    // The full name the game prints, e.g. "فاروق الحلبي — فريق أول".
+    name: `${first} ${family}`,
+    title: lang === "en" ? base.en : base.ar,
+    subject: role,
+    expertise,
+    salary,
+    // The country he is offered as a subject of — the player's own, so the
+    // roster reads like a national cabinet rather than a generic list.
+    country: countryName,
+    hired: false,
+  };
+}
+
+// Gold per minute. Kept deliberately blunt: 20 expertise ≈ 60/min, 100 ≈ 300/min.
+// A cabinet of three at the top of the range costs ~900 gold a minute, which is
+// a serious fraction of an ordinary income — hiring the best is a strategy, not
+// a free upgrade.
+function salaryFor(expertise) {
+  return Math.round((40 + expertise * 2.6) / 5) * 5;
+}
+
+// ----------------------------------------------------------------- effects ---
+//
+// The one place that turns a cabinet into multipliers. Every number here is read
+// by state.js, so a change to the balance is a change in one file.
+//
+// A missing cabinet is the identity: no minister, no effect, nothing breaks.
+function cabinetEffects(cabinet) {
+  const out = {
+    attack: 1, // damage dealt by this country's attacks
+    defense: 1, // damage taken (lower is better for the defender)
+    income: 1, // gold per second
+    buildCost: 1, // multiplier on building cost
+    recruit: 1, // troop growth
+    mood: 0, // flat happiness drift, the price of a good economic minister
+    salaryPerMin: 0, // total gold/minute the cabinet costs
+  };
+  if (!cabinet) return out;
+  for (const role of MINISTER_ROLES) {
+    const m = cabinet[role];
+    if (!m || !m.hired) continue;
+    // 10..100 expertise maps to 0..1 of the role's full effect.
+    const k = Math.max(0, Math.min(1, (m.expertise - 10) / 90));
+    out.salaryPerMin += m.salary || 0;
+    if (role === "military") {
+      // Up to +45% attack and -25% damage taken. The military man is the one
+      // that decides fights, which is why he is priced highest.
+      out.attack *= 1 + k * 0.45;
+      out.defense *= 1 - k * 0.25;
+    } else if (role === "economy") {
+      // Up to +50% income, paid for with a mood penalty of up to 8 points: the
+      // money comes out of the people's pockets, and the game already has a
+      // happiness system that punishes exactly that.
+      out.income *= 1 + k * 0.5;
+      out.mood -= k * 8;
+    } else if (role === "build") {
+      // Up to -35% building cost and +20% recruitment, but the army grows 10%
+      // slower — builders are not soldiers.
+      out.buildCost *= 1 - k * 0.35;
+      out.recruit *= 1 + k * 0.2;
+      out.attack *= 1 - k * 0.05;
+    }
+  }
+  // The overall minister, if appointed, sharpens whoever is already in the
+  // cabinet instead of adding a fourth effect. That is what "يتحكم بكل الوزراء"
+  // means in practice: he makes the others better.
+  const head = cabinet.head;
+  if (head && head.hired) {
+    out.salaryPerMin += head.salary || 0;
+    const k = Math.max(0, Math.min(1, (head.expertise - 10) / 90));
+    out.attack *= 1 + k * 0.12;
+    out.income *= 1 + k * 0.12;
+    out.buildCost *= 1 - k * 0.12;
+    out.mood += k * 2;
+  }
+  return out;
+}
+
+// The salary the player owes this second, out of cabinetEffects.
+function salaryPerSecond(cabinet) {
+  return cabinetEffects(cabinet).salaryPerMin / 60;
+}
+
+// ---------------------------------------------------------------- the seat ---
+//
+// A minister is "in office" only while he is paid. When the treasury cannot
+// cover his salary he resigns, which is the honest failure: the player sees the
+// cabinet empty instead of a silent -50% income he cannot explain.
+function payCabinet(cabinet, gold, dt) {
+  const due = salaryPerSecond(cabinet) * dt;
+  if (!due) return { gold, resigned: [] };
+  if (gold >= due) return { gold: gold - due, resigned: [] };
+  // Not enough gold: the cheapest minister goes first, and only one per step so
+  // the player has a moment to react rather than losing the cabinet at once.
+  const seated = [...MINISTER_ROLES, "head"]
+    .map((r) => cabinet[r])
+    .filter((m) => m && m.hired)
+    .sort((a, b) => (a.salary || 0) - (b.salary || 0));
+  if (!seated.length) return { gold, resigned: [] };
+  const gone = seated[0];
+  gone.hired = false;
+  return { gold, resigned: [gone] };
+}
+
+// A short line for the HUD: who is in office and what he costs.
+function cabinetSummary(cabinet) {
+  const eff = cabinetEffects(cabinet);
+  const seated = [...MINISTER_ROLES, "head"].filter((r) => cabinet[r] && cabinet[r].hired);
+  return {
+    count: seated.length,
+    salaryPerMin: Math.round(eff.salaryPerMin),
+    attack: Math.round((eff.attack - 1) * 100),
+    income: Math.round((eff.income - 1) * 100),
+    public: seated.map((r) => cabinet[r]),
+  };
+}
+
+
+__exp.__done = true;
+return { MINISTER_ROLES, MINISTER_POOL, ROLE_BLURB, rng, makeCandidate, salaryFor, cabinetEffects, salaryPerSecond, payCabinet, cabinetSummary };
+});
+
 __def("js/arenaui.js", function (__req, __exp, __reexport) {
 // Arena, from the player's side: the screen, the search, and the handshake.
 //
@@ -17728,7 +18107,7 @@ const { FLAG_TILE, FLAG_INDEX, isFlagDataUrl, readFlagFile } = __req("js/flags.j
 const { Game, REVOLT_GRACE } = __req("js/state.js");
 const { Renderer } = __req("js/render.js");
 const { AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES, OPENING_TRUCE, RANKS, RESEARCH } = __req("js/data.js");
-const { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } = __req("js/campaigns.js");
+const { CAMPAIGNS, DUEL_TWISTS } = __req("js/campaigns.js");
 const { duelMap, pickDuelSides, daySeedHash, regionOfCountry, splitCamps } = __req("js/unrest.js");
 const { buildCityNames, resetCityNames, cityCount } = __req("js/cities.js");
 const { LESSON_PAGES, lessonStart, lessonMarkDone, lessonCompleted, lessonFinish, lessonNext, lessonBack, lessonCurrent, lessonIsActive } = __req("js/lesson.js");
@@ -17744,6 +18123,7 @@ const { ARENA_REGIONS, RATING_START, ARENA_KEY, arenaSetup, regionForPair, loadP
 const { SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch } = __req("js/matchmaking.js");
 const { openArena, closeArena, findArenaMatch, cancelSearch, renderArenaProfile, arenaProfile, arena } = __req("js/arenaui.js");
 const { ArenaRoom } = __req("js/arenaroom.js");
+const { makeCandidate, salaryFor, cabinetEffects, cabinetSummary } = __req("js/ministers.js");
 const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
 const { initCrazyGames, getSettings, onSettingsChange, isPortal, isInstantMultiplayer, getInviteParams, preferredLanguage, gameplayStart, gameplayStop, loadingStart, loadingStop, happytime, reportProgress, roomJoined, roomJoinable, roomLeft, onJoinRoom, getUser, requestMidgameAd } = __req("js/crazygames.js");
 
@@ -17865,6 +18245,18 @@ const app = {
 // --------------------------------------------------------------- navigation ---
 
 function show(screen) {
+  // A permanent trace of screen changes. Screen history is the one thing that
+  // cannot be reconstructed after the fact, and every "the map never opened"
+  // report — including the Arena guest that booted a game and then sat on the
+  // menu — comes down to one unexpected call to this function.
+  if (typeof window !== "undefined") {
+    (window.__screenTrail = window.__screenTrail || []).push({
+      screen,
+      at: Math.round(performance.now()),
+      from: (new Error().stack || "").split("\n")[2]?.trim().slice(0, 120) || "",
+    });
+    if (window.__screenTrail.length > 40) window.__screenTrail.shift();
+  }
   // Leaving the match (menu, results, lobby) ends the play session for the
   // portal, which uses these edges to pause anything resource-hungry and to
   // measure how long people actually play.
@@ -17914,14 +18306,8 @@ function buildMenu() {
       desc: t("ارسم دولتك على الخريطة: الاسم، العلم، المساحة، والقوة — ثم احتلّ بها العالم."),
     },
     {
-      id: "daily",
-      ar: t("التحدي اليومي"),
-      ico: "⭐",
-      desc: t("دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك."),
-    },
-    {
       id: "duel",
-      ar: t("المهام اليومية"),
+      ar: t("المهمة اليومية"),
       ico: "🗺️",
       desc: t("قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد."),
     },
@@ -17938,26 +18324,13 @@ function buildMenu() {
       desc: t("العب مع أصدقائك: غرفة بكود، كل لاعب يدير دولة حقيقية على نفس الخريطة."),
     },
   ];
-  // The daily-mission card carries a picture of today's split: the continent in
-  // two colours, one per camp. "Two alliances, half a continent each" is a lot
-  // to read and nothing to see — this makes it one glance.
-  let duelThumb = "";
-  try {
-    const d = todayDuel();
-    if (d && d.split) {
-      duelThumb = `<canvas class="mode-mini" data-mini="duel" width="132" height="72"></canvas>
-        <div class="mini-legend"><i class="a"></i>${escapeHtml(d.split.names.ar[0])}<i class="b"></i>${escapeHtml(d.split.names.ar[1])}</div>`;
-    }
-  } catch {
-    duelThumb = "";
-  }
   for (const m of cards) {
     const el = document.createElement("button");
     el.className = "mode-card" + (app.mode === m.id ? " active" : "");
     // The mode's id travels with the card. Tests and the tutorial both need to
     // find "the online card" without guessing at a translation.
     el.dataset.mode = m.id;
-    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>` + (m.id === "duel" ? duelThumb : "");
+    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>`;
     el.onclick = () => {
       app.mode = m.id;
       if (m.id === "arena") {
@@ -17967,17 +18340,6 @@ function buildMenu() {
       buildMenu();
     };
     grid.appendChild(el);
-  }
-  // Paint the daily-mission thumbnail: two camps, two colours, a wall between.
-  const mini = grid.querySelector('canvas[data-mini="duel"]');
-  if (mini) {
-    try {
-      const d = todayDuel();
-      const w = new World(d.map.region, "modern");
-      paintCampsThumb(mini, w, d.split);
-    } catch {
-      /* a thumbnail is decoration: it must never break the menu */
-    }
   }
   const mc = $("#medal-count");
   mc.textContent = `${profile.medals.length} / ${MEDALS.length}`;
@@ -17989,43 +18351,6 @@ function buildMenu() {
     cont.querySelector("small").textContent = p
       ? `${escapeHtml(nationName(p))} • ${new Date(save.savedAt).toLocaleString(getLang() === "ar" ? "ar" : "en")}`
       : "";
-  }
-}
-
-// A 132x72 picture of a region split into its two camps: land in the camp
-// colours, the boundary left dark so the "two halves" reading is obvious even at
-// this size.
-function paintCampsThumb(cv, world, split) {
-  const g = cv.getContext("2d");
-  if (!g) return;
-  const W = cv.width;
-  const H = cv.height;
-  g.clearRect(0, 0, W, H);
-  if (!split) return;
-  const mine = new Set(split.camps[0].countries);
-  // Fit the *land*, not the map: a region world is a band of the globe, so
-  // fitting the full grid drew the continent into one corner.
-  let x0 = world.w, y0 = world.h, x1 = -1, y1 = -1;
-  for (let i = 0; i < world.size; i++) {
-    if (world.owner[i] < 0) continue;
-    const x = i % world.w;
-    const y = (i / world.w) | 0;
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
-  }
-  if (x1 < 0) return;
-  const bw = x1 - x0 + 1;
-  const bh = y1 - y0 + 1;
-  const s = Math.min(W / bw, H / bh) * 0.94;
-  const ox = (W - bw * s) / 2 - x0 * s;
-  const oy = (H - bh * s) / 2 - y0 * s;
-  for (let i = 0; i < world.size; i++) {
-    const o = world.owner[i];
-    if (o < 0) continue;
-    g.fillStyle = mine.has(o) ? "#f4d27a" : "#e0564a";
-    g.fillRect(ox + (i % world.w) * s, oy + ((i / world.w) | 0) * s, Math.ceil(s), Math.ceil(s));
   }
 }
 
@@ -18098,23 +18423,12 @@ function startFlow() {
     startDuel();
     return;
   }
-  if (app.mode === "daily") {
-    const key = new Date().toISOString().slice(0, 10);
-    app.daily = dailyChallenge(key);
-    app.preset = "world";
-    app.era = "modern";
-    app.aiLevel = app.daily.ai || "normal";
-    app.goal = app.daily.goal || 0.5;
-    app.campaign = null;
-    openCountrySelect(true);
-    return;
-  }
   if (app.mode === "history") {
     openCampaignList();
     return;
   }
   app.campaign = null;
-  openCountrySelect(false);
+  openCountrySelect();
 }
 
 // ----------------------------------------------------------------- online ---
@@ -18732,6 +19046,11 @@ async function applyNetState(state) {
 }
 
 // Intents ---------------------------------------------------------------
+// The one entry point every order in an online or ranked match goes through.
+// Exposed for the gate: the Arena's "the guest's clicks went nowhere" bug lives
+// on this line, so the test has to be able to call exactly this function.
+if (typeof window !== "undefined") window.__netAct = (a, payload) => netAct(a, payload);
+
 function netAct(a, payload) {
   if (app.game && app.game.remote) {
     // A ranked Arena match has its own peer, not the online screen's one. Sending
@@ -18786,14 +19105,14 @@ function defaultStartNation() {
   return pool.length ? pool[Math.floor(pool.length / 2)].id : null;
 }
 
-function openCountrySelect(daily) {
+function openCountrySelect() {
   // The picker must show the map the mode will actually be played on. It used to
   // reuse whatever `pickWorld` was already there, so after a daily mission (which
   // loads one continent into the picker for its nation list) ordinary play opened
   // the picker on that same continent — 52 countries instead of 236, with the
   // rest of the world blacked out. The era matters too: the map switch resets the
   // country list, and a stale map silently filtered it.
-  const wantPreset = daily ? "world" : app.preset || "world";
+  const wantPreset = app.preset || "world";
   const wantEra = app.era || "modern";
   const stale = !app.pickWorld || app.pickWorld.preset !== wantPreset || app.pickWorld.era !== wantEra;
   if (stale) {
@@ -18804,26 +19123,22 @@ function openCountrySelect(daily) {
     app.pickRenderer = new Renderer($("#pick-canvas"), app.pickWorld, pickStubGame(app.pickWorld));
     attachPickInput();
   }
-  $("#select-title").textContent = daily ? t("تحدي اليوم") : app.mode === "history" ? t("الحملة") : t("اختر دولتك");
-  $("#select-sub").textContent = daily
-    ? `${app.daily.ar} — ${app.daily.arBlurb}`
-    : t("كل دولة لها حدودها الحقيقية وصعوبتها الخاصة");
-  $("#era-select").disabled = daily;
+  $("#select-title").textContent = app.mode === "history" ? t("الحملة") : t("اختر دولتك");
+  $("#select-sub").textContent = t("كل دولة لها حدودها الحقيقية وصعوبتها الخاصة");
   if (app.pickRenderer) app.pickRenderer.campaign = null;
   const filters = document.querySelector(".filters");
-  filters.style.display = daily ? "none" : "";
-  if (!daily) fillFilters();
+  filters.style.display = "";
+  fillFilters();
   // Preselect a sensible starting nation so the picker is *one* click from a
   // live match: the player taps a country to change it, or taps Play to go.
   // (The portal's "at most one click to gameplay" rule, kept by making the
   // choice optional rather than making it skippable.)
-  if (!daily && app.selectedId == null) app.selectedId = defaultStartNation();
+  if (app.selectedId == null) app.selectedId = defaultStartNation();
   buildCountryList();
   show("country");
   requestAnimationFrame(() => {
     app.pickRenderer.resize();
     fitPick();
-    if (daily) pickDailyNation();
   });
 }
 
@@ -18997,7 +19312,6 @@ function renderCountryCard(id) {
   const col = c.color;
   const neigh = c.neighbors.map((n) => w.countries[n]).filter(Boolean);
   const sea = c.sea.map((n) => w.countries[n]).filter(Boolean);
-  const daily = app.mode === "daily";
   card.classList.remove("collapsed");
   card.innerHTML = `
     <button class="card-close" id="card-close">✕</button>
@@ -19017,16 +19331,15 @@ function renderCountryCard(id) {
       neigh.length ? neigh.map((n) => `<span class="chip">${escapeHtml(nationName(n))}</span>`).join("") : `<span class="chip">${t("جزيرة — لا حدود برية")}</span>`
     }</div>
     ${sea.length ? `<div class="neigh-list">${sea.map((n) => `<span class="chip">⛵ ${escapeHtml(getLang() === "en" ? n.name || n.ar : n.ar || n.name)}</span>`).join("")}</div>` : ""}
-    ${daily ? `<p class="hint">${app.daily.arBlurb}</p>` : ""}
     <div class="card-actions">
-      <button class="btn gold" id="btn-start-game">${daily ? t("ابدأ الحملة") : t("العب")}</button>
+      <button class="btn gold" id="btn-start-game">${t("العب")}</button>
       <button class="btn ghost" id="btn-pick-random">دولة أخرى 🎲</button>
     </div>
   `;
   paintFlagCanvases(card);
   card.querySelector("#card-close").onclick = () => card.classList.add("collapsed");
   card.querySelector("#btn-start-game").onclick = () => startGame(id);
-  card.querySelector("#btn-pick-random").onclick = daily ? () => pickDailyNation(true) : randomCountry;
+  card.querySelector("#btn-pick-random").onclick = randomCountry;
 }
 
 function selectCountry(id) {
@@ -19052,7 +19365,7 @@ function offPickHandlers() {
 function randomCountry() {
   const w = app.pickWorld;
   const list = w.playable();
-  const pool = app.mode === "daily" ? list.filter((c) => c.difficulty >= 3) : list;
+  const pool = list;
   const c = pool[Math.floor(Math.random() * pool.length)];
   selectCountry(c.id);
   if (c) {
@@ -19062,20 +19375,6 @@ function randomCountry() {
   }
 }
 
-function pickDailyNation(showToast) {
-  const w = app.pickWorld;
-  const list = w
-    .playable()
-    .filter((c) => (app.daily.smallNation ? c.cells > 40 && c.cells < 900 : c.cells > 120 && c.cells < 14000))
-    .sort((a, b) => a.id - b.id);
-  const c = list[app.daily.nationIdx % list.length];
-  if (!c) return;
-  selectCountry(c.id);
-  app.pickRenderer.centerOn(c.x, c.y);
-  app.pickRenderer.cam.zoom = Math.max(app.pickRenderer.cam.zoom, 2.2);
-  app.pickRenderer.renderBase(true);
-  if (showToast) toast(t("دولة اليوم:") + " " + tBack(c.en || c.ar));
-}
 
 function attachPickInput() {
   const canvas = $("#pick-canvas");
@@ -19834,30 +20133,6 @@ function startCustomGame() {
 function dailyWorld() {
   const preset = app.mode === "history" ? "world" : app.preset;
   const world = new World(preset, app.era);
-  if (app.mode === "daily" && app.daily?.startBuildings) {
-    const list = world.playable();
-    const c = list[app.daily.nationIdx % list.length];
-    if (c) {
-      // Enough land to actually place the free buildings on.
-      let need = 12;
-      for (let i = 0; i < world.size && need > 0; i++) {
-        if (world.owner[i] !== c.id) continue;
-        const x = i % world.w;
-        const y = (i / world.w) | 0;
-        let n = 0;
-        if (x > 0 && world.owner[i - 1] === c.id) n++;
-        if (x < world.w - 1 && world.owner[i + 1] === c.id) n++;
-        if (y > 0 && world.owner[i - world.w] === c.id) n++;
-        if (y < world.h - 1 && world.owner[i + world.w] === c.id) n++;
-        if (n < 3) continue;
-        world.owner[i] = c.id;
-        const nx = x + (world.owner[i - 1] === c.id ? -1 : 1);
-        world.owner[y * world.w + nx] = c.id;
-        need--;
-      }
-      recomputeCounts(world);
-    }
-  }
   return world;
 }
 
@@ -20073,19 +20348,8 @@ function startGame(countryId) {
     playerId: countryId,
     seed: Date.now() & 0xffffffff,
   };
-  if (app.mode === "daily" && app.daily) {
-    opts.startBuildings = app.daily.startBuildings;
-    opts.startGold = app.daily.gold;
-    opts.daily = app.daily.ar;
-  }
   const game = new Game(opts);
-  game.startCeasefire(app.mode === "daily" && app.daily?.ceasefire === 0 ? 0 : OPENING_TRUCE);
-  if (app.mode === "daily" && app.daily) {
-    const p = game.player();
-    if (p && app.daily.gold) p.gold = app.daily.gold;
-    const cap = game.capacityOf(p);
-    p.army = Math.max(p.army, Math.floor(cap * 0.6));
-  }
+  game.startCeasefire(OPENING_TRUCE);
   bootGame(game);
 }
 
@@ -20863,7 +21127,6 @@ function bootGame(game, prebuiltWorld) {
     app.renderer.lastBaseAt = 0;
     app.renderer.renderBase(true);
     updateHud(true);
-    if (game.mode === "daily") toast(`${game.daily?.ar || t("تحدي اليوم")}: ${app.daily?.arBlurb || ""}`);
     if (game.ceasefireLeft > 0) toast(t("الهدنة سارية — ابنِ قبل أن تبدأ الحرب"));
   });
   if (!app.raf) {
@@ -22268,7 +22531,195 @@ function updateTab() {
     };
     body.querySelector("#btn-missile").onclick = () => arm("missile");
     body.querySelector("#btn-nuke").onclick = () => arm("nuke");
+  } else if (app.tab === "cabinet") {
+    renderCabinetTab(body, game, p);
   }
+}
+
+// ------------------------------------------------------------- the cabinet ---
+//
+// The player's request, in their words: a place to appoint ministers, where a
+// "scout" searches and reports on who is available — portrait, name, subject,
+// how good he is and what he asks for — and where the overall minister
+// coordinates the rest.
+//
+// Two rules make this a decision rather than a menu of free upgrades:
+//   * every seat costs gold per minute, out of the same treasury;
+//   * the effects trade against each other (see cabinetEffects in ministers.js).
+
+// The candidates currently on offer. Held here rather than on the nation so a
+// re-render (which happens on every HUD tick) does not reroll the roster the
+// player is looking at — that would be maddening to read.
+const cabinetOffers = {
+  military: null,
+  economy: null,
+  build: null,
+  head: null,
+  // The seed of the current search, so re-opening the panel keeps the same
+  // names until the player explicitly searches again.
+  seed: 0,
+  scouted: false,
+};
+
+function cabinetSeedFor(p) {
+  // A stable seed per country per match: the same match always presents the same
+  // cabinet, so a reload does not hand the player a better roster for free.
+  return (p.id + 1) * 7919 + Math.floor((app.game?.seed || 1) / 997);
+}
+
+function ensureCabinet(p) {
+  if (!p.cabinet) {
+    p.cabinet = { military: null, economy: null, build: null, head: null };
+  }
+  return p.cabinet;
+}
+
+// The "scout": fill every empty seat with a fresh candidate. This is the button
+// the request describes — someone searches and tells you who is out there.
+function scoutMinisters(p, force = false) {
+  const seedBase = cabinetSeedFor(p);
+  cabinetOffers.seed = force ? seedBase + (cabinetOffers.seed % 1000) + 104729 : cabinetOffers.seed || seedBase;
+  const seed = cabinetOffers.seed;
+  const country = nationName(p) || "";
+  const roles = ["military", "economy", "build", "head"];
+  roles.forEach((role, i) => {
+    // An empty seat always gets an offer; a filled seat keeps its minister until
+    // the player searches again, so the list does not churn under his cursor.
+    if (!force && cabinetOffers[role]) return;
+    cabinetOffers[role] = makeCandidate(seed + i * 7919 + (force ? Math.floor(Math.random() * 99991) : 0), role === "head" ? "economy" : role, country);
+    if (role === "head") {
+      // The head is a different animal: he is chosen for judgement, not for one
+      // trade, so he is always offered as an experienced hand.
+      cabinetOffers.head.role = "head";
+      cabinetOffers.head.ar = t("الوزير الشامل");
+      cabinetOffers.head.en = "Overall Minister";
+      cabinetOffers.head.title = t("الوزير الشامل");
+      cabinetOffers.head.face = "🎩";
+      cabinetOffers.head.expertise = Math.max(55, cabinetOffers.head.expertise);
+      cabinetOffers.head.salary = salaryFor(cabinetOffers.head.expertise) + 40;
+    }
+  });
+  cabinetOffers.scouted = true;
+}
+
+function renderCabinetTab(body, game, p) {
+  const cab = ensureCabinet(p);
+  if (!cabinetOffers.scouted) scoutMinisters(p);
+  const eff = cabinetEffects(cab);
+  const sum = cabinetSummary(cab);
+  const money = Math.round(p.gold);
+  const perMin = Math.round(eff.salaryPerMin);
+
+  const seat = (role, label, ico) => {
+    const m = cab[role];
+    const offer = cabinetOffers[role];
+    if (m && m.hired) {
+      return `
+        <div class="min-seat filled" data-seat="${role}">
+          <div class="min-face">${m.face}</div>
+          <div class="min-main">
+            <div class="min-name">${escapeHtml(m.name)}</div>
+            <div class="min-sub">${escapeHtml(t(m.title || m.ar))} · ${t("خبرة")} ${arNum(m.expertise)}٪</div>
+          </div>
+          <div class="min-pay"><b>${arNum(m.salary)}</b><small>${t("ذهب/دقيقة")}</small></div>
+          <button class="btn ghost min-drop" data-drop="${role}">${t("إقالة")}</button>
+        </div>`;
+    }
+    if (!offer) {
+      return `
+        <div class="min-seat" data-seat="${role}">
+          <div class="min-face empty">${ico}</div>
+          <div class="min-main">
+            <div class="min-name">${label}</div>
+            <div class="min-sub">${t("مقعد فارغ — ابحث عن وزير")}</div>
+          </div>
+          <button class="btn gold min-hire" data-hire="${role}">${t("ابحث")}</button>
+        </div>`;
+    }
+    const affordable = money >= offer.salary;
+    return `
+      <div class="min-seat offered" data-seat="${role}">
+        <div class="min-face">${offer.face}</div>
+        <div class="min-main">
+          <div class="min-name">${escapeHtml(offer.name)}</div>
+          <div class="min-sub">${escapeHtml(t(offer.title))} · ${t("خبرة")} ${arNum(offer.expertise)}٪</div>
+          <div class="min-effect">${escapeHtml(ministerEffectLine(offer))}</div>
+        </div>
+        <div class="min-pay"><b>${arNum(offer.salary)}</b><small>${t("ذهب/دقيقة")}</small></div>
+        <button class="btn ${affordable ? "gold" : "ghost"} min-hire" data-take="${role}" ${affordable ? "" : "disabled"}>
+          ${affordable ? t("عيّن") : t("لا يكفي")}
+        </button>
+      </div>`;
+  };
+
+  body.innerHTML = `
+    <div class="min-head">
+      <div class="mil-box"><b>${arNum(money)}</b><small>${t("الخزينة")}</small></div>
+      <div class="mil-box"><b>${arNum(perMin)}</b><small>${t("أجور/دقيقة")}</small></div>
+      <div class="mil-box"><b>${arNum(sum.count)}</b><small>${t("وزراء")}</small></div>
+      <button class="btn ghost" id="btn-scout">🔍 ${t("ابحث عن وزراء")}</button>
+    </div>
+    ${seat("head", t("الوزير الشامل"), "🎩")}
+    ${seat("military", t("الوزير العسكري"), "🎖️")}
+    ${seat("economy", t("الوزير الاقتصادي"), "💰")}
+    ${seat("build", t("وزير البناء"), "🏗️")}
+    <div class="hint min-hint">
+      ${t("كل وزير يأخذ أجره من الخزينة كل دقيقة. لو ما فيش ذهب، بيستقيل أرخصهم أولًا.")}
+    </div>`;
+
+  body.querySelector("#btn-scout")?.addEventListener("click", () => {
+    scoutMinisters(p, true);
+    updateTab();
+    toast(t("انتهى البحث — دي الترشيحات"), "good");
+  });
+  body.querySelectorAll("[data-take]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const role = b.dataset.take;
+      const offer = cabinetOffers[role];
+      if (!offer) return;
+      if (p.gold < offer.salary) {
+        toast(t("الخزينة لا تكفي أجره"), "bad");
+        return;
+      }
+      cab[role] = { ...offer, hired: true };
+      cabinetOffers[role] = null;
+      updateTab();
+      toast(`${t("تم تعيين")} ${offer.name}`, "good");
+    });
+  });
+  body.querySelectorAll("[data-drop]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const role = b.dataset.drop;
+      const m = cab[role];
+      cab[role] = null;
+      updateTab();
+      if (m) toast(`${t("تمت إقالة")} ${m.name}`);
+    });
+  });
+  // Searching a seat that is empty but has no offer yet.
+  body.querySelectorAll("[data-hire]").forEach((b) => {
+    b.addEventListener("click", () => {
+      scoutMinisters(p);
+      updateTab();
+    });
+  });
+}
+
+// What this specific minister does, in one readable line — the request asks for
+// the benefit to be stated, not just a stat block.
+function ministerEffectLine(m) {
+  const k = Math.max(0, Math.min(1, (m.expertise - 10) / 90));
+  const pct = (x) => arNum(Math.round(x * 100)) + "٪";
+  if (m.role === "military") {
+    return t("هجوم") + " +" + pct(k * 0.45) + " · " + t("خسائر أقل") + " " + pct(k * 0.25);
+  }
+  if (m.role === "economy") {
+    return t("دخل") + " +" + pct(k * 0.5) + " · " + t("سخط") + " -" + arNum(Math.round(k * 8));
+  }
+  if (m.role === "build") {
+    return t("بناء أرخص") + " " + pct(k * 0.35) + " · " + t("تجنيد") + " +" + pct(k * 0.2);
+  }
+  return t("يقوّي كل الوزراء") + " +" + pct(k * 0.12);
 }
 
 // Era-specific building names. The table is written in Arabic and translated
@@ -22928,13 +23379,6 @@ function showEnd(summary) {
   else sfx.lose();
   if (summary.result === "win") {
     profile.best = Math.max(profile.best, summary.share);
-    if (app.mode === "daily" && app.daily) {
-      const key = app.daily.dateKey;
-      if (profile.lastDaily !== key) {
-        profile.streak = (profile.streak || 0) + 1;
-        profile.lastDaily = key;
-      }
-    }
   }
   saveProfileMedals([...app.game.medals]);
   store.set(PROFIL_KEY, profile);

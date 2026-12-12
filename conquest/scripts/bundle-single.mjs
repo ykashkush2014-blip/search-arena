@@ -43,6 +43,7 @@ const MODULES = [
   "js/arena.js",
   "js/matchmaking.js",
   "js/arenaroom.js",
+  "js/ministers.js",
   "js/arenaui.js",
   "js/crazygames.js",
   "js/main.js",

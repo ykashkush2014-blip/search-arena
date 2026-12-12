@@ -292,6 +292,89 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     "  and the host's own order goes straight into its room");
 }
 
+// ------------------------------------------------- a real two-page match ---
+// The one thing no single-page test could prove: that the guest's *order*
+// reaches the host's simulation. That path used to send through the online
+// screen's transport, which is not connected during a ranked match, so every
+// click fell into a closed channel — the guest watched a map that never
+// answered him.
+{
+  const guestErrs = [];
+  const gvc = new VirtualConsole();
+  gvc.on("jsdomError", (e) => {
+    const m = String(e.message || e);
+    if (!/Not implemented|WebSocket|AudioContext|RTCPeerConnection|fetch/i.test(m)) guestErrs.push(m.slice(0, 150));
+  });
+  const gdom = new JSDOM(html, {
+    runScripts: "dangerously", pretendToBeVisual: true, url: "https://x.test/", virtualConsole: gvc,
+    beforeParse(win) {
+      stubCanvas(win);
+      win.localStorage.setItem("conquest.lang", "ar");
+      win.localStorage.setItem("conquest.io.profile.v1", JSON.stringify({ lesson: true }));
+    },
+  });
+  const gwin = gdom.window;
+  await sleep(1200);
+
+  // The host's room, and the messages it addresses to the guest.
+  const pairId3 = "two-page-0001";
+  const room = new win.__ArenaRoom({
+    pairId: pairId3, era: "modern", hostName: "A", guestName: "B",
+    send: () => {}, broadcast: () => {}, onEnd: () => {},
+  });
+  const sent = [];
+  room.sendTo = (seat, msg) => sent.push(msg);
+  room.broadcastFn = (msg) => sent.push(msg);
+  ok(room.start() === null, "a two-page match starts on the host");
+  if (room.timer) { clearInterval(room.timer); room.timer = null; }
+
+  for (const m of sent) gwin.__arenaDeliver(JSON.parse(JSON.stringify(m)));
+
+  // Wait for the guest page to be really playing, rather than assuming a delay.
+  const gUntil = Date.now() + 8000;
+  let gg = null;
+  while (Date.now() < gUntil) {
+    gg = gwin.document.getElementById("map")?.__game;
+    if (gg && gg.remote && gg.nations && gg.nations.size > 100) break;
+    await sleep(100);
+  }
+  ok(!!gg && gg.remote === true, "the guest page runs the host's match");
+  // The screen can switch a frame after the game exists, so wait for it rather
+  // than sampling one instant (the earlier probe raced exactly here).
+  const sUntil = Date.now() + 3000;
+  let sc = "";
+  while (Date.now() < sUntil) {
+    sc = gwin.document.getElementById("map")?.__app?.screen || "";
+    if (sc === "game") break;
+    await sleep(50);
+  }
+  ok(sc === "game", "  on the map screen, not left on the menu", sc);
+
+  // Now the order, through the same function the UI uses.
+  const gme = gg?.player?.();
+  const foe = gme ? [...gg.nations.values()].find((n) => n.alive && n.id !== gme.id && n.war.has(gme.id)) : null;
+  const wire = [];
+  // The arena context lives on the page's own app object, which jsdom only
+  // reaches through the canvas.
+  const gapp = gwin.document.getElementById("map")?.__app;
+  if (gapp) {
+    gapp.arenaContext = {
+      role: "guest",
+      peer: { open: true, send: (m) => wire.push(m) },
+      room: { handle() {} },
+      setup: {}, pairId: pairId3, onEnd() {}, profile: {},
+    };
+  }
+  const before = room.game.attacks.length;
+  if (foe && gwin.__netAct) gwin.__netAct("attack", { target: foe.id, frac: 0.3 });
+  ok(wire.some((m) => m.t === "act" && m.a === "attack"),
+    "the guest's order goes out on the Arena link", JSON.stringify(wire.slice(-1)));
+  for (const m of wire) if (m.t === "act") room.handle(1, m);
+  ok(room.game.attacks.length > before,
+    "  and it moves the host's simulation", `${before} -> ${room.game.attacks.length}`);
+  ok(guestErrs.length === 0, "no uncaught errors on the guest page", guestErrs.slice(0, 2).join(" | "));
+}
+
 // ------------------------------------------------------------- the guest ---
 // The guest does not simulate: it renders the host's state. That path had two
 // holes worth a permanent test — the first state message arrived without the

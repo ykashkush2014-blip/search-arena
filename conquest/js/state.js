@@ -5,6 +5,7 @@ import { t, tnum, getLang } from "./i18n.js";
 import { gridToRle, rleToGrid } from "./world.js";
 import { restoreCustomNation } from "./custom.js";
 import { spawnRebelNation, cityName, usedCityNames, duelPeaceRefused, duelBuildingCap } from "./unrest.js";
+import { cabinetEffects, payCabinet } from "./ministers.js";
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
@@ -427,7 +428,11 @@ export class Game {
   // where a slider is taking them before they get there.
   driftTarget(n) {
     const b = this.balanceOf(n);
-    const base = 62 + b.mood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
+    // A cabinet's mood cost is part of the policy line: the economic minister's
+    // money comes out of the people, so his bonus must show up here or the
+    // happiness panel would lie about where the country is heading.
+    const cabinetMood = cabinetEffects(n.cabinet).mood;
+    const base = 62 + b.mood + cabinetMood - (n.revolt ? 30 : 0) - Math.max(0, 3 - (n.tech?.economy || 0)) * 1.5;
     return Math.max(0, Math.min(100, base));
   }
 
@@ -771,9 +776,13 @@ export class Game {
     const mood = this.productionMult(n);
     // Towns are where the shops are: each city also pays its share of shop tax.
     const shops = (agg.city || 0) * 0.5 * pol.shops * (n.cells > 0 ? 1 : 0);
+    // The economic minister's effect lands here, on the one number the economy
+    // panel shows: a good treasurer is visible as a moving income line, not as a
+    // footnote.
+    const cabinet = cabinetEffects(n.cabinet);
     const gold = (B.baseGoldRate + agg.factory * B.goldPerFactory + (agg.port || 0) * B.portGold +
       shops + n.cells * B.goldPerCell * 0.4) * (1 + economy * 0.12) * (n.power || 1) *
-      pol.gold * mood;
+      pol.gold * mood * cabinet.income;
     const research = (0.35 + (agg.lab || 0) * 0.55) * (1 + (n.ai ? n.ai.skill : 1) * 0.1) * mood;
     return { gold, research };
   }
@@ -788,12 +797,17 @@ export class Game {
     // An army is made of people too: recruits arrive slowly in a country at
     // war with itself and quickly in one that is content.
     const morale = this.balanceOf(n).morale;
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale;
+    const cabinet = cabinetEffects(n.cabinet);
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale * cabinet.recruit;
   }
 
   attackMult(n) {
     const era = (ERAS[this.era] || ERAS.modern).armyMult;
-    return (1 + n.tech.weapons * 0.1) * era * (n.isPlayer ? 1.02 : 0.94 + (n.ai ? n.ai.skill : 1) * 0.1);
+    // The military minister is the difference between a general and a clerk: he
+    // is the reason hiring one changes the outcome of a battle rather than just
+    // a line in a panel.
+    const cabinet = cabinetEffects(n.cabinet);
+    return (1 + n.tech.weapons * 0.1) * era * (n.isPlayer ? 1.02 : 0.94 + (n.ai ? n.ai.skill : 1) * 0.1) * cabinet.attack;
   }
 
   defenseMult(n, cell) {
@@ -801,6 +815,11 @@ export class Game {
     let m = (1 + n.tech.defense * 0.09) * era;
     // Alliances are a defensive pact: +18% defence per living ally (max 2).
     m *= 1 + Math.min(2, this.allyCount(n)) * 0.18;
+    // A cabinet's defence bonus is expressed as *less damage taken*, and the
+    // combat model reads a larger multiplier as "harder to take", so the two are
+    // inverses. Kept explicit: mixing the two directions is how a bonus silently
+    // becomes a penalty.
+    m *= 1 / cabinetEffects(n.cabinet).defense;
     if (cell != null && this.bunkerCover(n, cell)) m *= 1.35;
     return m;
   }
@@ -2531,6 +2550,22 @@ export class Game {
       const skill = n.ai ? n.ai.skill : 0.5;
       n.gold += rate.gold * dt * (n.isPlayer ? 1 : 0.6 + skill * 0.5);
       n.research += rate.research * dt * (n.isPlayer ? 1 : 0.7);
+      // The cabinet is paid out of the same treasury. This is the whole point of
+      // ministers being a decision: the income line is up, the treasury line is
+      // down, and the player can see both.
+      if (n.cabinet) {
+        const paid = payCabinet(n.cabinet, n.gold, dt);
+        n.gold = paid.gold;
+        for (const gone of paid.resigned) {
+          // Only the player's own cabinet is news; the AI has no screen to read.
+          if (n.isPlayer) {
+            this.log(
+              t("{who} استقال — الخزينة لا تكفي أجره", { who: gone.name }),
+              "bad",
+            );
+          }
+        }
+      }
       n.cap = this.capacityOf(n);
 
       // troop growth / melt

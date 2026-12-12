@@ -17,7 +17,7 @@ import {
   AI_LEVELS, BALANCE, BUILDINGS, BUILDING_BY_KEY, ERAS, MEDALS, MODES,
   OPENING_TRUCE, RANKS, RESEARCH,
 } from "./data.js";
-import { CAMPAIGNS, dailyChallenge, DUEL_TWISTS } from "./campaigns.js";
+import { CAMPAIGNS, DUEL_TWISTS } from "./campaigns.js";
 import { duelMap, pickDuelSides, daySeedHash, regionOfCountry, splitCamps } from "./unrest.js";
 import { buildCityNames, resetCityNames, cityCount } from "./cities.js";
 import {
@@ -45,6 +45,7 @@ import {
   arenaProfile, arena,
 } from "./arenaui.js";
 import { ArenaRoom } from "./arenaroom.js";
+import { makeCandidate, salaryFor, cabinetEffects, cabinetSummary } from "./ministers.js";
 import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
@@ -186,6 +187,18 @@ const app = {
 // --------------------------------------------------------------- navigation ---
 
 function show(screen) {
+  // A permanent trace of screen changes. Screen history is the one thing that
+  // cannot be reconstructed after the fact, and every "the map never opened"
+  // report — including the Arena guest that booted a game and then sat on the
+  // menu — comes down to one unexpected call to this function.
+  if (typeof window !== "undefined") {
+    (window.__screenTrail = window.__screenTrail || []).push({
+      screen,
+      at: Math.round(performance.now()),
+      from: (new Error().stack || "").split("\n")[2]?.trim().slice(0, 120) || "",
+    });
+    if (window.__screenTrail.length > 40) window.__screenTrail.shift();
+  }
   // Leaving the match (menu, results, lobby) ends the play session for the
   // portal, which uses these edges to pause anything resource-hungry and to
   // measure how long people actually play.
@@ -235,14 +248,8 @@ function buildMenu() {
       desc: t("ارسم دولتك على الخريطة: الاسم، العلم، المساحة، والقوة — ثم احتلّ بها العالم."),
     },
     {
-      id: "daily",
-      ar: t("التحدي اليومي"),
-      ico: "⭐",
-      desc: t("دولة واحدة للجميع كل يوم، ومعها تعديل خاص. الفوز يبني سلسلتك."),
-    },
-    {
       id: "duel",
-      ar: t("المهام اليومية"),
+      ar: t("المهمة اليومية"),
       ico: "🗺️",
       desc: t("قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد."),
     },
@@ -259,26 +266,13 @@ function buildMenu() {
       desc: t("العب مع أصدقائك: غرفة بكود، كل لاعب يدير دولة حقيقية على نفس الخريطة."),
     },
   ];
-  // The daily-mission card carries a picture of today's split: the continent in
-  // two colours, one per camp. "Two alliances, half a continent each" is a lot
-  // to read and nothing to see — this makes it one glance.
-  let duelThumb = "";
-  try {
-    const d = todayDuel();
-    if (d && d.split) {
-      duelThumb = `<canvas class="mode-mini" data-mini="duel" width="132" height="72"></canvas>
-        <div class="mini-legend"><i class="a"></i>${escapeHtml(d.split.names.ar[0])}<i class="b"></i>${escapeHtml(d.split.names.ar[1])}</div>`;
-    }
-  } catch {
-    duelThumb = "";
-  }
   for (const m of cards) {
     const el = document.createElement("button");
     el.className = "mode-card" + (app.mode === m.id ? " active" : "");
     // The mode's id travels with the card. Tests and the tutorial both need to
     // find "the online card" without guessing at a translation.
     el.dataset.mode = m.id;
-    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>` + (m.id === "duel" ? duelThumb : "");
+    el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>`;
     el.onclick = () => {
       app.mode = m.id;
       if (m.id === "arena") {
@@ -288,17 +282,6 @@ function buildMenu() {
       buildMenu();
     };
     grid.appendChild(el);
-  }
-  // Paint the daily-mission thumbnail: two camps, two colours, a wall between.
-  const mini = grid.querySelector('canvas[data-mini="duel"]');
-  if (mini) {
-    try {
-      const d = todayDuel();
-      const w = new World(d.map.region, "modern");
-      paintCampsThumb(mini, w, d.split);
-    } catch {
-      /* a thumbnail is decoration: it must never break the menu */
-    }
   }
   const mc = $("#medal-count");
   mc.textContent = `${profile.medals.length} / ${MEDALS.length}`;
@@ -310,43 +293,6 @@ function buildMenu() {
     cont.querySelector("small").textContent = p
       ? `${escapeHtml(nationName(p))} • ${new Date(save.savedAt).toLocaleString(getLang() === "ar" ? "ar" : "en")}`
       : "";
-  }
-}
-
-// A 132x72 picture of a region split into its two camps: land in the camp
-// colours, the boundary left dark so the "two halves" reading is obvious even at
-// this size.
-function paintCampsThumb(cv, world, split) {
-  const g = cv.getContext("2d");
-  if (!g) return;
-  const W = cv.width;
-  const H = cv.height;
-  g.clearRect(0, 0, W, H);
-  if (!split) return;
-  const mine = new Set(split.camps[0].countries);
-  // Fit the *land*, not the map: a region world is a band of the globe, so
-  // fitting the full grid drew the continent into one corner.
-  let x0 = world.w, y0 = world.h, x1 = -1, y1 = -1;
-  for (let i = 0; i < world.size; i++) {
-    if (world.owner[i] < 0) continue;
-    const x = i % world.w;
-    const y = (i / world.w) | 0;
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
-  }
-  if (x1 < 0) return;
-  const bw = x1 - x0 + 1;
-  const bh = y1 - y0 + 1;
-  const s = Math.min(W / bw, H / bh) * 0.94;
-  const ox = (W - bw * s) / 2 - x0 * s;
-  const oy = (H - bh * s) / 2 - y0 * s;
-  for (let i = 0; i < world.size; i++) {
-    const o = world.owner[i];
-    if (o < 0) continue;
-    g.fillStyle = mine.has(o) ? "#f4d27a" : "#e0564a";
-    g.fillRect(ox + (i % world.w) * s, oy + ((i / world.w) | 0) * s, Math.ceil(s), Math.ceil(s));
   }
 }
 
@@ -419,23 +365,12 @@ function startFlow() {
     startDuel();
     return;
   }
-  if (app.mode === "daily") {
-    const key = new Date().toISOString().slice(0, 10);
-    app.daily = dailyChallenge(key);
-    app.preset = "world";
-    app.era = "modern";
-    app.aiLevel = app.daily.ai || "normal";
-    app.goal = app.daily.goal || 0.5;
-    app.campaign = null;
-    openCountrySelect(true);
-    return;
-  }
   if (app.mode === "history") {
     openCampaignList();
     return;
   }
   app.campaign = null;
-  openCountrySelect(false);
+  openCountrySelect();
 }
 
 // ----------------------------------------------------------------- online ---
@@ -1053,6 +988,11 @@ async function applyNetState(state) {
 }
 
 // Intents ---------------------------------------------------------------
+// The one entry point every order in an online or ranked match goes through.
+// Exposed for the gate: the Arena's "the guest's clicks went nowhere" bug lives
+// on this line, so the test has to be able to call exactly this function.
+if (typeof window !== "undefined") window.__netAct = (a, payload) => netAct(a, payload);
+
 function netAct(a, payload) {
   if (app.game && app.game.remote) {
     // A ranked Arena match has its own peer, not the online screen's one. Sending
@@ -1107,14 +1047,14 @@ function defaultStartNation() {
   return pool.length ? pool[Math.floor(pool.length / 2)].id : null;
 }
 
-function openCountrySelect(daily) {
+function openCountrySelect() {
   // The picker must show the map the mode will actually be played on. It used to
   // reuse whatever `pickWorld` was already there, so after a daily mission (which
   // loads one continent into the picker for its nation list) ordinary play opened
   // the picker on that same continent — 52 countries instead of 236, with the
   // rest of the world blacked out. The era matters too: the map switch resets the
   // country list, and a stale map silently filtered it.
-  const wantPreset = daily ? "world" : app.preset || "world";
+  const wantPreset = app.preset || "world";
   const wantEra = app.era || "modern";
   const stale = !app.pickWorld || app.pickWorld.preset !== wantPreset || app.pickWorld.era !== wantEra;
   if (stale) {
@@ -1125,26 +1065,22 @@ function openCountrySelect(daily) {
     app.pickRenderer = new Renderer($("#pick-canvas"), app.pickWorld, pickStubGame(app.pickWorld));
     attachPickInput();
   }
-  $("#select-title").textContent = daily ? t("تحدي اليوم") : app.mode === "history" ? t("الحملة") : t("اختر دولتك");
-  $("#select-sub").textContent = daily
-    ? `${app.daily.ar} — ${app.daily.arBlurb}`
-    : t("كل دولة لها حدودها الحقيقية وصعوبتها الخاصة");
-  $("#era-select").disabled = daily;
+  $("#select-title").textContent = app.mode === "history" ? t("الحملة") : t("اختر دولتك");
+  $("#select-sub").textContent = t("كل دولة لها حدودها الحقيقية وصعوبتها الخاصة");
   if (app.pickRenderer) app.pickRenderer.campaign = null;
   const filters = document.querySelector(".filters");
-  filters.style.display = daily ? "none" : "";
-  if (!daily) fillFilters();
+  filters.style.display = "";
+  fillFilters();
   // Preselect a sensible starting nation so the picker is *one* click from a
   // live match: the player taps a country to change it, or taps Play to go.
   // (The portal's "at most one click to gameplay" rule, kept by making the
   // choice optional rather than making it skippable.)
-  if (!daily && app.selectedId == null) app.selectedId = defaultStartNation();
+  if (app.selectedId == null) app.selectedId = defaultStartNation();
   buildCountryList();
   show("country");
   requestAnimationFrame(() => {
     app.pickRenderer.resize();
     fitPick();
-    if (daily) pickDailyNation();
   });
 }
 
@@ -1318,7 +1254,6 @@ function renderCountryCard(id) {
   const col = c.color;
   const neigh = c.neighbors.map((n) => w.countries[n]).filter(Boolean);
   const sea = c.sea.map((n) => w.countries[n]).filter(Boolean);
-  const daily = app.mode === "daily";
   card.classList.remove("collapsed");
   card.innerHTML = `
     <button class="card-close" id="card-close">✕</button>
@@ -1338,16 +1273,15 @@ function renderCountryCard(id) {
       neigh.length ? neigh.map((n) => `<span class="chip">${escapeHtml(nationName(n))}</span>`).join("") : `<span class="chip">${t("جزيرة — لا حدود برية")}</span>`
     }</div>
     ${sea.length ? `<div class="neigh-list">${sea.map((n) => `<span class="chip">⛵ ${escapeHtml(getLang() === "en" ? n.name || n.ar : n.ar || n.name)}</span>`).join("")}</div>` : ""}
-    ${daily ? `<p class="hint">${app.daily.arBlurb}</p>` : ""}
     <div class="card-actions">
-      <button class="btn gold" id="btn-start-game">${daily ? t("ابدأ الحملة") : t("العب")}</button>
+      <button class="btn gold" id="btn-start-game">${t("العب")}</button>
       <button class="btn ghost" id="btn-pick-random">دولة أخرى 🎲</button>
     </div>
   `;
   paintFlagCanvases(card);
   card.querySelector("#card-close").onclick = () => card.classList.add("collapsed");
   card.querySelector("#btn-start-game").onclick = () => startGame(id);
-  card.querySelector("#btn-pick-random").onclick = daily ? () => pickDailyNation(true) : randomCountry;
+  card.querySelector("#btn-pick-random").onclick = randomCountry;
 }
 
 function selectCountry(id) {
@@ -1373,7 +1307,7 @@ function offPickHandlers() {
 function randomCountry() {
   const w = app.pickWorld;
   const list = w.playable();
-  const pool = app.mode === "daily" ? list.filter((c) => c.difficulty >= 3) : list;
+  const pool = list;
   const c = pool[Math.floor(Math.random() * pool.length)];
   selectCountry(c.id);
   if (c) {
@@ -1383,20 +1317,6 @@ function randomCountry() {
   }
 }
 
-function pickDailyNation(showToast) {
-  const w = app.pickWorld;
-  const list = w
-    .playable()
-    .filter((c) => (app.daily.smallNation ? c.cells > 40 && c.cells < 900 : c.cells > 120 && c.cells < 14000))
-    .sort((a, b) => a.id - b.id);
-  const c = list[app.daily.nationIdx % list.length];
-  if (!c) return;
-  selectCountry(c.id);
-  app.pickRenderer.centerOn(c.x, c.y);
-  app.pickRenderer.cam.zoom = Math.max(app.pickRenderer.cam.zoom, 2.2);
-  app.pickRenderer.renderBase(true);
-  if (showToast) toast(t("دولة اليوم:") + " " + tBack(c.en || c.ar));
-}
 
 function attachPickInput() {
   const canvas = $("#pick-canvas");
@@ -2155,30 +2075,6 @@ function startCustomGame() {
 function dailyWorld() {
   const preset = app.mode === "history" ? "world" : app.preset;
   const world = new World(preset, app.era);
-  if (app.mode === "daily" && app.daily?.startBuildings) {
-    const list = world.playable();
-    const c = list[app.daily.nationIdx % list.length];
-    if (c) {
-      // Enough land to actually place the free buildings on.
-      let need = 12;
-      for (let i = 0; i < world.size && need > 0; i++) {
-        if (world.owner[i] !== c.id) continue;
-        const x = i % world.w;
-        const y = (i / world.w) | 0;
-        let n = 0;
-        if (x > 0 && world.owner[i - 1] === c.id) n++;
-        if (x < world.w - 1 && world.owner[i + 1] === c.id) n++;
-        if (y > 0 && world.owner[i - world.w] === c.id) n++;
-        if (y < world.h - 1 && world.owner[i + world.w] === c.id) n++;
-        if (n < 3) continue;
-        world.owner[i] = c.id;
-        const nx = x + (world.owner[i - 1] === c.id ? -1 : 1);
-        world.owner[y * world.w + nx] = c.id;
-        need--;
-      }
-      recomputeCounts(world);
-    }
-  }
   return world;
 }
 
@@ -2394,19 +2290,8 @@ function startGame(countryId) {
     playerId: countryId,
     seed: Date.now() & 0xffffffff,
   };
-  if (app.mode === "daily" && app.daily) {
-    opts.startBuildings = app.daily.startBuildings;
-    opts.startGold = app.daily.gold;
-    opts.daily = app.daily.ar;
-  }
   const game = new Game(opts);
-  game.startCeasefire(app.mode === "daily" && app.daily?.ceasefire === 0 ? 0 : OPENING_TRUCE);
-  if (app.mode === "daily" && app.daily) {
-    const p = game.player();
-    if (p && app.daily.gold) p.gold = app.daily.gold;
-    const cap = game.capacityOf(p);
-    p.army = Math.max(p.army, Math.floor(cap * 0.6));
-  }
+  game.startCeasefire(OPENING_TRUCE);
   bootGame(game);
 }
 
@@ -3184,7 +3069,6 @@ function bootGame(game, prebuiltWorld) {
     app.renderer.lastBaseAt = 0;
     app.renderer.renderBase(true);
     updateHud(true);
-    if (game.mode === "daily") toast(`${game.daily?.ar || t("تحدي اليوم")}: ${app.daily?.arBlurb || ""}`);
     if (game.ceasefireLeft > 0) toast(t("الهدنة سارية — ابنِ قبل أن تبدأ الحرب"));
   });
   if (!app.raf) {
@@ -4589,7 +4473,195 @@ function updateTab() {
     };
     body.querySelector("#btn-missile").onclick = () => arm("missile");
     body.querySelector("#btn-nuke").onclick = () => arm("nuke");
+  } else if (app.tab === "cabinet") {
+    renderCabinetTab(body, game, p);
   }
+}
+
+// ------------------------------------------------------------- the cabinet ---
+//
+// The player's request, in their words: a place to appoint ministers, where a
+// "scout" searches and reports on who is available — portrait, name, subject,
+// how good he is and what he asks for — and where the overall minister
+// coordinates the rest.
+//
+// Two rules make this a decision rather than a menu of free upgrades:
+//   * every seat costs gold per minute, out of the same treasury;
+//   * the effects trade against each other (see cabinetEffects in ministers.js).
+
+// The candidates currently on offer. Held here rather than on the nation so a
+// re-render (which happens on every HUD tick) does not reroll the roster the
+// player is looking at — that would be maddening to read.
+const cabinetOffers = {
+  military: null,
+  economy: null,
+  build: null,
+  head: null,
+  // The seed of the current search, so re-opening the panel keeps the same
+  // names until the player explicitly searches again.
+  seed: 0,
+  scouted: false,
+};
+
+function cabinetSeedFor(p) {
+  // A stable seed per country per match: the same match always presents the same
+  // cabinet, so a reload does not hand the player a better roster for free.
+  return (p.id + 1) * 7919 + Math.floor((app.game?.seed || 1) / 997);
+}
+
+function ensureCabinet(p) {
+  if (!p.cabinet) {
+    p.cabinet = { military: null, economy: null, build: null, head: null };
+  }
+  return p.cabinet;
+}
+
+// The "scout": fill every empty seat with a fresh candidate. This is the button
+// the request describes — someone searches and tells you who is out there.
+function scoutMinisters(p, force = false) {
+  const seedBase = cabinetSeedFor(p);
+  cabinetOffers.seed = force ? seedBase + (cabinetOffers.seed % 1000) + 104729 : cabinetOffers.seed || seedBase;
+  const seed = cabinetOffers.seed;
+  const country = nationName(p) || "";
+  const roles = ["military", "economy", "build", "head"];
+  roles.forEach((role, i) => {
+    // An empty seat always gets an offer; a filled seat keeps its minister until
+    // the player searches again, so the list does not churn under his cursor.
+    if (!force && cabinetOffers[role]) return;
+    cabinetOffers[role] = makeCandidate(seed + i * 7919 + (force ? Math.floor(Math.random() * 99991) : 0), role === "head" ? "economy" : role, country);
+    if (role === "head") {
+      // The head is a different animal: he is chosen for judgement, not for one
+      // trade, so he is always offered as an experienced hand.
+      cabinetOffers.head.role = "head";
+      cabinetOffers.head.ar = t("الوزير الشامل");
+      cabinetOffers.head.en = "Overall Minister";
+      cabinetOffers.head.title = t("الوزير الشامل");
+      cabinetOffers.head.face = "🎩";
+      cabinetOffers.head.expertise = Math.max(55, cabinetOffers.head.expertise);
+      cabinetOffers.head.salary = salaryFor(cabinetOffers.head.expertise) + 40;
+    }
+  });
+  cabinetOffers.scouted = true;
+}
+
+function renderCabinetTab(body, game, p) {
+  const cab = ensureCabinet(p);
+  if (!cabinetOffers.scouted) scoutMinisters(p);
+  const eff = cabinetEffects(cab);
+  const sum = cabinetSummary(cab);
+  const money = Math.round(p.gold);
+  const perMin = Math.round(eff.salaryPerMin);
+
+  const seat = (role, label, ico) => {
+    const m = cab[role];
+    const offer = cabinetOffers[role];
+    if (m && m.hired) {
+      return `
+        <div class="min-seat filled" data-seat="${role}">
+          <div class="min-face">${m.face}</div>
+          <div class="min-main">
+            <div class="min-name">${escapeHtml(m.name)}</div>
+            <div class="min-sub">${escapeHtml(t(m.title || m.ar))} · ${t("خبرة")} ${arNum(m.expertise)}٪</div>
+          </div>
+          <div class="min-pay"><b>${arNum(m.salary)}</b><small>${t("ذهب/دقيقة")}</small></div>
+          <button class="btn ghost min-drop" data-drop="${role}">${t("إقالة")}</button>
+        </div>`;
+    }
+    if (!offer) {
+      return `
+        <div class="min-seat" data-seat="${role}">
+          <div class="min-face empty">${ico}</div>
+          <div class="min-main">
+            <div class="min-name">${label}</div>
+            <div class="min-sub">${t("مقعد فارغ — ابحث عن وزير")}</div>
+          </div>
+          <button class="btn gold min-hire" data-hire="${role}">${t("ابحث")}</button>
+        </div>`;
+    }
+    const affordable = money >= offer.salary;
+    return `
+      <div class="min-seat offered" data-seat="${role}">
+        <div class="min-face">${offer.face}</div>
+        <div class="min-main">
+          <div class="min-name">${escapeHtml(offer.name)}</div>
+          <div class="min-sub">${escapeHtml(t(offer.title))} · ${t("خبرة")} ${arNum(offer.expertise)}٪</div>
+          <div class="min-effect">${escapeHtml(ministerEffectLine(offer))}</div>
+        </div>
+        <div class="min-pay"><b>${arNum(offer.salary)}</b><small>${t("ذهب/دقيقة")}</small></div>
+        <button class="btn ${affordable ? "gold" : "ghost"} min-hire" data-take="${role}" ${affordable ? "" : "disabled"}>
+          ${affordable ? t("عيّن") : t("لا يكفي")}
+        </button>
+      </div>`;
+  };
+
+  body.innerHTML = `
+    <div class="min-head">
+      <div class="mil-box"><b>${arNum(money)}</b><small>${t("الخزينة")}</small></div>
+      <div class="mil-box"><b>${arNum(perMin)}</b><small>${t("أجور/دقيقة")}</small></div>
+      <div class="mil-box"><b>${arNum(sum.count)}</b><small>${t("وزراء")}</small></div>
+      <button class="btn ghost" id="btn-scout">🔍 ${t("ابحث عن وزراء")}</button>
+    </div>
+    ${seat("head", t("الوزير الشامل"), "🎩")}
+    ${seat("military", t("الوزير العسكري"), "🎖️")}
+    ${seat("economy", t("الوزير الاقتصادي"), "💰")}
+    ${seat("build", t("وزير البناء"), "🏗️")}
+    <div class="hint min-hint">
+      ${t("كل وزير يأخذ أجره من الخزينة كل دقيقة. لو ما فيش ذهب، بيستقيل أرخصهم أولًا.")}
+    </div>`;
+
+  body.querySelector("#btn-scout")?.addEventListener("click", () => {
+    scoutMinisters(p, true);
+    updateTab();
+    toast(t("انتهى البحث — دي الترشيحات"), "good");
+  });
+  body.querySelectorAll("[data-take]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const role = b.dataset.take;
+      const offer = cabinetOffers[role];
+      if (!offer) return;
+      if (p.gold < offer.salary) {
+        toast(t("الخزينة لا تكفي أجره"), "bad");
+        return;
+      }
+      cab[role] = { ...offer, hired: true };
+      cabinetOffers[role] = null;
+      updateTab();
+      toast(`${t("تم تعيين")} ${offer.name}`, "good");
+    });
+  });
+  body.querySelectorAll("[data-drop]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const role = b.dataset.drop;
+      const m = cab[role];
+      cab[role] = null;
+      updateTab();
+      if (m) toast(`${t("تمت إقالة")} ${m.name}`);
+    });
+  });
+  // Searching a seat that is empty but has no offer yet.
+  body.querySelectorAll("[data-hire]").forEach((b) => {
+    b.addEventListener("click", () => {
+      scoutMinisters(p);
+      updateTab();
+    });
+  });
+}
+
+// What this specific minister does, in one readable line — the request asks for
+// the benefit to be stated, not just a stat block.
+function ministerEffectLine(m) {
+  const k = Math.max(0, Math.min(1, (m.expertise - 10) / 90));
+  const pct = (x) => arNum(Math.round(x * 100)) + "٪";
+  if (m.role === "military") {
+    return t("هجوم") + " +" + pct(k * 0.45) + " · " + t("خسائر أقل") + " " + pct(k * 0.25);
+  }
+  if (m.role === "economy") {
+    return t("دخل") + " +" + pct(k * 0.5) + " · " + t("سخط") + " -" + arNum(Math.round(k * 8));
+  }
+  if (m.role === "build") {
+    return t("بناء أرخص") + " " + pct(k * 0.35) + " · " + t("تجنيد") + " +" + pct(k * 0.2);
+  }
+  return t("يقوّي كل الوزراء") + " +" + pct(k * 0.12);
 }
 
 // Era-specific building names. The table is written in Arabic and translated
@@ -5249,13 +5321,6 @@ function showEnd(summary) {
   else sfx.lose();
   if (summary.result === "win") {
     profile.best = Math.max(profile.best, summary.share);
-    if (app.mode === "daily" && app.daily) {
-      const key = app.daily.dateKey;
-      if (profile.lastDaily !== key) {
-        profile.streak = (profile.streak || 0) + 1;
-        profile.lastDaily = key;
-      }
-    }
   }
   saveProfileMedals([...app.game.medals]);
   store.set(PROFIL_KEY, profile);
