@@ -1134,6 +1134,12 @@ export class Game {
   canDeclare(a, b) {
     if (!a || !b || !a.alive || !b.alive) return false;
     if (a.id === b.id) return false;
+    // A daily mission's camps are alliances, not just a starting line-up: two
+    // nations flying the same camp's banner never declare war on each other.
+    // Without this, allies drifted back into war with each other a minute into
+    // the mission (a neighbour was still a valid target for the AI's ordinary
+    // target list) and the player watched his own side fight itself.
+    if (this.duel && (a.duelSide || 0) !== 0 && a.duelSide === b.duelSide) return false;
     // A duel is two camps that will not sit at the same table: no treaty, no
     // alliance, no peace offer. The only end is a winner.
     if (this.duel && duelPeaceRefused(this, a, b)) return true;

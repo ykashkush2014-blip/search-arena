@@ -93,6 +93,47 @@ if (game) {
   game.checkGoal();
   ok(game.result === "win", "taking the other camp wins the mission", String(game.result));
 }
+// ---- campmates never fight each other ------------------------------------
+if (game) {
+  // Start a fresh mission and run it for a few minutes of game time: the
+  // reported bug was two nations of the same camp declaring war on each other
+  // about 40 seconds in, because the AI's ordinary target list still contained
+  // its own campmates.
+  const side = (n) => n.duelSide;
+  let traitors = 0;
+  let firstAt = null;
+  for (let i = 0; i < 600; i++) {
+    game.update(0.5);
+    for (const n of game.nations.values()) {
+      if (!n.alive) continue;
+      for (const id of n.war) {
+        const m = game.byId[id];
+        if (!m || !m.alive || m.id === n.id) continue;
+        if (side(n) === side(m)) {
+          traitors++;
+          if (firstAt == null) firstAt = game.time.toFixed(0);
+        }
+      }
+    }
+    if (traitors) break;
+  }
+  ok(traitors === 0, "campmates never go to war with each other", traitors ? `${traitors} pairs, first at ${firstAt}s` : "300s of game time");
+  // The mission must open framed on its continent, not on the whole planet.
+  const R = doc.getElementById("map")?.__renderer;
+  if (R) {
+    const w2 = R.world;
+    let land = 0, seen = 0;
+    for (let i = 0; i < w2.size; i++) {
+      if (w2.owner[i] < 0) continue;
+      land++;
+      const sx = ((i % w2.w) - R.cam.x) * R.cam.zoom;
+      const sy = (((i / w2.w) | 0) - R.cam.y) * R.cam.zoom;
+      if (sx >= 0 && sy >= 0 && sx <= R.viewW && sy <= R.viewH) seen++;
+    }
+    ok(seen / Math.max(1, land) > 0.4, "the mission opens on its own continent", `${Math.round((seen / land) * 100)}% of the region in frame`);
+  }
+}
+
 ok(errors.length === 0, "no uncaught errors", errors.join(" | "));
 
 console.log(fail ? `\n${fail} FAILED` : "\ndaily mission clean");

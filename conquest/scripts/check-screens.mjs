@@ -72,6 +72,36 @@ for (const lang of ["en", "ar"]) {
     else back();
     await sleep(400);
   }
+  // The picker must not inherit the map of the mode that ran before it. The
+  // reported bug: play a daily mission (one continent), go back, then open
+  // ordinary play — the picker came up on that continent with 52 countries and
+  // the rest of the world blacked out.
+  {
+    const cardList = [...doc.querySelectorAll("#mode-grid .mode-card")];
+    cardList[0].click();
+    await sleep(150);
+    doc.getElementById("btn-play").click();
+    await sleep(900);
+    const before = [...doc.querySelectorAll("#country-list .list-item")].length;
+    doc.getElementById("btn-back-menu")?.click();
+    await sleep(400);
+    // into a mission and straight back out
+    [...doc.querySelectorAll("#mode-grid .mode-card")][4].click();
+    await sleep(150);
+    doc.getElementById("btn-play").click();
+    await sleep(1600);
+    doc.getElementById("btn-abandon")?.click();
+    await sleep(500);
+    [...doc.querySelectorAll("#mode-grid .mode-card")][0].click();
+    await sleep(150);
+    doc.getElementById("btn-play").click();
+    await sleep(1000);
+    const after = [...doc.querySelectorAll("#country-list .list-item")].length;
+    ok(after === before && after > 100, `${lang}: ordinary play still lists the whole world after a mission`, `${before} then ${after}`);
+    doc.getElementById("btn-back-menu")?.click();
+    await sleep(300);
+  }
+
   // A real match: pick a country and play, then open every in-game panel.
   const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
   cards[0].click();

@@ -1019,8 +1019,20 @@ function defaultStartNation() {
 }
 
 function openCountrySelect(daily) {
-  if (!app.pickWorld) {
-    app.pickWorld = new World("world", app.era);
+  // The picker must show the map the mode will actually be played on. It used to
+  // reuse whatever `pickWorld` was already there, so after a daily mission (which
+  // loads one continent into the picker for its nation list) ordinary play opened
+  // the picker on that same continent — 52 countries instead of 236, with the
+  // rest of the world blacked out. The era matters too: the map switch resets the
+  // country list, and a stale map silently filtered it.
+  const wantPreset = daily ? "world" : app.preset || "world";
+  const wantEra = app.era || "modern";
+  const stale = !app.pickWorld || app.pickWorld.preset !== wantPreset || app.pickWorld.era !== wantEra;
+  if (stale) {
+    app.pickWorld = new World(wantPreset, wantEra);
+    app.pickRenderer = null;
+  }
+  if (!app.pickRenderer) {
     app.pickRenderer = new Renderer($("#pick-canvas"), app.pickWorld, pickStubGame(app.pickWorld));
     attachPickInput();
   }
@@ -2233,10 +2245,18 @@ function startDuel() {
       }
     }
   }
-  // Allies do not fight each other.
+  // Allies do not fight each other — and inside a camp they are actual allies,
+  // not merely non-belligerents: the AI will not declare on its own camp (see
+  // Game.canDeclare) and here they are bound as a defensive pact, so a member
+  // attacked by the other camp drags its campmates in.
   for (const n of game.nations.values()) {
     for (const m of game.nations.values()) {
-      if (n.id !== m.id && n.duelSide === m.duelSide) n.war.delete(m.id);
+      if (n.id === m.id || n.duelSide !== m.duelSide) continue;
+      n.war.delete(m.id);
+      n.ally.add(m.id);
+      m.ally.add(n.id);
+      n.allySince = n.allySince || {};
+      n.allySince[m.id] = 0;
     }
   }
   game.warVersion = (game.warVersion || 0) + 1;
@@ -3024,7 +3044,14 @@ function bootGame(game, prebuiltWorld) {
       const c = pl.def;
       app.renderer.cam.zoom = 3.4;
       if (game.mode === "history" || game.mode === "custom") fitPickBounds(pl);
-      else app.renderer.centerOn(c.x, c.y);
+      else if (game.mode === "duel") {
+        // A daily mission is fought on one continent, so the opening frame is
+        // the continent — not a 3.4x close-up of the player's capital on a world
+        // map (the screenshot's bug: the whole planet on screen while the
+        // mission is in Asia).
+        fitRegionBounds(app.renderer, game.world);
+        centerOnCell(app.renderer, game.world, c.x, c.y);
+      } else app.renderer.centerOn(c.x, c.y);
     }
     app.renderer.lastBaseAt = 0;
     app.renderer.renderBase(true);
@@ -3038,6 +3065,31 @@ function bootGame(game, prebuiltWorld) {
     requestAnimationFrame(loop);
   }
   if (!game.remote) store.del(STORE_KEY);
+}
+
+// Frame a whole region: the land that is actually in play (every cell owned by
+// a country on this map, which for a region world is the continent).
+function fitRegionBounds(renderer, world) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < x0) return;
+  renderer.fitTo({ x0, y0, x1, y1 }, 1);
+}
+
+// Put a country's centre at the middle of the screen without changing the zoom
+// the fit above chose.
+function centerOnCell(renderer, world, x, y) {
+  renderer.cam.x = x - renderer.viewW / (2 * renderer.cam.zoom);
+  renderer.cam.y = y - renderer.viewH / (2 * renderer.cam.zoom);
+  renderer.clampCam();
 }
 
 function fitPickBounds(n) {
