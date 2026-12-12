@@ -44,6 +44,11 @@ export const arena = {
   lastEnd: null,
 };
 
+// The store the Arena screen was opened with. `connectMatch` runs from a timer,
+// long after the click that started the search, so it cannot rely on a closure
+// for the one thing a retry needs.
+let arenaStore = null;
+
 export function arenaProfile(store) {
   return loadProfile(store);
 }
@@ -199,6 +204,7 @@ function resetFoundPanel() {
 // ------------------------------------------------------------ the search ---
 
 export async function openArena(store, hooks = {}) {
+  arenaStore = store;
   arena.open = true;
   arena.cancelled = false;
   arena.lastEnd = null;
@@ -297,7 +303,7 @@ export async function findArenaMatch(store, profile) {
       row = null;
     }
     if (arena.cancelled || arena.phase !== "searching") return;
-    if (row) return onPaired(row, profile);
+    if (row) return onPaired(row, profile, store);
     const waited = Math.round((Date.now() - started) / 1000);
     setLog(
       waited < 8
@@ -309,7 +315,7 @@ export async function findArenaMatch(store, profile) {
   arena.pollTimer = setTimeout(tick, 400);
 }
 
-async function onPaired(row, profile) {
+async function onPaired(row, profile, store = null) {
   // Stop polling the queue the moment a match exists: a player who is already
   // paired must not keep looking for a second opponent.
   clearTimeout(arena.pollTimer);
@@ -341,10 +347,10 @@ async function onPaired(row, profile) {
     return;
   }
   showFound(setup, foe);
-  showCountdown(3, () => connectMatch(row, setup, profile));
+  showCountdown(3, () => connectMatch(row, setup, profile, store));
 }
 
-async function connectMatch(row, setup, profile) {
+async function connectMatch(row, setup, profile, store) {
   setPhaseUI("connecting");
   setLog(lang("أوصّل الخط بينكما…", "connecting you both…"));
   const host = arena.role === "host";
@@ -401,6 +407,20 @@ async function connectMatch(row, setup, profile) {
     // the one that keeps a dead match alive for the reuse window. Either side
     // cleaning up ends the match for both.
     await dropMatch(row.id);
+    // And go straight back to searching. A handshake can fail for reasons that
+    // have nothing to do with the opponent (a blocked TURN relay, a flaky line),
+    // and leaving the player on an idle screen after fourteen seconds of waiting
+    // turns one bad connection into a dead end. The flat 1.5 s pause keeps this
+    // from turning into a hot loop if the failure is systematic.
+    if (arena.open && !arena.cancelled) {
+      setTimeout(() => {
+        if (arena.phase === "idle" && arena.open && !arena.cancelled) {
+          // Re-enter with a freshly read profile: the rating may have moved.
+          const st = store || arenaStore;
+          if (st) findArenaMatch(st, loadProfile(st));
+        }
+      }, 1500);
+    }
   }
 }
 

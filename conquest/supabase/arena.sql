@@ -114,27 +114,21 @@ begin
      set at = now()
    where player_id = p_player and tab_id = p_tab;
 
-  select * into me from public.arena_queue
-   where player_id = p_player and tab_id = p_tab;
-
-  -- Not in the queue (a retried poll after a cancel, or a stale tab).
-  if not found then
-    return;
-  end if;
-
-  -- Already paired? Reuse the existing match so a dropped poll response does not
-  -- cost the player his opponent.
+  -- "Have I already been paired?" MUST be asked before "am I still queued?".
   --
-  -- This *has* to be keyed on the tab, not just the player. The host is the
-  -- older row, so a player with two tabs can be host in one and guest in the
-  -- other; keyed on the player id, the second tab was handed the first tab's
-  -- match and then sat waiting fourteen seconds for an offer that only it could
-  -- have produced — the match could never start, by construction.
+  -- Pairing deletes both players' queue rows the moment it creates the match, so
+  -- the first player to poll again finds no row of his own — and the old order
+  -- returned at exactly that point, so he was never told about the match that
+  -- had just been made for him. One side went to the countdown and sat on
+  -- "أوصّل الخط بينكما…" waiting for an offer from a player who was never told
+  -- he had an opponent; that player kept searching, alone, in a queue he was no
+  -- longer in. That is precisely the pair of screens in the report.
   --
-  -- A match is only reusable while it is actually in flight. Once the row's own
-  -- side has filled in its half of the handshake there is nothing left to
-  -- answer, and handing it back would trap the player in a match that is already
-  -- running on another device.
+  -- Keyed on the tab, not just the player: the host is the older queue row, so a
+  -- player with two tabs can be host in one and guest in the other, and keying
+  -- on the player id alone made each tab wait for a message only the other tab
+  -- could send. A match is reusable only while this side has not yet filled in
+  -- its own half of the handshake, and only while it is recent.
   return query
     select m.id, m.host, m.guest, m.host_rating, m.guest_rating, m.offer, m.answer, m.host_ready
       from public.arena_match m
@@ -144,6 +138,15 @@ begin
      order by m.created_at desc
      limit 1;
   if found then
+    return;
+  end if;
+
+  select * into me from public.arena_queue
+   where player_id = p_player and tab_id = p_tab;
+
+  -- Not in the queue and not in a match: a retried poll after a cancel, or a
+  -- tab that expired. Nothing to do.
+  if not found then
     return;
   end if;
 

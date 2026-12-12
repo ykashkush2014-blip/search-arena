@@ -260,6 +260,16 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
   // out of the queue silently and can never be matched.
   ok(/update public\.arena_queue\s+set at = now\(\)/.test(sql),
     "a player who keeps polling keeps his place in the queue");
+
+  // The single worst bug in the whole mode: pairing deletes both queue rows, so
+  // the player who was paired *by someone else* has no row of his own. Asking
+  // "am I still queued?" before "am I already paired?" made him return empty,
+  // so he was never told he had an opponent — one side sat on "connecting…"
+  // waiting for an offer from a player who was still searching alone.
+  const pairedAt = sql.indexOf("m.answer is null");
+  const queuedAt = sql.indexOf("select * into me from public.arena_queue");
+  ok(pairedAt > 0 && queuedAt > 0 && pairedAt < queuedAt,
+    "a player is told about his match before he is checked for a queue row");
 }
 
 // ------------------------------------------------------------- the guest ---
