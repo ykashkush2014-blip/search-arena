@@ -2984,14 +2984,35 @@ function campTintSet(game) {
   for (const n of game.nations.values()) {
     if (n.duelSide === 1 || n.duelSide === 2) sides.set(n.id, n.duelSide);
   }
+  // One leader per side, guaranteed distinct: the nation this client commands
+  // for side 1, and a nation on the *other* side for side 2.
+  // The player's own nation leads side 1 wherever we can identify it: on a
+  // mirror that is `player()` (the seat's nation), in ordinary play the checked
+  // nation. Only fall back to "any nation on side 1" when neither is set.
+  const me = game.player?.()?.id ?? game.playerId;
+  const leader =
+    me != null && sides.get(me) === 1
+      ? me
+      : [...sides.entries()].find(([, s]) => s === 1)?.[0] ?? -1;
+  const declared = game.duel?.rivalId;
+  const rival =
+    declared != null && declared !== leader && sides.get(declared) === 2
+      ? declared
+      : [...sides.entries()].find(([, s]) => s === 2)?.[0] ?? -1;
   return {
     sides,
     mine: [238, 198, 96],
     theirs: [206, 74, 68],
     line: "#ffe9a8",
     tintLeader: 0.16,
-    leader: game.nations.get(game.playerId)?.id ?? [...game.nations.values()].find((n) => n.isPlayer)?.id ?? -1,
-    rival: game.duel?.rivalId ?? -1,
+    leader,
+    // `leader` and `rival` decide which two nations keep their own colour instead
+    // of wearing the camp's. They must be *different* nations: on a mirror
+    // `game.playerId` is not always this seat's nation, and `rivalId` is the
+    // opponent's — so the same id could land in both slots. When it did, the
+    // opponent's whole half kept its own green and the map read as one camp
+    // owning everything (the reported 99%/1% board).
+    rival,
   };
 }
 

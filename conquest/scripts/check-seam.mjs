@@ -67,6 +67,60 @@ for (const zoom of [1.6, 3.2, 6]) {
   ok(worstRow < 0.06, `zoom ${zoom}: no pink band across the map`,
     `worst row ${worstY} is ${(worstRow * 100).toFixed(0)}% pink`);
 }
+
+// ------------------------------------------------ the arena board itself ---
+// The reported picture was an arena match: two halves of Africa, and a pink
+// line straight across the cut. This case is *not* the same as the camps above:
+// an arena mirror can paint the seam before the camp message lands, so the
+// border wash has no camp map to consult. The fix has to work on the halves the
+// game keeps, which is what this renders.
+{
+  const w2 = new World("africa", "modern");
+  const g2 = new Game({ world: w2, era: "modern", mode: "arena", goal: 0.5, onlineMode: "duel" });
+  const ids = [...new Set(Array.from(w2.owner).filter((o) => o >= 0))];
+  const nA = g2.byId[ids[0]];
+  const nB = g2.byId[ids[1]];
+  // two halves, exactly as mergeCamps leaves the board
+  let cut = w2.h / 2;
+  for (let i = 0; i < w2.size; i++) {
+    if (w2.owner[i] < 0) continue;
+    w2.owner[i] = ((i / w2.w) | 0) < cut ? ids[0] : ids[1];
+  }
+  nA.duelSide = 1;
+  nB.duelSide = 2;
+  nA.war.add(nB.id);
+  nB.war.add(nA.id);
+  g2.warVersion++;
+  const cv = createCanvas(1512, 800);
+  const c2 = cv.getContext("2d");
+  const rr = new Renderer({ canvas: cv, getContext: () => c2, width: 1512, height: 800, getBoundingClientRect: () => ({ width: 1512, height: 800 }) }, w2, g2);
+  rr.viewW = 1512; rr.viewH = 800;
+  // NB: no setCamps() — this is the state the bug was reported in.
+  let bx0 = 1e9, by0 = 1e9, bx1 = -1, by1 = -1;
+  for (let i = 0; i < w2.size; i++) {
+    if (w2.owner[i] < 0) continue;
+    const x = i % w2.w, y = (i / w2.w) | 0;
+    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+    if (y < by0) by0 = y; if (y > by1) by1 = y;
+  }
+  rr.fitTo({ x0: bx0, y0: by0, x1: bx1, y1: by1 }, 1);
+  rr.renderBase(true); rr.render();
+  const dd = c2.getImageData(0, 0, 1512, 800).data;
+  let worst = 0, at = -1;
+  for (let y = 0; y < 800; y++) {
+    let pink = 0, land = 0;
+    for (let x = 0; x < 1512; x++) {
+      const i = (y * 1512 + x) * 4, R = dd[i], G = dd[i + 1], B = dd[i + 2];
+      if (R + G + B < 90) continue;
+      land++;
+      if (R > G + 25 && B > G + 5) pink++;
+    }
+    if (land > 1512 * 0.3 && pink / land > worst) { worst = pink / land; at = y; }
+  }
+  ok(worst < 0.06, "an arena board with no camp map yet: the cut is not a red border",
+    `worst row ${at} is ${(worst * 100).toFixed(0)}% pink`);
+}
+
 fs.writeFileSync(new URL("../dist/_seam.png", import.meta.url), canvas.toBuffer("image/png"));
 console.log(fail ? `\n${fail} FAILED` : "\nseam clean");
 process.exit(fail ? 1 : 0);

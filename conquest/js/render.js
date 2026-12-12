@@ -601,11 +601,24 @@ export class Renderer {
       // rendering artefact straight across the continent (the reported line).
       // The seam is drawn on purpose by drawCampsOverlay instead, so the red
       // wash is skipped exactly there.
+      // Two cases, and both must be covered because the camp map is not
+      // always there when the seam is painted (a mirror can boot before the
+      // camp message arrives):
+      //   * the camps are known and these two cells are on opposite sides;
+      //   * or the two cells are the two *halves* of a duel — which is the
+      //     same thing, expressed on the sides the game itself keeps.
       const campsHere = this.camps && this.camps.sides;
       if (campsHere && o >= 0 && o2 >= 0) {
         const a = campsHere.get(o);
         const b2 = campsHere.get(o2);
         if (a && b2 && a !== b2) { front = true; return; }
+      }
+      if (!campsHere && o >= 0 && o2 >= 0) {
+        const na = game.byId ? game.byId[o] : null;
+        const nb = game.byId ? game.byId[o2] : null;
+        const sa = na && na.duelSide;
+        const sb = nb && nb.duelSide;
+        if (sa && sb && sa !== sb) { front = true; return; }
       }
       if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };

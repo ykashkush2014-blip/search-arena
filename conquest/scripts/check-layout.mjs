@@ -103,6 +103,34 @@ for (const [W, H] of [[1512, 800], [1200, 700]]) {
   ok(rigid.length === 0, `${at}: every chip can shrink`, rigid.map((e) => e.id || e.className).join(" "));
   ok(win.getComputedStyle(hud).overflow !== "visible" || win.getComputedStyle(hud).flexWrap === "wrap",
     `${at}: the bar contains its row instead of spilling it`);
+
+  // ---- the bottom bar cannot run off the screen ----
+  // It is anchored to the window edge, so if its content outgrows the space
+  // there is nothing below it to scroll: the cards were cut in half.
+  const bottom = doc.querySelector(".hud-bottom");
+  const bst = win.getComputedStyle(bottom);
+  ok(bst.maxHeight && bst.maxHeight !== "none",
+    `${at}: the bottom bar is height-capped`, bst.maxHeight);
+  ok(bst.overflowY === "auto" || bst.overflowY === "scroll",
+    `${at}: and scrolls instead of running off screen`, bst.overflowY);
+
+  // ---- a build card's two-line description is not clipped ----
+  doc.querySelector('#tabs .tab[data-tab="empire"]').click();
+  await new Promise((r) => setTimeout(r, 250));
+  const desc = doc.querySelector(".bcard .desc");
+  ok(!!desc, `${at}: build cards have a description`);
+  if (desc) {
+    const ds = win.getComputedStyle(desc);
+    ok(ds.maxHeight && ds.maxHeight !== "none",
+      `${at}: the description is clamped to a fixed height`, ds.maxHeight);
+    // an em-based height follows the font; a px height does not, and that was
+    // the bug when the readable-type floor raised the font size
+    // two lines of the card's own font, whatever that font is
+    const fontPx = parseFloat(ds.fontSize);
+    ok(parseFloat(ds.maxHeight) >= fontPx * 2.6,
+      `${at}: and fits two lines of its own font`,
+      `${ds.maxHeight} at ${ds.fontSize}`);
+  }
   win.close();
 }
 

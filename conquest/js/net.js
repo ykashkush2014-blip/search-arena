@@ -836,12 +836,20 @@ export class NetMirror {
       n.alive = false;
       n.war = new Set();
       n.ally = new Set();
+      n.duelSide = 0;
     });
     for (const s of state.seats || []) {
       const n = s.nationId != null ? game.byId[s.nationId] : null;
       if (!n) continue;
       n.isPlayer = true;
       n.seat = s.seat;
+      // Which half this seat owns. The camp colours are painted from
+      // `duelSide` (campTintSet), and this field is a property of the *game*,
+      // not of the wire, so the mirror has to rebuild it: the guest is seat 0
+      // or 1, everyone else stands on one side or the other. Without this the
+      // mirror had no sides at all, and an Arena map painted as an ordinary
+      // world with a red war border where the two halves meet.
+      n.duelSide = s.seat === 1 ? 2 : 1;
       n.alive = s.alive !== false;
       n.army = s.army || 0;
       n.cells = s.cells != null ? s.cells : world.cellCount[n.id] || 0;

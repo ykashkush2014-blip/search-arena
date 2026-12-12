@@ -1159,6 +1159,9 @@ input, select { font-family: inherit; }
 /* bottom hud */
 .hud-bottom {
   position: absolute; bottom: 0; left: 0; right: 0;
+  /* Anchored to the window edge: content that outgrows the space must scroll
+     inside the bar, never run off the bottom of the screen. */
+  max-height: 66vh; overflow-y: auto; overscroll-behavior: contain;
   background: linear-gradient(0deg, rgba(6,10,17,0.96), rgba(6,10,17,0.72) 70%, transparent);
   padding: 6px 10px 8px;
   z-index: 12;
@@ -1214,10 +1217,13 @@ input, select { font-family: inherit; }
   border-radius: 5px; padding: 0 4px; margin-inline-start: 3px; flex: 0 0 auto;
 }
 .bcard .desc {
-  font-size: 9.5px; color: var(--muted); line-height: 1.35;
-  /* two lines maximum, ellipsis instead of a hard cut mid-glyph */
+  color: var(--muted); line-height: 1.35;
+  /* two lines maximum, ellipsis instead of a hard cut mid-glyph. The height is
+     in em, not px: when the readable-type floor raised this font the fixed
+     26px no longer fitted two lines and clipped the second one mid-glyph. */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden; text-overflow: ellipsis; min-height: 26px;
+  overflow: hidden; text-overflow: ellipsis;
+  min-height: 2.7em; max-height: 2.7em;
 }
 .bcard .bh { min-width: 0; }
 .bcard .bh > span, .bcard .bh { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -10918,11 +10924,24 @@ class Renderer {
       // rendering artefact straight across the continent (the reported line).
       // The seam is drawn on purpose by drawCampsOverlay instead, so the red
       // wash is skipped exactly there.
+      // Two cases, and both must be covered because the camp map is not
+      // always there when the seam is painted (a mirror can boot before the
+      // camp message arrives):
+      //   * the camps are known and these two cells are on opposite sides;
+      //   * or the two cells are the two *halves* of a duel — which is the
+      //     same thing, expressed on the sides the game itself keeps.
       const campsHere = this.camps && this.camps.sides;
       if (campsHere && o >= 0 && o2 >= 0) {
         const a = campsHere.get(o);
         const b2 = campsHere.get(o2);
         if (a && b2 && a !== b2) { front = true; return; }
+      }
+      if (!campsHere && o >= 0 && o2 >= 0) {
+        const na = game.byId ? game.byId[o] : null;
+        const nb = game.byId ? game.byId[o2] : null;
+        const sa = na && na.duelSide;
+        const sb = nb && nb.duelSide;
+        if (sa && sb && sa !== sb) { front = true; return; }
       }
       if (o2 >= 0 && n && n.war && n.war.has(o2)) war = true;
     };
@@ -14741,12 +14760,20 @@ class NetMirror {
       n.alive = false;
       n.war = new Set();
       n.ally = new Set();
+      n.duelSide = 0;
     });
     for (const s of state.seats || []) {
       const n = s.nationId != null ? game.byId[s.nationId] : null;
       if (!n) continue;
       n.isPlayer = true;
       n.seat = s.seat;
+      // Which half this seat owns. The camp colours are painted from
+      // `duelSide` (campTintSet), and this field is a property of the *game*,
+      // not of the wire, so the mirror has to rebuild it: the guest is seat 0
+      // or 1, everyone else stands on one side or the other. Without this the
+      // mirror had no sides at all, and an Arena map painted as an ordinary
+      // world with a red war border where the two halves meet.
+      n.duelSide = s.seat === 1 ? 2 : 1;
       n.alive = s.alive !== false;
       n.army = s.army || 0;
       n.cells = s.cells != null ? s.cells : world.cellCount[n.id] || 0;
@@ -21162,14 +21189,35 @@ function campTintSet(game) {
   for (const n of game.nations.values()) {
     if (n.duelSide === 1 || n.duelSide === 2) sides.set(n.id, n.duelSide);
   }
+  // One leader per side, guaranteed distinct: the nation this client commands
+  // for side 1, and a nation on the *other* side for side 2.
+  // The player's own nation leads side 1 wherever we can identify it: on a
+  // mirror that is `player()` (the seat's nation), in ordinary play the checked
+  // nation. Only fall back to "any nation on side 1" when neither is set.
+  const me = game.player?.()?.id ?? game.playerId;
+  const leader =
+    me != null && sides.get(me) === 1
+      ? me
+      : [...sides.entries()].find(([, s]) => s === 1)?.[0] ?? -1;
+  const declared = game.duel?.rivalId;
+  const rival =
+    declared != null && declared !== leader && sides.get(declared) === 2
+      ? declared
+      : [...sides.entries()].find(([, s]) => s === 2)?.[0] ?? -1;
   return {
     sides,
     mine: [238, 198, 96],
     theirs: [206, 74, 68],
     line: "#ffe9a8",
     tintLeader: 0.16,
-    leader: game.nations.get(game.playerId)?.id ?? [...game.nations.values()].find((n) => n.isPlayer)?.id ?? -1,
-    rival: game.duel?.rivalId ?? -1,
+    leader,
+    // `leader` and `rival` decide which two nations keep their own colour instead
+    // of wearing the camp's. They must be *different* nations: on a mirror
+    // `game.playerId` is not always this seat's nation, and `rivalId` is the
+    // opponent's — so the same id could land in both slots. When it did, the
+    // opponent's whole half kept its own green and the map read as one camp
+    // owning everything (the reported 99%/1% board).
+    rival,
   };
 }
 

@@ -413,6 +413,46 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     ok(mate?.mode === "duel", "  as a two-camp match", String(mate?.mode));
     ok(!!mate?.duel?.camps, "  with the camps on its map");
     ok(!!doc.getElementById("map")?.__app?.renderer?.camps, "  and the two colours painted");
+    // The guest renders the host's world, and the camp colours are painted from
+    // `duelSide` — a field the mirror has to rebuild from the seats, because it
+    // is not on the wire. It was not rebuilt: the guest's nations all had 0, so
+    // campTintSet() produced an empty side map and the Arena map painted as an
+    // ordinary world, with the red *war* border drawing the seam between the
+    // halves as a pink line across the continent (the reported screenshot).
+    const sided = mate ? [...mate.nations.values()].filter((n) => n.duelSide) : [];
+    ok(sided.length >= 2, "  every nation on the guest's map knows its half", String(sided.length));
+    ok(new Set(sided.map((n) => n.duelSide)).size === 2,
+      "  and both halves are present", JSON.stringify([...new Set(sided.map((n) => n.duelSide))]));
+    ok(doc.getElementById("map")?.__app?.renderer?.camps?.sides?.size >= 2,
+      "  so the two camp colours actually paint",
+      String(doc.getElementById("map")?.__app?.renderer?.camps?.sides?.size));
+    // Two sides is not enough — the two sides have to be *different colours*.
+    // `leader` and `rival` (the two nations that keep their own colour) were
+    // resolved from `game.playerId` and `rivalId`, which on a mirror can be the
+    // same nation: then one whole half kept its own colour and the board read
+    // as a single camp owning the entire map.
+    const rc = doc.getElementById("map")?.__app?.renderer;
+    ok(rc?.camps?.leader !== rc?.camps?.rival,
+      "  the two sides keep two different nations' colours",
+      `${rc?.camps?.leader} vs ${rc?.camps?.rival}`);
+    // and measure it: the mean colour of each half, straight from the cell buffer
+    if (mate && rc?.cellBuf) {
+      const bySide = { 1: [0, 0, 0, 0], 2: [0, 0, 0, 0] };
+      for (let i = 0; i < mate.world.size; i++) {
+        const s = rc.camps?.sides?.get(mate.world.owner[i]);
+        if (!s) continue;
+        const b = i * 4;
+        bySide[s][0] += rc.cellBuf[b]; bySide[s][1] += rc.cellBuf[b + 1];
+        bySide[s][2] += rc.cellBuf[b + 2]; bySide[s][3]++;
+      }
+      const mean = (s) => bySide[s].slice(0, 3).map((v, k) => Math.round(v / Math.max(1, bySide[s][3])));
+      const [a, b2] = [mean(1), mean(2)];
+      const dist = Math.hypot(a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]);
+      ok(bySide[1][3] > 1000 && bySide[2][3] > 1000,
+        "  both halves carry land", `${bySide[1][3]} / ${bySide[2][3]}`);
+      ok(dist > 90, "  and they are painted in clearly different colours",
+        `rgb(${a}) vs rgb(${b2}) = ${Math.round(dist)}`);
+    }
     const mine = mate?.player();
     const cells = mate ? [...mate.nations.values()].reduce((n, x) => n + x.cells, 0) : 0;
     ok(!!mine && mine.cells > 0 && cells > 0, "  the guest's half has land on it", `${mine?.cells} of ${cells}`);
