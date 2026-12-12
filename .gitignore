@@ -3,3 +3,17 @@
 __pycache__/
 .env
 .venv/
+
+# one-off deploy payloads
+.deploy/
+
+# local scratch harnesses (render previews, jsdom boot checks)
+/_*.mjs
+/_crops/
+/node_modules/
+/package.json
+/package-lock.json
+
+# render-preview images from local harnesses (not part of the deliverable)
+/_shots/
+conquest/dist/_seam.png

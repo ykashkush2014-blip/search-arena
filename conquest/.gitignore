@@ -1,0 +1,17 @@
+
+# local test harness artifacts
+__harness_*.mjs
+
+# test harnesses and their installed deps are not part of the deliverable
+.smoketest/
+node_modules/
+package.json
+package-lock.json
+
+# dev-only render previews
+_crops-*.png
+/_shots/
+/_crop*.mjs
+_shot-*.mjs
+/_t-*.mjs
+/_check-*.mjs

@@ -1,0 +1,753 @@
+<!doctype html>
+<!-- English is the default language (CrazyGames requires it; Arabic is a
+     setting). js/i18n.js rewrites lang/dir at import time from the saved
+     choice, so an Arabic player still gets rtl before anything paints. -->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0a1220" />
+<title>Conquest.io — World Domination</title>
+<!-- The CrazyGames SDK must be a real <script> tag in <head>, not injected by
+     JavaScript later: their launch checker looks for the tag itself, and with
+     the runtime-injected version it reports "Gameplay Start: not detected"
+     even though gameplayStart() is being called correctly. defer keeps it off
+     the critical path, and js/crazygames.js still treats a missing SDK as a
+     no-op (a downloaded file, or an offline machine, never sees this load). -->
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ============================ MAIN MENU ============================ -->
+  <section class="screen" id="screen-menu">
+    <div class="bg-map"></div>
+    <div class="menu-wrap">
+      <header class="brand">
+        <div class="brand-mark">
+          <span class="crown">♛</span>
+        </div>
+        <h1 class="title">Conquest<span class="io">.io</span></h1>
+        <p class="tagline">ابدأ من حدود دولة حقيقية… واحتلّ العالم</p>
+      </header>
+
+      <div class="mode-grid" id="mode-grid"></div>
+
+      <!-- One sentence in the first seconds: what you do, and the order to do
+           it in. Players who bounce at the menu never open "How to play". -->
+      <p class="menu-hint" id="menu-hint">اختر دولتك على الخريطة، ابنِ مصنعًا، ثم وسّع حدودك.</p>
+
+      <div class="menu-actions">
+        <button class="btn ghost" id="btn-continue" hidden>
+          <span class="k">متابعة</span><small>استئناف آخر معركة</small>
+        </button>
+        <!-- One way in: pick your country, then play. The old "start instantly"
+             button is gone — it dropped the player into a random nation, which
+             made the first click skip the only choice that matters. -->
+        <button class="btn gold" id="btn-play">العب</button>
+        <button class="btn ghost" id="btn-medals">
+          <span class="k">الأوسمة</span>
+          <small id="medal-count">0 / 19</small>
+        </button>
+        <button class="btn ghost" id="btn-profession"><span class="k">المهنة</span> <small id="prof-chip">🏗️ بنّاء</small></button>
+        <button class="btn ghost" id="btn-howto">كيف تلعب</button>
+        <!-- The lesson is skippable and never repeats on its own, so it needs a
+             door that is not the first run. -->
+        <button class="btn ghost" id="btn-replay-lesson">الدرس التعليمي</button>
+      </div>
+
+      <footer class="menu-foot">
+        <span>خريطة حقيقية • 236 دولة • 5 عصور • وضع الدبلوماسية</span>
+        <span class="menu-ver" id="build-stamp">نسخة 2026-11-21 · مجلس الوزراء</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ============================ LESSON ============================== -->
+  <!-- First run: the lesson comes before the menu, not after it. Six screens,
+       four of them hands-on against a live map, skippable from the first frame.
+       Finishing (or skipping) it drops the player on the main menu with the
+       profession choice waiting there. -->
+  <section class="screen lesson" id="screen-lesson" hidden>
+    <div class="lesson-wrap">
+      <header class="lesson-head">
+        <div class="lesson-brand"><span class="crown">♛</span> <b id="lesson-brand">الدرس الأول</b></div>
+        <div class="lesson-dots" id="lesson-dots"></div>
+        <button class="btn ghost" id="lesson-skip" type="button">تخطّي الدرس</button>
+      </header>
+      <div class="lesson-body" id="lesson-body"></div>
+      <footer class="lesson-foot">
+        <button class="btn ghost" id="lesson-back" type="button">السابق</button>
+        <div class="lesson-hint" id="lesson-hint"></div>
+        <button class="btn gold" id="lesson-next" type="button">التالي</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- A small live map used by the map-based lesson pages. -->
+  <section class="screen lesson-map" id="screen-lesson-map" hidden>
+    <canvas id="lesson-canvas"></canvas>
+  </section>
+
+  <!-- ========================= COUNTRY SELECT ========================= -->
+  <section class="screen" id="screen-country" hidden>
+    <div class="select-head">
+      <button class="icon-btn" id="btn-back-menu">→</button>
+      <div>
+        <h2 id="select-title">اختر دولتك</h2>
+        <p id="select-sub">كل دولة لها حدودها الحقيقية وصعوبتها الخاصة</p>
+      </div>
+      <div class="spacer"></div>
+      <!-- The one-click path: a nation is preselected, so this starts a match
+           immediately and the list is only there to change your mind. -->
+      <button class="btn gold play-now" id="btn-play-now"><i class="ico">▶</i><span>العب</span></button>
+      <div class="filters">
+        <select id="era-select" class="select"></select>
+        <select id="map-select" class="select"></select>
+        <select id="ai-select" class="select"></select>
+        <select id="goal-select" class="select"></select>
+      </div>
+    </div>
+
+    <div class="select-body">
+      <aside class="country-list">
+        <div class="search-row">
+          <input id="country-search" class="search" placeholder="ابحث عن دولة…" />
+          <button class="icon-btn" id="btn-random" title="اختيار عشوائي">🎲</button>
+        </div>
+        <div class="list" id="country-list"></div>
+      </aside>
+      <div class="map-pick">
+        <canvas id="pick-canvas"></canvas>
+        <div class="pick-hint">اضغط أي دولة على الخريطة لاختيارها</div>
+      </div>
+      <aside class="country-card" id="country-card">
+        <div class="card-empty">لم تختر دولة بعد</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ========================== CUSTOM NATION ========================== -->
+  <!-- Draw your own country on the real map: a spot, a size, a shape, a name,
+       a flag and a strength. Everything here is local; the result is one extra
+       nation on the world map, played like any other. -->
+  <section class="screen" id="screen-custom" hidden>
+    <div class="select-head">
+      <button class="icon-btn" id="btn-custom-back">→</button>
+      <div>
+        <h2 id="custom-title">أنشئ دولتك</h2>
+        <p id="custom-sub">ارسم حدودها بالفرشاة على الخريطة، وسمّها وارفع علمها وحدّد قوتها</p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn gold play-now" id="btn-custom-play"><i class="ico">▶</i><span>العب بدولتي</span></button>
+    </div>
+    <div class="select-body custom-body">
+      <aside class="custom-panel">
+        <div class="cp-group">
+          <label class="cp-label" for="custom-name">اسم الدولة</label>
+          <input id="custom-name" class="search" maxlength="22" placeholder="مملكة الصحراء" autocomplete="off" />
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">العلم</span>
+          <div class="flag-preview"><canvas id="custom-flag" width="150" height="96"></canvas></div>
+          <div class="seg-row flag-src-row" id="custom-flag-src">
+            <button class="seg" data-src="paint">تصميم</button>
+            <button class="seg" data-src="file">ملف صور</button>
+            <button class="seg" data-src="world">علم دولة</button>
+          </div>
+          <input id="custom-flag-file" type="file" accept="image/*" hidden />
+          <button class="btn ghost" id="btn-flag-file">📁 اختر صورة العلم</button>
+          <div class="seg-row" id="custom-flag-world-row" hidden>
+            <input id="custom-flag-search" class="search" placeholder="ابحث عن دولة…" autocomplete="off" />
+            <button class="btn ghost" id="btn-custom-flag-random" title="علم عشوائي">🎲</button>
+          </div>
+          <div class="flag-grid" id="custom-flag-grid" hidden></div>
+          <div class="emblem-row" id="custom-emblems"></div>
+          <div class="hue-row" id="custom-hues"></div>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label">مساحة الدولة</span>
+          <div class="stat" id="custom-area">١٢ خلية</div>
+          <p class="cp-hint" id="custom-draw-hint">ارسم حدود دولتك بالفرشاة على الخريطة — يمكنك المرور فوق عدة دول، واليابسة فقط تُرسم. 🖱️ يمين للتكبير، تغيير الحجم.</p>
+          <div class="cp-group" style="gap:6px">
+            <label class="cp-label" for="custom-size">حجم الفرشاة</label>
+            <input id="custom-size" class="range" type="range" min="0" max="14" step="1" value="2" />
+            <div class="cp-value" id="custom-size-label">—</div>
+          </div>
+          <label class="cp-label" for="custom-area-size">حجم تلقائي (ملء أو حوصلة)</label>
+          <input id="custom-area-size" class="range" type="range" min="24" max="26000" step="1" value="1200" />
+          <button class="btn ghost" id="btn-custom-grow">⤢ كبّر الرسم بنفس الشكل</button>
+          <div class="seg-row" id="custom-shapes">
+            <button class="seg" data-shape="round">دائري</button>
+            <button class="seg" data-shape="long">ممتد</button>
+            <button class="seg" data-shape="wild">وعر</button>
+          </div>
+          <div class="seg-row">
+            <button class="btn ghost" id="btn-custom-undo">↶ تراجع</button>
+            <button class="btn ghost" id="btn-custom-clear">✕ امسح الرسم</button>
+          </div>
+          <button class="btn ghost" id="btn-custom-reroll">شكل آخر 🎲</button>
+        </div>
+        <div class="cp-group">
+          <span class="cp-label" for="custom-power">القوة (سقف الجيش بالبداية)</span>
+          <input id="custom-power" class="search power-input" inputmode="numeric" maxlength="12" placeholder="1000000" autocomplete="off" />
+          <div class="seg-row power-presets" id="custom-power-presets"></div>
+          <p class="cp-hint" id="custom-strength-hint">اكتب أي عدد تريده — مليون جندي أو مئة. القوة ترفع سقف جيشك وذهبك وتجنيدك طوال المباراة، وليست مكافأة بداية فقط.</p>
+        </div>
+      </aside>
+      <div class="map-pick custom-map">
+        <canvas id="custom-canvas"></canvas>
+        <div class="pick-hint" id="custom-hint">اسحب على اليابسة لترسم حدود دولتك — 🖱️ يمين للتحريك، عجلة الفأرة للتكبير</div>
+      </div>
+      <aside class="country-card" id="custom-card">
+        <div class="card-empty">لم تُحدَّد الأرض بعد</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============================== ARENA ============================== -->
+  <!-- Ranked head-to-head: press search, wait for a stranger, the computer
+       picks a continent, each of you holds half of it, one wins and both
+       ratings move. No account, no lobby, no code to paste. -->
+  <section class="screen arena" id="screen-arena" hidden>
+    <div class="arena-bg"></div>
+    <div class="arena-wrap">
+      <header class="online-head">
+        <button class="icon-btn" id="btn-arena-back">→</button>
+        <div>
+          <h2>ساحة الأبطال</h2>
+          <p>مباراة تصنيفية ضد لاعب حقيقي — قارة عشوائية، نصفها لك ونصفها له</p>
+        </div>
+      </header>
+
+      <!-- your card -->
+      <div class="arena-me" id="arena-me">
+        <div class="arena-avatar" id="arena-avatar">🌱</div>
+        <div class="arena-idcol">
+          <div class="arena-name" id="arena-name">قائد</div>
+          <div class="arena-title" id="arena-title">مبتدئ</div>
+        </div>
+        <div class="arena-rating">
+          <b id="arena-rating">1000</b>
+          <small id="arena-record">0 فوز · 0 خسارة</small>
+        </div>
+      </div>
+
+      <!-- search -->
+      <div class="arena-search" id="arena-search">
+        <button class="btn gold big" id="btn-arena-find">⚔️ ابحث عن خصم</button>
+        <p class="arena-hint" id="arena-hint">اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.</p>
+        <div class="arena-scan" id="arena-scan" hidden>
+          <div class="arena-radar"><i></i><i></i><i></i></div>
+          <div class="arena-scan-txt" id="arena-scan-txt">أبحث عن خصم…</div>
+          <button class="btn" id="btn-arena-cancel">إلغاء</button>
+        </div>
+        <div class="arena-found" id="arena-found" hidden>
+          <div class="arena-vs">
+            <div class="arena-face" id="arena-face-you">🌱</div>
+            <div class="arena-vs-sign">VS</div>
+            <div class="arena-face" id="arena-face-foe">🌱</div>
+          </div>
+          <div class="arena-map-name" id="arena-map-name">—</div>
+          <div class="arena-map-thumb"><canvas id="arena-thumb" width="240" height="120"></canvas></div>
+          <div class="arena-halves" id="arena-halves"></div>
+          <div class="arena-count" id="arena-count">3</div>
+        </div>
+      </div>
+
+      <div class="arena-log" id="arena-log"></div>
+    </div>
+  </section>
+
+  <!-- ============================= ONLINE ============================= -->
+  <section class="screen" id="screen-online" hidden>
+    <div class="online-bg"></div>
+
+    <!-- join / create -->
+    <div class="online-wrap" id="online-home">
+      <header class="online-head">
+        <button class="icon-btn" id="btn-online-back">→</button>
+        <div>
+          <h2>الأونلاين</h2>
+          <p>العب مع أصدقائك على نفس الخادم — كل لاعب يدير دولة حقيقية</p>
+        </div>
+      </header>
+
+      <div class="online-cards" id="online-cards">
+        <!-- Direct play: the one online path that needs no server, no host and
+             no account. One player creates, the other pastes a code, and the
+             two browsers talk to each other. It sits first because it is the
+             only flow that works even when every server is asleep. -->
+        <div class="online-card wide-card direct-card featured" id="direct-card">
+          <h3>العب أونلاين — بدون خادم</h3>
+          <p>لاعبان، بلا حساب وبلا خادم. صاحب الغرفة ينشئ كودًا ويرسله لصديقه، والصديق يلصق الكود ويعيد كودًا قصيرًا فيبدأ اللعب.</p>
+          <div class="quick-row">
+            <button class="btn gold" id="btn-direct-host">① أنشئ غرفة</button>
+            <button class="btn" id="btn-direct-join">② انضم بكود صديق</button>
+          </div>
+          <div class="direct-panel" id="direct-host-panel" hidden>
+            <p class="direct-hint">أرسل هذا الكود لصديقك (واتساب، تلغرام…):</p>
+            <textarea class="direct-code" id="direct-offer" readonly spellcheck="false"></textarea>
+            <div class="quick-row">
+              <button class="btn" id="btn-direct-copy-offer" type="button">انسخ الكود</button>
+            </div>
+            <p class="direct-hint">ثم الصق هنا الكود القصير الذي يعيده لك:</p>
+            <textarea class="direct-code" id="direct-answer-in" spellcheck="false" placeholder="الصق كود صديقك هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-accept" type="button">ابدأ الاتصال</button>
+            </div>
+            <div class="online-status" id="direct-host-status"></div>
+          </div>
+          <div class="direct-panel" id="direct-join-panel" hidden>
+            <p class="direct-hint">الصق كود صاحب الغرفة:</p>
+            <textarea class="direct-code" id="direct-offer-in" spellcheck="false" placeholder="الصق الكود هنا"></textarea>
+            <div class="quick-row">
+              <button class="btn gold" id="btn-direct-make-answer" type="button">أنشئ كود الرد</button>
+            </div>
+            <div class="direct-panel" id="direct-answer-panel" hidden>
+              <p class="direct-hint">أعد هذا الكود القصير لصاحب الغرفة، وسيبدأ اللعب مباشرة:</p>
+              <textarea class="direct-code" id="direct-answer" readonly spellcheck="false"></textarea>
+              <div class="quick-row">
+                <button class="btn" id="btn-direct-copy-answer" type="button">انسخ الكود</button>
+              </div>
+            </div>
+            <div class="online-status" id="direct-join-status"></div>
+          </div>
+        </div>
+
+        <div class="online-section-head" id="server-head">
+          <h3>خيارات تحتاج خادمًا</h3>
+          <p id="server-note">تظهر هذه الخيارات عندما يكون هناك خادم متصل. اللعب المباشر أعلاه لا يحتاج خادمًا.</p>
+        </div>
+        <div class="online-card wide-card server-only">
+          <h3>عوالم مفتوحة — عبر الخادم</h3>
+          <p>اختر عالمًا من القائمة والعب فورًا، أو اضغط «العب الآن» لندخلك أنت وأصدقاؤك في أول عالم متاح. هذه البطاقة تحتاج خادمًا مشغّلًا.</p>
+          <div class="quick-row">
+            <button class="btn gold" id="btn-quick-play">⚡ العب الآن</button>
+            <button class="btn" id="btn-refresh-rooms">↻ تحديث القائمة</button>
+          </div>
+          <div class="room-list" id="room-list">
+            <div class="room-empty">جارٍ البحث عن عوالم مفتوحة…</div>
+          </div>
+        </div>
+
+        <div class="online-card server-only">
+          <h3>إنشاء غرفة خاصة — عبر الخادم</h3>
+          <p>ستحصل على كود من 4 أحرف تشاركه مع أصدقائك.</p>
+          <label class="field"><span>اسمك</span><input id="online-name" class="search" maxlength="18" placeholder="قائد" autocomplete="off" /></label>
+          <div class="field-row">
+            <label class="field"><span>الوضع</span>
+              <select id="online-mode" class="select">
+                <option value="normal">فتح عادي — كل لاعب لنفسه</option>
+                <option value="coop">تحالف — فريق واحد ضد العالم</option>
+                <option value="ffa">معركة أخيرة — آخر لاعب صامد</option>
+              </select>
+            </label>
+            <label class="field"><span>الهدف</span>
+              <select id="online-goal" class="select">
+                <option value="0.3">30% من الأرض</option>
+                <option value="0.5" selected>50% من الأرض</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>الخصوم (AI)</span>
+              <select id="online-ai" class="select">
+                <option value="easy">سهل</option>
+                <option value="normal" selected>عادي</option>
+                <option value="hard">صعب</option>
+                <option value="brutal">وحشي</option>
+              </select>
+            </label>
+            <label class="field"><span>الخريطة</span>
+              <select id="online-map" class="select">
+                <option value="world">العالم</option>
+                <option value="europe">أوروبا</option>
+                <option value="asia">آسيا</option>
+                <option value="africa">أفريقيا</option>
+                <option value="americas">الأمريكتان</option>
+              </select>
+            </label>
+          </div>
+          <button class="btn gold" id="btn-create-room">إنشاء الغرفة</button>
+        </div>
+
+        <div class="online-card server-only">
+          <h3>الانضمام بكود — عبر الخادم</h3>
+          <p>لو وصلك كود من صاحب الغرفة، اكتبه هنا.</p>
+          <label class="field"><span>كود الغرفة</span><input id="online-code" class="search code-input" maxlength="4" placeholder="A1B2" /></label>
+          <button class="btn" id="btn-join-room">انضم</button>
+          <div class="online-status" id="online-status">غير متصل</div>
+          <!-- The server a static page dials is a separate machine, and a free
+               host can be asleep or gone. This field lets the player point the
+               game at any running server (their own PC on the same room, a
+               tunnel, or a paid host) without a new build. It is remembered,
+               and "auto" returns to the built-in list. -->
+          <details class="server-box" id="server-box">
+            <summary>خادم آخر</summary>
+            <label class="field"><span>عنوان الخادم (wss://…/ws)</span>
+              <input id="online-server" class="search" placeholder="wss://عنوان-الخادم/ws" autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="quick-row">
+              <button class="btn" id="btn-server-save" type="button">استخدم هذا الخادم</button>
+              <button class="btn" id="btn-server-auto" type="button">تلقائي</button>
+            </div>
+            <p class="server-hint" id="server-hint"></p>
+          </details>
+          <ul class="online-tips">
+            <li>حتى 8 لاعبين في الغرفة.</li>
+            <li>الخادم هو الحكم — لا مجال للغش من المتصفح.</li>
+            <li>لو انقطع لاعب، يدير الذكاء الاصطناعي دولته حتى يعود.</li>
+          </ul>
+          <!-- CrazyGames asks for a privacy notice whenever a game sends data to
+               its own server (online names, room codes, chat). A quiet line with
+               an in-game policy is what their docs recommend — not a popup. -->
+          <p class="privacy-note">
+            باللعب أونلاين يُرسل اسمك المختار وكود الغرفة ورسائل الدردشة إلى خادم اللعبة لإدارة المباراة.
+            <button class="link-btn" id="btn-privacy" type="button">سياسة الخصوصية</button>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- lobby -->
+    <div class="online-wrap lobby" id="online-lobby" hidden>
+      <header class="online-head">
+        <button class="icon-btn" id="btn-leave-room">→</button>
+        <div>
+          <h2>غرفة <b class="room-code" id="room-code">----</b></h2>
+          <p id="lobby-sub">بانتظار اللاعبين…</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="lobby-chips" id="lobby-chips"></div>
+      </header>
+
+      <div class="lobby-grid">
+        <aside class="lobby-seats" id="lobby-seats"></aside>
+        <div class="lobby-map">
+          <canvas id="lobby-canvas"></canvas>
+          <div class="lobby-hint">الخريطة للعرض — اختر دولتك من القائمة</div>
+        </div>
+        <aside class="lobby-nations">
+          <h3>اختر دولتك</h3>
+          <input id="nation-search" class="search" placeholder="ابحث باسم الدولة…" />
+          <div class="nation-list" id="nation-list"></div>
+        </aside>
+        <aside class="lobby-chat">
+          <div class="chat-log" id="lobby-chat"></div>
+          <div class="chat-row">
+            <input id="chat-input" class="search" maxlength="200" placeholder="اكتب رسالة…" />
+            <button class="icon-btn" id="chat-send">➤</button>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="lobby-foot">
+        <button class="btn ghost" id="btn-ready">جاهز</button>
+        <button class="btn gold" id="btn-start-online" hidden>ابدأ المباراة</button>
+        <span class="lobby-note" id="lobby-note"></span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ============================== GAME ============================== -->
+  <section class="screen game" id="screen-game" hidden>
+    <canvas id="map"></canvas>
+
+    <!-- floating mobile controls: zoom + quick actions (thumb reach) -->
+    <div class="touch-pad" id="touch-pad">
+      <button class="tbtn" id="zoom-in" aria-label="تكبير">＋</button>
+      <button class="tbtn" id="zoom-out" aria-label="تصغير">－</button>
+      <button class="tbtn" id="touch-attack" aria-label="هجوم">⚔</button>
+      <button class="tbtn" id="touch-home" aria-label="عاصمتي">⌂</button>
+    </div>
+
+    <!-- top bar -->
+    <header class="hud-top">
+      <div class="nation-chip" id="nation-chip">
+        <span class="flag" id="flag">—</span>
+        <div class="nc-text">
+          <b id="nation-name">—</b>
+          <small id="rank-name">مجنّد</small>
+        </div>
+      </div>
+      <div class="res" id="res-gold"><i class="ri">◈</i><b>0</b><small>+0/ث</small></div>
+      <div class="res" id="res-army"><i class="ri">⚔</i><b>0</b><small>0%</small></div>
+      <!-- The people. Clickable: it opens the three policy lines (tax, wages,
+           shop tax) — the levers that fill the treasury and keep the street quiet. -->
+      <button class="res res-btn mood" id="res-mood" title="سعادة الشعب — اضغط للتحكم بالضرائب والأجور">
+        <i class="ri" id="mood-face">🙂</i><b id="mood-val">62%</b><small>سعادة</small>
+        <span class="mood-bar"><i id="mood-bar"></i></span>
+      </button>
+      <button class="res res-btn" id="res-research" title="البحث (R)"><i class="ri">✦</i><b>0</b><small>بحث</small></button>
+      <div class="goal-chip">
+        <div class="gc-row"><span id="goal-label">الهدف: 50% من الأرض</span><b id="goal-pct">0%</b></div>
+        <div class="bar"><i id="goal-bar"></i></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="clock" id="clock">00:00</div>
+      <button class="icon-btn" id="btn-speed" title="السرعة (مفتاح المسافة للإيقاف)">▶</button>
+      <button class="icon-btn" id="btn-diplo" title="الدبلوماسية">🤝</button>
+      <button class="icon-btn" id="btn-menu" title="القائمة">☰</button>
+      <button class="icon-btn" id="btn-more" title="المزيد" aria-expanded="false">⋯</button>
+      <div class="hud-more" id="hud-more" hidden>
+        <button class="icon-btn" id="btn-research" title="البحث (R)">✦</button>
+        <button class="icon-btn" id="btn-fs" title="ملء الشاشة">⛶</button>
+        <button class="icon-btn danger" id="btn-surrender" title="الاستسلام (أونلاين)" hidden>🏳️</button>
+      </div>
+    </header>
+
+    <!-- objectives -->
+    <div class="panel objectives" id="objectives">
+      <div class="panel-title"><span>الأهداف</span><b id="ceasefire-badge">هدنة</b></div>
+      <div class="obj" id="obj-main">
+        <div class="obj-row"><span id="obj-text">سيطر على 50% من الأرض</span><b id="obj-val">0%</b></div>
+        <div class="bar"><i id="obj-bar"></i></div>
+      </div>
+      <div class="obj-sub" id="obj-sub">أرضك: 0 خلية • جيران: 0</div>
+      <!-- The right-hand block the player asked for: a live advisor, how many
+           wars are open, how many allies stand with you. -->
+      <div class="obj-mission" id="obj-mission" hidden></div>
+      <div class="obj-people" id="obj-people"></div>
+      <div class="obj-tactics" id="obj-tactics"></div>
+      <div class="obj-extra" id="obj-extra"></div>
+    </div>
+
+    <!-- feed -->
+    <div class="panel feed" id="feed"></div>
+
+    <!-- minimap -->
+    <div class="minimap-wrap">
+      <canvas id="minimap"></canvas>
+      <div class="mm-view" id="mm-view"></div>
+    </div>
+
+    <!-- event panel: ongoing attacks -->
+    <div class="panel events" id="events"></div>
+
+    <!-- bottom bar -->
+    <footer class="hud-bottom">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="empire" data-short="الدولة"><span class="tab-long">الإمبراطورية</span><span class="tab-short">الدولة</span></button>
+        <button class="tab" data-tab="economy" data-short="اقتصاد"><span class="tab-long">الاقتصاد</span><span class="tab-short">اقتصاد</span></button>
+        <button class="tab" data-tab="military" data-short="الجيش"><span class="tab-long">الجيش</span><span class="tab-short">الجيش</span></button>
+        <button class="tab" data-tab="navy" data-short="الأسطول"><span class="tab-long">الأسطول</span><span class="tab-short">الأسطول</span></button>
+        <button class="tab" data-tab="strikes" data-short="ضربات"><span class="tab-long">الضربات</span><span class="tab-short">ضربات</span></button>
+        <!-- Research used to be reachable only from a hidden ✦ button behind the
+             "more" menu on narrow screens. It is now a tab of its own, which is
+             also what the ✦ resource chip in the top bar opens. -->
+        <button class="tab" data-tab="research" data-short="بحث"><span class="tab-long">البحث</span><span class="tab-short">بحث</span><span class="tab-badge" id="research-badge" hidden></span></button>
+        <button class="tab" data-tab="cabinet" data-short="وزراء"><span class="tab-long">الوزراء</span><span class="tab-short">وزر</span><span class="tab-badge dot" id="cabinet-badge" hidden></span></button>
+      </div>
+      <div class="tab-body" id="tab-body"></div>
+      <div class="force-row">
+        <label>قوة الهجوم <b id="force-val">50%</b></label>
+        <input type="range" id="force-slider" min="10" max="100" value="50" step="5" />
+        <div class="force-btns">
+          <button class="mini" id="force-down">Q −</button>
+          <button class="mini" id="force-up">E +</button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- The people's panel: three lines the player drags, and what each one
+         does to production and to how happy the country is. Opened from the
+         happiness chip. -->
+    <div class="panel policies" id="policies" hidden>
+      <div class="panel-title"><span>شعبك</span><b id="pol-mood">62%</b></div>
+      <div class="pol-row">
+        <label for="pol-tax">الضرائب <b id="pol-tax-val">40%</b></label>
+        <input type="range" id="pol-tax" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-wages">أجور العمال <b id="pol-wages-val">50%</b></label>
+        <input type="range" id="pol-wages" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-row">
+        <label for="pol-shop">ضرائب المحلات <b id="pol-shop-val">40%</b></label>
+        <input type="range" id="pol-shop" min="0" max="10" step="1" class="range" />
+      </div>
+      <div class="pol-effect" id="pol-effect"></div>
+      <div class="pol-actions">
+        <button class="btn ghost" id="btn-calm">🕊️ ادفع الأجور لتهدئة الشعب</button>
+        <button class="btn ghost" id="btn-pol-close">إغلاق</button>
+      </div>
+    </div>
+
+    <!-- The revolution, made impossible to miss. -->
+    <div class="revolt-banner" id="revolt-banner" hidden>
+      <span id="revolt-text">🔥</span>
+      <button class="btn gold mini" id="revolt-calm">ادفع الأجور</button>
+      <button class="btn ghost mini" id="revolt-fight">اهزم الثوار</button>
+    </div>
+
+    <!-- country tooltip -->
+    <div class="tooltip" id="tooltip" hidden></div>
+
+    <!-- online chat dock -->
+    <div class="chat-dock" id="chat-dock" hidden>
+      <div class="dock-head">
+        <b>غرفة <span id="dock-room">----</span></b>
+        <span class="ping" id="dock-ping">—</span>
+        <button class="icon-btn small" id="dock-chat-toggle">💬</button>
+      </div>
+      <div class="dock-log" id="dock-log"></div>
+      <div class="dock-row">
+        <input id="dock-input" class="search" maxlength="200" placeholder="رسالة…" />
+        <button class="icon-btn small" id="dock-send">➤</button>
+      </div>
+    </div>
+
+    <!-- toast -->
+    <div class="toasts" id="toasts"></div>
+
+    <!-- Three-step onboarding, shown once on the first match only. It sits
+         above the map and points at real elements rather than explaining the
+         HUD in a wall of text: build a factory, attack a neighbour, watch the
+         progress move. Skippable from the first frame. -->
+    <div class="tutor" id="tutor" hidden>
+      <div class="tutor-card">
+        <span class="tutor-step" id="tutor-step">1 / 3</span>
+        <h4 id="tutor-title"></h4>
+        <p id="tutor-text"></p>
+        <div class="tutor-actions">
+          <button class="btn ghost" id="tutor-skip" type="button">تخطّي</button>
+          <button class="btn gold" id="tutor-next" type="button">التالي</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ DIALOGS ============================ -->
+  <!-- Profession: picked after the lesson (and changeable here), it is the one
+       permanent edge a player carries into every match. -->
+  <div class="modal" id="modal-profession" hidden>
+    <div class="modal-card">
+      <header><h3>اختر مهنتك</h3><button class="icon-btn" data-close>✕</button></header>
+      <p class="hint">مهنة واحدة، ميزة دائمة صغيرة في كل مباراة. يمكنك تغييرها متى شئت من هنا.</p>
+      <div class="prof-grid" id="prof-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-research" hidden>
+    <div class="modal-card">
+      <header><h3>البحث</h3><span class="pts" id="research-pts">0 نقطة</span>
+        <button class="icon-btn" data-close>✕</button>
+      </header>
+      <div class="tech-grid" id="tech-grid"></div>
+      <p class="hint">نقاط البحث تُنتجها مختبرات الأبحاث. كل مسار حتى 5 مستويات.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-diplo" hidden>
+    <div class="modal-card wide">
+      <header><h3>الدبلوماسية</h3><button class="icon-btn" data-close>✕</button></header>
+      <div class="offers" id="offers"></div>
+      <div class="diplo-list" id="diplo-list"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-menu" hidden>
+    <div class="modal-card narrow">
+      <header><h3>القائمة</h3><button class="icon-btn" data-close>✕</button></header>
+      <div class="menu-list">
+        <button class="btn" id="btn-resume">استئناف</button>
+        <button class="btn ghost" id="btn-save">حفظ اللعبة</button>
+        <button class="btn ghost" id="btn-settings">إعدادات</button>
+        <button class="btn ghost" id="btn-abandon">الخروج للقائمة</button>
+      </div>
+      <div class="settings" id="settings" hidden>
+        <label class="row"><span>اللغة</span>
+          <select id="set-lang" class="select">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <label class="row"><span>المؤثرات الصوتية</span><input type="checkbox" id="set-sound" checked /></label>
+        <label class="row"><span>أسماء الدول على الخريطة</span><input type="checkbox" id="set-labels" checked /></label>
+        <label class="row"><span>سرعة المحاكاة</span>
+          <select id="set-speed" class="select">
+            <option value="1">عادي</option>
+            <option value="1.5">سريع</option>
+            <option value="2.5">سريع جدًا</option>
+          </select>
+        </label>
+        <label class="row"><span>الحركة عند السحب</span><input type="checkbox" id="set-drag" checked /></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-end" hidden>
+    <div class="modal-card narrow end">
+      <h2 id="end-title">النصر!</h2>
+      <p id="end-sub"></p>
+      <div class="end-stats" id="end-stats"></div>
+      <div class="end-online" id="end-online" hidden></div>
+      <div class="menu-list">
+        <button class="btn" id="btn-again">حملة جديدة</button>
+        <button class="btn ghost" id="btn-to-menu">القائمة الرئيسية</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-medals" hidden>
+    <div class="modal-card wide">
+      <header><h3>الأوسمة</h3><button class="icon-btn" data-close>✕</button></header>
+      <div class="medal-grid" id="medal-grid"></div>
+    </div>
+  </div>
+
+  <!-- Privacy policy, kept in-game (Bloxd.io style) so the build stays one file. -->
+  <div class="modal" id="modal-privacy" hidden>
+    <div class="modal-card">
+      <header><h3>سياسة الخصوصية</h3><button class="icon-btn" data-close>✕</button></header>
+      <div class="howto">
+        <h4>اللعب الفردي</h4>
+        <ul>
+          <li>لا يغادر أي شيء جهازك — التقدم والأوسمة والإعدادات تُحفظ محليًا في متصفحك فقط.</li>
+        </ul>
+        <h4>اللعب الأونلاين</h4>
+        <ul>
+          <li>يُرسل اسمك المختار وكود الغرفة وأفعالك داخل المباراة ورسائل الدردشة إلى خادم اللعبة، لأن الخادم هو من يدير المباراة بين اللاعبين.</li>
+          <li>رسائل الدردشة تمر عبر فلتر ألفاظ نابية قبل عرضها على باقي اللاعبين.</li>
+        </ul>
+        <h4>ما لا نفعله</h4>
+        <ul>
+          <li>لا حسابات ولا بريد إلكتروني ولا كلمات مرور.</li>
+          <li>لا تتبع إعلاني ولا بيع لأي بيانات.</li>
+        </ul>
+        <h4>الحذف</h4>
+        <ul>
+          <li>بياناتك المحلية تُحذف فورًا بمسح بيانات الموقع من إعدادات متصفحك.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic in-game confirm. Native confirm() can be blocked or ugly inside
+       the portal iframe, so every yes/no question goes through this modal. -->
+  <div class="modal" id="modal-confirm" hidden>
+    <div class="modal-card narrow">
+      <h3 id="confirm-text" style="margin:0 0 14px"></h3>
+      <div class="menu-list">
+        <button class="btn danger" id="btn-confirm-yes" type="button">تأكيد</button>
+        <button class="btn ghost" type="button" data-close>إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-howto" hidden>
+    <div class="modal-card wide">
+      <header><h3>كيف تلعب</h3><button class="icon-btn" data-close>✕</button></header>
+      <div class="howto" id="howto-body"></div>
+    </div>
+  </div>
+
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
