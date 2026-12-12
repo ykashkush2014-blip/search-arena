@@ -31,6 +31,20 @@ import { net, NetMirror, NetClient } from "./net.js";
 // the one place that must work when nothing else is up.
 import { P2PClient } from "./p2pnet.js";
 import { pack as p2pPack, unpack as p2pUnpack } from "./p2p.js";
+import { Peer } from "./p2p.js";
+import {
+  ARENA_REGIONS, RATING_START, ARENA_KEY, arenaSetup, regionForPair,
+  loadProfile, saveProfile, applyResult, ratingAfter, rankTitle, displayName,
+} from "./arena.js";
+import {
+  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer,
+  waitFor, dropMatch,
+} from "./matchmaking.js";
+import {
+  openArena, closeArena, findArenaMatch, cancelSearch, renderArenaProfile,
+  arenaProfile, arena,
+} from "./arenaui.js";
+import { ArenaRoom } from "./arenaroom.js";
 import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
@@ -233,6 +247,12 @@ function buildMenu() {
       desc: t("قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد."),
     },
     {
+      id: "arena",
+      ar: t("ساحة الأبطال"),
+      ico: "🏆",
+      desc: t("مباراة تصنيفية: اضغط ابحث، يظهر لك خصم حقيقي، الحاسوب يختار القارة، ولكل واحد نصفها. الفائز يرتفع تصنيفه."),
+    },
+    {
       id: "online",
       ar: t("أونلاين"),
       ico: "🌐",
@@ -255,9 +275,16 @@ function buildMenu() {
   for (const m of cards) {
     const el = document.createElement("button");
     el.className = "mode-card" + (app.mode === m.id ? " active" : "");
+    // The mode's id travels with the card. Tests and the tutorial both need to
+    // find "the online card" without guessing at a translation.
+    el.dataset.mode = m.id;
     el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>` + (m.id === "duel" ? duelThumb : "");
     el.onclick = () => {
       app.mode = m.id;
+      if (m.id === "arena") {
+        openArenaScreen();
+        return;
+      }
       buildMenu();
     };
     grid.appendChild(el);
@@ -919,6 +946,47 @@ function renderLobby(view) {
   if (mySeat && mySeat.nationId != null && !app.pickWorld.active[mySeat.nationId]) {
     toast(t("دولتك ليست على هذه الخريطة — اختر دولة أخرى من القائمة"), "bad");
   }
+}
+
+// --------------------------------------------------------------- arena ui ---
+// The server's address and publishable key are baked into the page at bundle
+// time (scripts/bundle-single.mjs reads them from the environment). They are the
+// anonymous key by design: it can only queue and read a match row, which is
+// exactly what a waiting room needs.
+function openArenaScreen() {
+  show("arena");
+  openArena(store, {
+    onEnd: ({ won, region, oppRating }) => {
+      // The rating is settled locally from the opponent's pre-match rating, so
+      // both players compute the same number without trusting each other.
+      const res = applyResult(store, {
+        won,
+        oppRating: oppRating || RATING_START,
+        region,
+        opponent: t("خصم"),
+      });
+      renderArenaProfile(res.profile);
+      if (res.delta) {
+        toast(
+          t(res.delta > 0 ? "🏆 {d}+ نقطة تصنيف" : "💀 {d} نقطة تصنيف", { d: res.delta > 0 ? `+${res.delta}` : String(res.delta) }),
+          res.delta > 0 ? "good" : "bad",
+        );
+      }
+    },
+  });
+}
+
+function bindArenaUI() {
+  const back = $("#btn-arena-back");
+  if (back) back.onclick = () => {
+    closeArena();
+    show("menu");
+    buildMenu();
+  };
+  const find = $("#btn-arena-find");
+  if (find) find.onclick = () => findArenaMatch(store, loadArenaProfile());
+  const cancel = $("#btn-arena-cancel");
+  if (cancel) cancel.onclick = () => cancelSearch();
 }
 
 function renderChatLog(el, chat) {
@@ -3040,9 +3108,16 @@ function bootGame(game, prebuiltWorld) {
   app.renderer.highlight = null;
   app.renderer.selected = null;
   app.renderer.brush = null;
-  // Only a daily mission paints camps; every other entry point clears them so a
-  // match started after a mission never inherits its two-colour map.
-  app.renderer.setCamps(game.mode === "duel" && game.duel?.camps ? campTintSet(game) : null);
+  // A daily mission and a ranked Arena match both paint two camps; every other
+  // entry point clears them, so a match started after one never inherits its
+  // two-colour map.
+  app.renderer.setCamps(game.duel?.camps ? campTintSet(game) : null);
+  // Test hooks are normally stamped by loop(), one frame later. A headless
+  // runner's rAF is throttled, so boot() stamps them too: the harness then has a
+  // game to drive the moment the screen is up, not a frame later (or never).
+  app.renderer.canvas.__game = game;
+  app.renderer.canvas.__app = app;
+  app.renderer.canvas.__renderer = app.renderer;
   const p = game.player();
   game.onMedal = (id) => {
     if (!profile.medals.includes(id)) {
@@ -3057,6 +3132,13 @@ function bootGame(game, prebuiltWorld) {
   game.onEnd = (summary) => {
     if (!game.remote) showEnd(summary);
   };
+  // Arena: the host's own simulation and the guest's mirror both come through
+  // bootGame, so this is the one place that has to know a ranked match is on.
+  if (game.mode === "duel" && game.duel?.arena) {
+    app.arenaLive = { pairId: game.duel.pairId || null };
+    const sr = $("#btn-surrender");
+    if (sr) sr.hidden = true;
+  }
   show("game");
   // First-match onboarding, local play only: online is a shared room (the
   // others are already playing) and a daily run has its own rules.
@@ -4894,6 +4976,183 @@ function showOnlineOut(state) {
   sfx.lose();
 }
 
+// ------------------------------------------------------------------ arena ---
+// A ranked match is booted from here, in the page, because the host runs the
+// simulation and the guest renders a mirror of it — both are just `Game`
+// objects, and bootGame() already knows how to show one.
+let arenaMirrorPromise = null;
+
+window.__arenaDeliver = (msg) => {
+  if (!msg) return;
+  if (msg.t === "state") {
+    if (msg.phase === "lobby") return;
+    if (!app.game || app.game.remote !== true || app.game.result) {
+      if (!arenaMirrorPromise) {
+        arenaMirrorPromise = (async () => {
+          const { getWorldData } = await import("./world.js");
+          return new NetMirror(msg, {
+            worldData: getWorldData(),
+            era: msg.era || "modern",
+            // The continent the host is running, so the guest's world is the
+            // same shape instead of the whole globe.
+            preset: msg.map || "world",
+            mode: msg.arena ? "duel" : "normal",
+            seat: 1,
+          });
+        })();
+      }
+      arenaMirrorPromise.then((mirror) => {
+        if (!mirror) return;
+        if (!app.game || app.game !== mirror.game || app.game.result) {
+          bootGame(mirror.game, mirror.world);
+          app.game.remote = true;
+          app.netMirror = mirror;
+        }
+        mirror.apply(msg);
+        applyArenaCamps(mirror.game, msg);
+        if (msg.phase === "ended" && !mirror.arenaEnded) {
+          mirror.arenaEnded = true;
+          arenaOver({ winnerSeat: 0 });
+        }
+      }).catch((err) => {
+        arenaMirrorPromise = null; // a failure must not poison every later state
+        console.error("[arena] mirror failed", err);
+      });
+    } else if (app.netMirror) {
+      app.netMirror.apply(msg);
+      applyArenaCamps(app.netMirror.game, msg);
+      if (msg.phase === "ended" && !app.netMirror.arenaEnded) {
+        app.netMirror.arenaEnded = true;
+        arenaOver({ winnerSeat: 0 });
+      }
+    }
+    return;
+  }
+  if (msg.t === "end") {
+    arenaOver(msg.arena || { winnerSeat: 0 });
+    return;
+  }
+  if (msg.t === "error" || msg.t === "notice") {
+    const text = t(msg.text || "");
+    if (text) toast(text, msg.bad ? "bad" : "good");
+  }
+};
+
+// A guest's mirror gets its camps from the host's state message: the two
+// halves, their cells and which one is the opponent's. Without this the guest
+// played a ranked match on an ordinary-coloured map.
+function applyArenaCamps(game, msg) {
+  if (!game || !msg || !msg.duel) return;
+  game.duel = {
+    region: msg.duel.region,
+    regionName: msg.duel.regionName,
+    camps: msg.duel.camps,
+    imbalance: msg.duel.imbalance || 0,
+    rivalId: msg.duel.rivalId,
+    arena: !!msg.duel.arena,
+    maxBuildings: 11,
+  };
+  game.arena = !!msg.duel.arena;
+  if (app.renderer) app.renderer.setCamps(campTintSet(game));
+}
+
+window.__arenaBoot = (ctx) => {
+  arenaMirrorPromise = null;
+  app.arenaContext = ctx;
+  if (ctx.role === "host") {
+    // The host's room already built the real game; show it. The room's own
+    // "end" message is routed through __arenaDeliver like everything else.
+    const game = ctx.room.game;
+    if (!game) {
+      toast(t("تعذر بدء المباراة"), "bad");
+      return;
+    }
+    // The host's UI is driven by the same messages a guest gets, so the room's
+    // broadcasts must come back to this page as well.
+    bootGame(game, game.world);
+    app.game.remote = false;
+    app.arenaLive = { pairId: ctx.pairId, setup: ctx.setup };
+  }
+  // The guest is booted by the first state message (see __arenaDeliver).
+};
+
+function arenaOver(payload) {
+  if (app.arenaOver) return;
+  app.arenaOver = true;
+  const ctx = app.arenaContext;
+  if (!ctx) return;
+  const mySeat = ctx.role === "host" ? 0 : 1;
+  const winnerSeat = payload && payload.winnerSeat != null ? payload.winnerSeat : 0;
+  const won = winnerSeat === mySeat;
+  ctx.onEnd && ctx.onEnd({ ...payload, winnerSeat });
+  showArenaEnd({ won, region: ctx.setup.regionAr, setup: ctx.setup });
+}
+
+function showArenaEnd({ won, region, setup }) {
+  const title = $("#end-title");
+  title.textContent = won ? t("🏆 فزت بالساحة!") : t("💀 خسرت الجولة");
+  title.className = won ? "win" : "lose";
+  const sub = $("#end-sub");
+  if (sub) sub.textContent = won
+    ? t("سيطرت على النصف الآخر من {r}. تصنيفك يرتفع.", { r: region })
+    : t("احتل خصمك نصفك في {r}. تصنيفك ينخفض — انتقم.", { r: region });
+  const stats = $("#end-stats");
+  if (stats) {
+    const p = loadArenaProfile();
+    const title2 = rankTitle(p.rating);
+    stats.innerHTML = `
+      <div class="stat"><b>${arNum(p.rating)}</b><small>${t("التصنيف")}</small></div>
+      <div class="stat"><b>${title2.ico} ${t(title2.ar)}</b><small>${t("رتبتك")}</small></div>
+      <div class="stat"><b>${arNum(p.wins)}</b><small>${t("فوز")}</small></div>
+      <div class="stat"><b>${arNum(p.losses)}</b><small>${t("خسارة")}</small></div>`;
+  }
+  const online = $("#end-online");
+  if (online) {
+    online.hidden = false;
+    online.innerHTML = `<div class="rematch-row">
+      <button class="btn gold" id="btn-arena-again">${t("خصم جديد")}</button>
+      <button class="btn ghost" id="btn-arena-leave">${t("رجوع")}</button>
+    </div>`;
+    const again = $("#btn-arena-again");
+    if (again) again.onclick = () => {
+      closeModals();
+      resetArenaSession();
+      show("arena");
+      findArenaMatch(store, loadArenaProfile());
+    };
+    const leave = $("#btn-arena-leave");
+    if (leave) leave.onclick = () => {
+      closeModals();
+      resetArenaSession();
+      show("menu");
+      buildMenu();
+    };
+  }
+  const end = $("#modal-end");
+  if (end) end.hidden = false;
+  if (won) sfx.win();
+  else sfx.lose();
+}
+
+function resetArenaSession() {
+  app.arenaContext = null;
+  app.arenaOver = false;
+  app.arenaLive = null;
+  app.game = null;
+  app.netMirror = null;
+  arenaMirrorPromise = null;
+}
+
+function loadArenaProfile() {
+  return arenaProfile(store);
+}
+
+// The host's own tab must receive the same messages its guest does: the room's
+// send/broadcast callbacks are the single place both pass through.
+function arenaHostDeliver(msg) {
+  window.__arenaDeliver(msg);
+}
+
 function showOnlineEnd(payload) {
   const me = (payload.results || []).find((r) => r.seat === roomSeat());
   const won = !!(me && me.won);
@@ -5103,6 +5362,10 @@ async function boot() {
     console.warn("nation name table unavailable", err);
   }
   buildMenu();
+  // Test hook: an Arena match must be startable without a network, so the room
+  // class is reachable from the page exactly as the UI reaches it.
+  window.__ArenaRoom = ArenaRoom;
+  bindArenaUI();
   renderMedals();
   // Sound from the first frame: the bed starts now, and if the browser holds
   // audio until a gesture, the first touch (anywhere) unlocks it silently.

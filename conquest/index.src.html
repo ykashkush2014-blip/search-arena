@@ -208,6 +208,60 @@
     </div>
   </section>
 
+  <!-- ============================== ARENA ============================== -->
+  <!-- Ranked head-to-head: press search, wait for a stranger, the computer
+       picks a continent, each of you holds half of it, one wins and both
+       ratings move. No account, no lobby, no code to paste. -->
+  <section class="screen arena" id="screen-arena" hidden>
+    <div class="arena-bg"></div>
+    <div class="arena-wrap">
+      <header class="online-head">
+        <button class="icon-btn" id="btn-arena-back">→</button>
+        <div>
+          <h2>ساحة الأبطال</h2>
+          <p>مباراة تصنيفية ضد لاعب حقيقي — قارة عشوائية، نصفها لك ونصفها له</p>
+        </div>
+      </header>
+
+      <!-- your card -->
+      <div class="arena-me" id="arena-me">
+        <div class="arena-avatar" id="arena-avatar">🌱</div>
+        <div class="arena-idcol">
+          <div class="arena-name" id="arena-name">قائد</div>
+          <div class="arena-title" id="arena-title">مبتدئ</div>
+        </div>
+        <div class="arena-rating">
+          <b id="arena-rating">1000</b>
+          <small id="arena-record">0 فوز · 0 خسارة</small>
+        </div>
+      </div>
+
+      <!-- search -->
+      <div class="arena-search" id="arena-search">
+        <button class="btn gold big" id="btn-arena-find">⚔️ ابحث عن خصم</button>
+        <p class="arena-hint" id="arena-hint">اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.</p>
+        <div class="arena-scan" id="arena-scan" hidden>
+          <div class="arena-radar"><i></i><i></i><i></i></div>
+          <div class="arena-scan-txt" id="arena-scan-txt">أبحث عن خصم…</div>
+          <button class="btn" id="btn-arena-cancel">إلغاء</button>
+        </div>
+        <div class="arena-found" id="arena-found" hidden>
+          <div class="arena-vs">
+            <div class="arena-face" id="arena-face-you">🌱</div>
+            <div class="arena-vs-sign">VS</div>
+            <div class="arena-face" id="arena-face-foe">🌱</div>
+          </div>
+          <div class="arena-map-name" id="arena-map-name">—</div>
+          <div class="arena-map-thumb"><canvas id="arena-thumb" width="240" height="120"></canvas></div>
+          <div class="arena-halves" id="arena-halves"></div>
+          <div class="arena-count" id="arena-count">3</div>
+        </div>
+      </div>
+
+      <div class="arena-log" id="arena-log"></div>
+    </div>
+  </section>
+
   <!-- ============================= ONLINE ============================= -->
   <section class="screen" id="screen-online" hidden>
     <div class="online-bg"></div>

@@ -53,22 +53,45 @@ const ok = (c, m, x = "") => { console.log(`${c ? "OK  " : "FAIL"} ${m}${x ? " â
 for (const lang of ["en", "ar"]) {
   const { win, doc, errors } = await boot(lang);
   const back = () => doc.getElementById("btn-back-menu")?.click();
-  // The six mode cards: selecting one, then pressing Play, must land somewhere.
-  // (world, history, custom editor, daily, today's mission, online.)
+  // The mode cards: selecting one, then pressing Play, must land somewhere.
+  // Named, not indexed: adding the Arena card renumbered the menu and this gate
+  // started checking the wrong card (it called the online card "mode 5" and
+  // followed it into the country picker). A card is looked up by its heading.
   // Today's mission builds its own world and drops the player straight into the
-  // match (two camps, no peace), so card 4 must reach the game screen.
-  const expected = ["screen-country", "screen-country", "screen-custom", "screen-country", "screen-game", "screen-online"];
-  for (let i = 0; i < expected.length; i++) {
-    const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
-    cards[i].click();
+  // match (two camps, no peace), so it must reach the game screen.
+  const modes = [
+    ["world", "screen-country"],
+    ["history", "screen-country"],
+    ["custom", "screen-custom"],
+    ["daily", "screen-country"],
+    ["duel", "screen-game"],
+    ["arena", "screen-arena"],
+    ["online", "screen-online"],
+  ];
+  // By the card's own mode id (data-mode), not by its translated heading: the
+  // English build renders these cards in English, and matching on Arabic text
+  // made this gate fail for the wrong reason.
+  const findCard = (id) => doc.querySelector(`#mode-grid .mode-card[data-mode="${id}"]`);
+  for (const [label, want] of modes) {
+    const card = findCard(label);
+    if (!card) {
+      ok(false, `${lang}: the menu has the ${label} card`);
+      continue;
+    }
+    card.click();
     await sleep(150);
-    doc.getElementById("btn-play").click();
+    const play = doc.getElementById("btn-play");
+    // The Arena card opens its own screen at once: there is no Play step.
+    const atNow = shown(doc);
+    if (atNow !== want && play && !play.hidden) play.click();
     await sleep(900);
     const at = shown(doc);
-    ok(at === expected[i], `${lang}: mode ${i} opens ${expected[i]}`, at);
+    ok(at === want, `${lang}: ${label} opens ${want}`, at);
     // Today's mission starts a match directly, so coming back to the menu is
-    // the abandon button rather than the picker's back arrow.
+    // the abandon button rather than the picker's back arrow. The Arena screen
+    // has its own back button.
     if (at === "screen-game") doc.getElementById("btn-abandon")?.click();
+    else if (at === "screen-arena") doc.getElementById("btn-arena-back")?.click();
     else back();
     await sleep(400);
   }

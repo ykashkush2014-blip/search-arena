@@ -1,0 +1,460 @@
+// Arena, from the player's side: the screen, the search, and the handshake.
+//
+// One button. Press it, and one of three things happens:
+//
+//   * Nobody else is waiting  -> the radar keeps turning, and the player is told
+//     plainly that he is the first one here (never a spinner that pretends to
+//     be working).
+//   * Someone else is waiting -> both are paired, the computer's continent is
+//     shown for a three-second countdown, and the match begins.
+//   * Matchmaking cannot be reached -> the player is told why, in one sentence,
+//     and sent back to the menu rather than left waiting forever.
+//
+// The web side of the match is deliberately the existing peer link
+// (js/p2p.js): the host offers, the guest answers, and Supabase only carries
+// those two blobs between them. After that the browsers talk to each other.
+
+import {
+  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch,
+} from "./matchmaking.js";
+import {
+  arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START,
+} from "./arena.js";
+import { Peer, p2pSupported } from "./p2p.js";
+import { ArenaRoom } from "./arenaroom.js";
+import { t, getLang } from "./i18n.js";
+
+const $ = (sel) => document.querySelector(sel);
+
+// Everything about "where am I in the Arena flow" lives here, so a cancel, a
+// back button or a dropped connection can all stop the same three things.
+export const arena = {
+  open: false,
+  phase: "idle", // idle | searching | found | connecting | playing | over
+  queue: null,
+  match: null,
+  peer: null,
+  room: null,
+  role: null, // "host" | "guest"
+  setup: null,
+  cancelled: false,
+  pollTimer: null,
+  countdownTimer: null,
+  onEnd: null, // set by main.js so it can show the result screen
+  lastEnd: null,
+};
+
+export function arenaProfile(store) {
+  return loadProfile(store);
+}
+
+// ---------------------------------------------------------------- the UI ---
+
+function lang(ar, en) {
+  return getLang() === "en" ? en : ar;
+}
+
+// The rest of the game prints Arabic-Indic digits (see arNum in main.js, and the
+// translator walks the DOM on every language switch). Anything this module
+// writes after that walk has to do the same, or the rating reads "1000" next to
+// a HUD that reads "١٠٠٠".
+const DIGITS = "٠١٢٣٤٥٦٧٨٩";
+function num(n) {
+  return getLang() === "ar" ? String(n).replace(/\d/g, (d) => DIGITS[+d]) : String(n);
+}
+
+function setLog(text) {
+  const el = $("#arena-log");
+  if (el) el.textContent = text || "";
+}
+
+function setPhaseUI(phase) {
+  arena.phase = phase;
+  const scan = $("#arena-scan");
+  const found = $("#arena-found");
+  const search = $("#arena-search");
+  const find = $("#btn-arena-find");
+  const hint = $("#arena-hint");
+  if (!scan || !found || !search) return;
+  const searching = phase === "searching";
+  const matched = phase === "found" || phase === "connecting";
+  scan.hidden = !searching;
+  found.hidden = !matched;
+  find.hidden = searching || matched;
+  if (hint) hint.hidden = searching || matched;
+}
+
+export function renderArenaProfile(profile) {
+  const title = rankTitle(profile.rating);
+  const avatar = $("#arena-avatar");
+  if (avatar) avatar.textContent = title.ico;
+  if ($("#arena-face-you")) $("#arena-face-you").textContent = title.ico;
+  const name = $("#arena-name");
+  if (name) name.textContent = displayName(profile.name, profile.id);
+  const ttl = $("#arena-title");
+  if (ttl) ttl.textContent = lang(title.ar, title.en);
+  const rating = $("#arena-rating");
+  if (rating) rating.textContent = num(profile.rating);
+  const rec = $("#arena-record");
+  if (rec) {
+    rec.textContent = lang(
+      `${num(profile.wins)} فوز · ${num(profile.losses)} خسارة`,
+      `${profile.wins}W · ${profile.losses}L`,
+    );
+  }
+}
+
+// The preview both players see while the match is being set up: the continent,
+// painted in the two camp colours, and which half is whose.
+function paintArenaThumb(setup) {
+  const cv = $("#arena-thumb");
+  const world = setup && setup.world;
+  if (!cv || !world) return;
+  const g = cv.getContext("2d");
+  if (!g) return;
+  const W = cv.width;
+  const H = cv.height;
+  g.clearRect(0, 0, W, H);
+  // Fit the land, not the grid: a region world is a band across the globe.
+  let x0 = world.w, y0 = world.h, x1 = -1, y1 = -1;
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return;
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const s = Math.min(W / bw, H / bh) * 0.96;
+  const ox = (W - bw * s) / 2 - x0 * s;
+  const oy = (H - bh * s) / 2 - y0 * s;
+  // The border drawn here is the border the match uses: the land-balanced cut
+  // along the continent's long axis, cell by cell. Painting whole countries
+  // would show a lopsided split (the Americas read 58/42 that way) while the
+  // match itself starts at 50/50.
+  const menu = setup.split;
+  const mid = menu.cut;
+  const keyOf = (i) => (menu.axis === "x" ? i % world.w : (i / world.w) | 0);
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    g.fillStyle = keyOf(i) < mid ? "#f2c664" : "#e0564a";
+    g.fillRect(ox + (i % world.w) * s, oy + ((i / world.w) | 0) * s, Math.ceil(s), Math.ceil(s));
+  }
+}
+
+function showFound(setup, foe) {
+  arena.setup = setup;
+  const name = $("#arena-map-name");
+  if (name) name.textContent = lang(setup.regionAr, setup.regionEn);
+  paintArenaThumb(setup);
+  const halves = $("#arena-halves");
+  if (halves) {
+    // The two halves are equal by construction (the match cuts the land at the
+    // balanced line), so the label reads them off that cut instead of quoting
+    // the country-level split, which is lopsided on most continents.
+    const campA = setup.worldCells ? setup.worldCells[0] : setup.split.camps[0].cells;
+    const campB = setup.worldCells ? setup.worldCells[1] : setup.split.camps[1].cells;
+    const mine = Math.round((campA / Math.max(1, campA + campB)) * 100);
+    halves.innerHTML =
+      `<span class="a"><i class="a"></i>${lang("نصفك", "your half")} ${num(mine)}%</span>` +
+      `<span class="b"><i class="b"></i>${lang("نصفه", "his half")} ${num(100 - mine)}%</span>`;
+  }
+  const foeFace = $("#arena-face-foe");
+  if (foeFace) foeFace.textContent = rankTitle(foe && foe.rating ? foe.rating : RATING_START).ico;
+  setPhaseUI("found");
+}
+
+function showCountdown(n, done) {
+  const el = $("#arena-count");
+  if (!el) return done();
+  el.textContent = num(n);
+  clearTimeout(arena.countdownTimer);
+  if (n <= 0) {
+    el.textContent = "⚔️";
+    arena.countdownTimer = setTimeout(done, 350);
+    return;
+  }
+  arena.countdownTimer = setTimeout(() => showCountdown(n - 1, done), 900);
+}
+
+// ------------------------------------------------------------ the search ---
+
+export async function openArena(store, hooks = {}) {
+  arena.open = true;
+  arena.cancelled = false;
+  arena.lastEnd = null;
+  if (hooks.onEnd) arena.onEnd = hooks.onEnd;
+  renderArenaProfile(loadProfile(store));
+  setPhaseUI("idle");
+  setLog("");
+  const hint = $("#arena-hint");
+  if (hint) {
+    hint.textContent = matchmakingReady()
+      ? lang("اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.", "Press it and wait — the next player who presses it starts with you.")
+      : lang("الساحة تحتاج تهيئة الخادم. اللعب الفردي يعمل كالمعتاد.", "The arena needs its server configured. Single-player works as usual.");
+  }
+  const find = $("#btn-arena-find");
+  if (find) find.disabled = !matchmakingReady() || !p2pSupported();
+}
+
+export function closeArena() {
+  arena.cancelled = true;
+  arena.open = false;
+  clearTimeout(arena.pollTimer);
+  clearTimeout(arena.countdownTimer);
+  if (arena.queue) arena.queue.leave();
+  arena.queue = null;
+  if (arena.peer) {
+    arena.peer.close();
+    arena.peer = null;
+  }
+  if (arena.room) {
+    arena.room.destroy();
+    arena.room = null;
+  }
+  arena.match = null;
+  arena.role = null;
+  setPhaseUI("idle");
+}
+
+// Press the button.
+export async function findArenaMatch(store, profile) {
+  if (!matchmakingReady()) {
+    setLog(lang("مطلوب إعداد الاتصال بالساحة أولًا.", "the arena connection is not configured yet."));
+    return;
+  }
+  if (!p2pSupported()) {
+    setLog(lang("متصفحك لا يدعم الاتصال المباشر (WebRTC).", "your browser does not support direct links (WebRTC)."));
+    return;
+  }
+  arena.cancelled = false;
+  setPhaseUI("searching");
+  setLog(lang("أبحث… قد يظهر خصمك في أي لحظة.", "Searching… an opponent can appear at any moment."));
+  const me = {
+    playerId: profile.id,
+    name: displayName(profile.name, profile.id),
+    rating: profile.rating,
+  };
+  try {
+    arena.queue = await joinQueue(me);
+  } catch (err) {
+    setPhaseUI("idle");
+    setLog(lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly."));
+    return;
+  }
+  const started = Date.now();
+  const tick = async () => {
+    if (arena.cancelled || arena.phase !== "searching") return;
+    let row = null;
+    try {
+      row = await arena.queue.poll();
+    } catch {
+      // A single failed poll is not a failed search: a parked database or a
+      // flaky phone connection recovers on the next one.
+      row = null;
+    }
+    if (arena.cancelled || arena.phase !== "searching") return;
+    if (row) return onPaired(row, profile);
+    const waited = Math.round((Date.now() - started) / 1000);
+    setLog(
+      waited < 8
+        ? lang("أبحث… قد يظهر خصمك في أي لحظة.", "Searching… an opponent can appear at any moment.")
+        : lang(`ما زال أحدهم يستطيع اللحاق بك — إن طال الانتظار يمكنك الإلغاء (${waited}ث).`, `someone can still join you — cancel if it takes too long (${waited}s).`)
+    );
+    arena.pollTimer = setTimeout(tick, 1200);
+  };
+  arena.pollTimer = setTimeout(tick, 400);
+}
+
+async function onPaired(row, profile) {
+  // Stop polling the queue the moment a match exists: a player who is already
+  // paired must not keep looking for a second opponent.
+  clearTimeout(arena.pollTimer);
+  arena.pollTimer = null;
+  arena.match = row;
+  arena.role = row.host === profile.id ? "host" : "guest";
+  const foe = {
+    name: arena.role === "host" ? t("الخصم") : t("الخصم"),
+    rating: arena.role === "host" ? row.guest_rating : row.host_rating,
+  };
+  // Both sides compute the same continent from the same pair id, so this is not
+  // "the host's map": it is the map the match *is*.
+  const setup = arenaSetup(row.id, "modern");
+  if (!setup) {
+    setLog(lang("تعذر تجهيز خريطة المباراة.", "could not prepare the match map."));
+    await dropMatch(row.id);
+    setPhaseUI("idle");
+    return;
+  }
+  showFound(setup, foe);
+  showCountdown(3, () => connectMatch(row, setup, profile));
+}
+
+async function connectMatch(row, setup, profile) {
+  setPhaseUI("connecting");
+  setLog(lang("أوصّل الخط بينكما…", "connecting you both…"));
+  const host = arena.role === "host";
+  arena.peer = new Peer({
+    onOpen: () => {
+      setLog(lang("متصل. بدء المعركة…", "connected. starting…"));
+      startMatch(row, setup, profile);
+    },
+    onMessage: (msg) => {
+      // Incoming from the guest: intents and chat, handled as seat 1.
+      if (arena.room && arena.room.handle) arena.room.handle(1, msg);
+    },
+    onClose: () => {
+      if (arena.phase === "playing") setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
+    },
+  });
+  try {
+    if (host) {
+      const offer = await arena.peer.offer();
+      await postOffer(row.id, offer);
+      const answered = await waitFor(row.id, "answer", { tries: 20, every: 600 });
+      if (!answered) throw new Error("no answer");
+      await arena.peer.accept(answered.answer);
+    } else {
+      const offered = await waitFor(row.id, "offer", { tries: 24, every: 600 });
+      if (!offered) throw new Error("no offer");
+      const answer = await arena.peer.answer(offered.offer);
+      await postAnswer(row.id, answer);
+    }
+  } catch (err) {
+    setLog(lang("تعذر إتمام الاتصال. أعد المحاولة.", "could not finish the handshake. Try again."));
+    setPhaseUI("idle");
+    if (arena.peer) arena.peer.close();
+    arena.peer = null;
+    await dropMatch(row.id);
+  }
+}
+
+function startMatch(row, setup, profile) {
+  const host = arena.role === "host";
+  const me = profile;
+  if (host) {
+    // The host runs the simulation; the guest renders what it sends.
+    arena.room = new ArenaRoom({
+      pairId: row.id,
+      era: "modern",
+      hostName: displayName(me.name, me.id),
+      guestName: t("الخصم"),
+      send: (seat, msg) => {
+        if (arena.peer && arena.peer.open) arena.peer.send(msg);
+        else arena.room && arena.room.handle(0, msg);
+      },
+      broadcast: (msg) => {
+        if (arena.peer && arena.peer.open) arena.peer.send(msg);
+        if (arena.room) arena.room.handle(0, msg);
+      },
+      onEnd: () => {
+        // Fallback: the "end" message is what normally finishes the match, but
+        // if it was lost the tab still has to stop.
+        if (arena.phase === "playing") finishArena(row, setup, profile);
+      },
+    });
+    // Everything the room says reaches the host's own page *and* the guest: the
+    // host's UI is driven by the same state messages, which is what keeps the
+    // two screens identical.
+    const room = arena.room;
+    room.sendTo = (seat, msg) => {
+      if (seat === 0 || seat === -1) window.__arenaDeliver(msg);
+      if (seat !== 0 && arena.peer && arena.peer.open) arena.peer.send(msg);
+    };
+    room.broadcastFn = (msg) => {
+      window.__arenaDeliver(msg);
+      if (arena.peer && arena.peer.open) arena.peer.send(msg);
+    };
+    // The host's own seat has to be introduced the same way a guest's is.
+    room.handle(0, { t: "hello", name: displayName(me.name, me.id) });
+    if (arena.peer && arena.peer.open) arena.peer.send({ t: "hello", name: t("الخصم") });
+    const err = room.start();
+    if (err) {
+      setLog(String(err));
+      return;
+    }
+  } else {
+    arena.room = {
+      handle: () => {},
+    };
+  }
+  beginArenaSession(row, setup, profile);
+}
+
+function beginArenaSession(row, setup, profile) {
+  arena.phase = "playing";
+  if (typeof window.__arenaBoot === "function") {
+    window.__arenaBoot({
+      role: arena.role,
+      room: arena.room,
+      peer: arena.peer,
+      setup,
+      pairId: row.id,
+      profile,
+      onEnd: (payload) => finishArena(row, setup, profile, payload),
+    });
+  }
+}
+
+// The match is over. Both sides settle their own rating from the same three
+// inputs (who won, both pre-match ratings), so neither has to trust the other's
+// arithmetic — only the outcome, which the host's simulation decides.
+export async function finishArena(row, setup, profile, payload) {
+  if (arena.phase === "over") return;
+  arena.phase = "over";
+  const hostRating = row.host_rating || RATING_START;
+  const guestRating = row.guest_rating || RATING_START;
+  const winnerSeat = payload && payload.winnerSeat != null ? payload.winnerSeat : 0;
+  const mySeat = arena.role === "host" ? 0 : 1;
+  const won = winnerSeat === mySeat;
+  const oppRating = arena.role === "host" ? guestRating : hostRating;
+  arena.lastEnd = { won, winnerSeat, row, region: setup.region };
+  if (arena.onEnd) {
+    arena.onEnd({
+      won,
+      region: setup.region,
+      oppRating,
+      opponent: arena.role === "host" ? t("خصم") : t("خصم"),
+    });
+  }
+  // Close the meeting point: it has done its job and must not pair these two
+  // again by accident.
+  await dropMatch(row.id);
+  if (arena.peer) {
+    arena.peer.close();
+    arena.peer = null;
+  }
+}
+
+export function cancelSearch() {
+  clearTimeout(arena.pollTimer);
+  if (arena.queue) arena.queue.leave();
+  arena.queue = null;
+  arena.phase = "idle";
+  setPhaseUI("idle");
+  setLog(lang("أُلغي البحث.", "search cancelled."));
+}
+
+// Test hooks: the whole flow must be drivable without a network, so each step
+// is reachable from here rather than only from a click handler.
+if (typeof window !== "undefined") {
+  window.__arena = arena;
+  window.__arenaHooks = {
+    setup: arenaSetup,
+    splitFor,
+    region: regionForPair,
+    onPaired,
+    showFound,
+    startMatch,
+    finishArena,
+    setPhaseUI,
+    profile: loadProfile,
+    save: saveProfile,
+    applyResult,
+    rankTitle,
+  };
+}

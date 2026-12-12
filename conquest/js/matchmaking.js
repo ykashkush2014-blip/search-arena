@@ -1,0 +1,165 @@
+// The Arena waiting room: the one thing two strangers cannot do without a
+// meeting point.
+//
+// WebRTC connects two browsers directly, but it needs the two to swap a few
+// kilobytes of setup text first ("signaling"). A friend room solves that by
+// pasting a code; a ranked match has no friend to paste to, so the two players
+// need somewhere both can reach. That is all Supabase is used for here:
+//
+//   1. "I am waiting" — one row per player in `arena_queue`.
+//   2. Pairing — one atomic database function that takes the two oldest waiting
+//      players and puts them in a match row. Doing it in SQL matters: two
+//      browsers calling it at the same instant must not pair with each other
+//      twice or pair one player into two matches.
+//   3. The handoff — the offer/answer text, in `arena_match`. A couple of
+//      kilobytes, once, before the match starts.
+//
+// After step 3 nothing about the match touches the server: the two browsers talk
+// to each other and the host's tab runs the simulation.
+//
+// Failure is a first-class state here, not an exception: if Supabase is asleep,
+// unreachable, or the keys are not configured, the UI must say so plainly and
+// leave the player in single-player, never hang on a spinner forever.
+
+const TIMEOUT_MS = 8000;
+
+// Configured at build time by scripts/bundle-single.mjs from the environment.
+// Empty means "not configured": the Arena button then explains what is missing
+// instead of pretending to search.
+export const SUPABASE = (typeof window !== "undefined" && window.__SUPABASE__) || {
+  url: "",
+  key: "",
+};
+
+export function matchmakingReady() {
+  return !!(SUPABASE.url && SUPABASE.key);
+}
+
+async function call(path, { method = "GET", body, headers = {}, timeout = TIMEOUT_MS } = {}) {
+  if (!matchmakingReady()) throw new Error("no-config");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(SUPABASE.url.replace(/\/$/, "") + path, {
+      method,
+      headers: {
+        apikey: SUPABASE.key,
+        Authorization: `Bearer ${SUPABASE.key}`,
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: body == null ? undefined : JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 120)}`);
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// --------------------------------------------------------------- the queue ---
+
+export function isOnline() {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+function tabId() {
+  // A tab-less id: the queue row belongs to this browser session, and a second
+  // tab of the same player must be a *different* waiting player, or the player
+  // would be matched with himself.
+  if (!window.__arenaTab) {
+    window.__arenaTab = Math.random().toString(36).slice(2, 10);
+  }
+  return window.__arenaTab;
+}
+
+// Join the queue and return a handle the caller can poll/cancel.
+//
+// The pairing itself is a single SQL call that returns the match row when the
+// database managed to pair this player, or nothing when there is still nobody
+// waiting. Polling is therefore cheap (one request, no reads of other players'
+// rows) and cannot race: the database decides, once.
+export async function joinQueue({ playerId, name, rating }) {
+  const row = {
+    player_id: playerId,
+    tab_id: tabId(),
+    name: String(name || "").slice(0, 18),
+    rating: Math.round(rating || 1000),
+    at: new Date().toISOString(),
+  };
+  // Upsert our own row (a player who retried must not be in the queue twice).
+  await call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: [row],
+  });
+  return {
+    playerId,
+    async poll() {
+      const res = await call("/rest/v1/rpc/arena_try_match", {
+        method: "POST",
+        body: { p_player: playerId, p_tab: tabId() },
+      });
+      // The RPC returns a set: [] while waiting, one row once paired.
+      const r = Array.isArray(res) ? res[0] : res;
+      return r || null;
+    },
+    async leave() {
+      try {
+        await call(
+          `/rest/v1/arena_queue?player_id=eq.${encodeURIComponent(playerId)}&tab_id=eq.${encodeURIComponent(tabId())}`,
+          { method: "DELETE" },
+        );
+      } catch {
+        /* leaving must never throw in the player's face */
+      }
+    },
+  };
+}
+
+// The match row, as the database handed it to us.
+//   { id, host, guest, host_rating, guest_rating, offer, answer, host_ready }
+export async function getMatch(matchId) {
+  const rows = await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}&select=*`);
+  return (rows && rows[0]) || null;
+}
+
+export async function postOffer(matchId, offer) {
+  await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: { offer, host_ready: true },
+  });
+}
+
+export async function postAnswer(matchId, answer) {
+  await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: { answer },
+  });
+}
+
+// Wait for a column to be filled by the other side. Polling, not Realtime, on
+// purpose: one short request every second for the ten seconds a handshake takes
+// is cheaper and far more predictable than holding a websocket open for it.
+export async function waitFor(matchId, field, { tries = 25, every = 700 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    const m = await getMatch(matchId);
+    if (m && m[field]) return m;
+    await new Promise((r) => setTimeout(r, every));
+  }
+  return null;
+}
+
+// Cleanly drop a match that never connected, so the other player is not left
+// waiting on a row that will never fill.
+export async function dropMatch(matchId) {
+  try {
+    await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, { method: "DELETE" });
+  } catch {
+    /* best effort */
+  }
+}

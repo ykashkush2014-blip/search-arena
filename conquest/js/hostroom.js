@@ -525,6 +525,24 @@ export class HostRoom {
       t: "state",
       time: Math.round(game.time * 100) / 100,
       phase: game.onlinePhase,
+      // The map has to travel with the state. Without these three fields a
+      // guest knows his nation and his cells but not that the match is ranked,
+      // which continent it is, or which half is his — so the Arena map painted
+      // as an ordinary 236-country world and the camps were invisible.
+      arena: !!game.arena,
+      mode: game.mode,
+      map: game.world ? game.world.preset : null,
+      era: game.era,
+      duel: game.duel
+        ? {
+          region: game.duel.region,
+          regionName: game.duel.regionName,
+          arena: !!game.duel.arena,
+          rivalId: game.duel.rivalId != null ? game.duel.rivalId : null,
+          camps: game.duel.camps || null,
+          imbalance: game.duel.imbalance || 0,
+        }
+        : null,
       result: game.result,
       winners: game.winners || null,
       goal: game.goal,

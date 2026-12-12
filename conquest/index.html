@@ -204,6 +204,60 @@
     </div>
   </section>
 
+  <!-- ============================== ARENA ============================== -->
+  <!-- Ranked head-to-head: press search, wait for a stranger, the computer
+       picks a continent, each of you holds half of it, one wins and both
+       ratings move. No account, no lobby, no code to paste. -->
+  <section class="screen arena" id="screen-arena" hidden>
+    <div class="arena-bg"></div>
+    <div class="arena-wrap">
+      <header class="online-head">
+        <button class="icon-btn" id="btn-arena-back">→</button>
+        <div>
+          <h2>ساحة الأبطال</h2>
+          <p>مباراة تصنيفية ضد لاعب حقيقي — قارة عشوائية، نصفها لك ونصفها له</p>
+        </div>
+      </header>
+
+      <!-- your card -->
+      <div class="arena-me" id="arena-me">
+        <div class="arena-avatar" id="arena-avatar">🌱</div>
+        <div class="arena-idcol">
+          <div class="arena-name" id="arena-name">قائد</div>
+          <div class="arena-title" id="arena-title">مبتدئ</div>
+        </div>
+        <div class="arena-rating">
+          <b id="arena-rating">1000</b>
+          <small id="arena-record">0 فوز · 0 خسارة</small>
+        </div>
+      </div>
+
+      <!-- search -->
+      <div class="arena-search" id="arena-search">
+        <button class="btn gold big" id="btn-arena-find">⚔️ ابحث عن خصم</button>
+        <p class="arena-hint" id="arena-hint">اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.</p>
+        <div class="arena-scan" id="arena-scan" hidden>
+          <div class="arena-radar"><i></i><i></i><i></i></div>
+          <div class="arena-scan-txt" id="arena-scan-txt">أبحث عن خصم…</div>
+          <button class="btn" id="btn-arena-cancel">إلغاء</button>
+        </div>
+        <div class="arena-found" id="arena-found" hidden>
+          <div class="arena-vs">
+            <div class="arena-face" id="arena-face-you">🌱</div>
+            <div class="arena-vs-sign">VS</div>
+            <div class="arena-face" id="arena-face-foe">🌱</div>
+          </div>
+          <div class="arena-map-name" id="arena-map-name">—</div>
+          <div class="arena-map-thumb"><canvas id="arena-thumb" width="240" height="120"></canvas></div>
+          <div class="arena-halves" id="arena-halves"></div>
+          <div class="arena-count" id="arena-count">3</div>
+        </div>
+      </div>
+
+      <div class="arena-log" id="arena-log"></div>
+    </div>
+  </section>
+
   <!-- ============================= ONLINE ============================= -->
   <section class="screen" id="screen-online" hidden>
     <div class="online-bg"></div>
@@ -2203,6 +2257,153 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
 }
 .lesson-card .l-tip b { color: var(--gold); }
 
+/* ================================================================== arena ===
+   Ranked head-to-head. The screen has exactly three states — searching,
+   found, and the match — so it is laid out as one column that swaps its
+   middle block rather than three screens: a player must never lose sight of
+   his own rating while waiting for an opponent. */
+.arena-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1100px 620px at 50% -12%, rgba(255, 205, 110, 0.16), transparent 62%),
+    radial-gradient(900px 600px at 12% 105%, rgba(120, 170, 255, 0.12), transparent 60%),
+    linear-gradient(180deg, #0b1018, #070a10 70%);
+  z-index: 0;
+}
+.arena-wrap {
+  position: relative;
+  z-index: 1;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 22px 18px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.arena .online-head h2 { letter-spacing: 0.2px; }
+
+.arena-me {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 233, 168, 0.18);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.arena-avatar {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  border-radius: 14px;
+  background: rgba(255, 205, 110, 0.14);
+  border: 1px solid rgba(255, 205, 110, 0.3);
+}
+.arena-idcol { flex: 1; min-width: 0; }
+.arena-name {
+  font-weight: 800;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arena-title { font-size: 12px; color: #f0cf8c; }
+.arena-rating { text-align: end; }
+.arena-rating b { display: block; font-size: 24px; line-height: 1; color: #ffe9a8; }
+.arena-rating small { font-size: 11px; color: var(--muted); }
+
+.arena-search {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.btn.big { font-size: 17px; padding: 15px 30px; border-radius: 14px; }
+.arena-hint { font-size: 12.5px; color: var(--muted); text-align: center; margin: 0; max-width: 42ch; }
+
+/* The radar is the only "waiting" affordance: three rings pulsing outward from
+   a dot. A spinner would say "loading"; this says "listening for someone". */
+.arena-scan { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.arena-radar {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  display: grid;
+  place-items: center;
+}
+.arena-radar::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd97a;
+  box-shadow: 0 0 12px rgba(255, 217, 122, 0.9);
+}
+.arena-radar i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 217, 122, 0.5);
+  animation: arena-ping 2.1s ease-out infinite;
+}
+.arena-radar i:nth-child(2) { animation-delay: 0.7s; }
+.arena-radar i:nth-child(3) { animation-delay: 1.4s; }
+@keyframes arena-ping {
+  0% { transform: scale(0.28); opacity: 0.9; }
+  80% { opacity: 0.06; }
+  100% { transform: scale(1); opacity: 0; }
+}
+.arena-scan-txt { font-size: 13px; color: #ffe9a8; }
+
+.arena-found { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.arena-vs { display: flex; align-items: center; gap: 18px; }
+.arena-face {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.arena-vs-sign { font-weight: 900; font-size: 15px; color: #ff9c8a; letter-spacing: 1px; }
+.arena-map-name { font-size: 14px; font-weight: 700; }
+.arena-map-thumb {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  line-height: 0;
+}
+.arena-map-thumb canvas { width: 240px; height: 120px; display: block; }
+.arena-halves { display: flex; gap: 14px; font-size: 12px; }
+.arena-halves .a { color: #f2c664; }
+.arena-halves .b { color: #e0564a; }
+.arena-halves i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-inline-end: 5px;
+}
+.arena-halves i.a { background: #f2c664; }
+.arena-halves i.b { background: #e0564a; }
+.arena-count { font-size: 40px; font-weight: 900; color: #ffe9a8; line-height: 1; }
+.arena-log {
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  min-height: 16px;
+}
+
 </style>
 
 <script>
@@ -2214,6 +2415,16 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
    --------------------------------------------------------------------------- */
 (function () {
   "use strict";
+
+  // The Arena's waiting room. Only the publishable (anonymous) key goes in the
+  // page: it can queue and read a match row, nothing else. An empty value means
+  // matchmaking is not configured, and the Arena screen says so instead of
+  // pretending to search. Override without editing this file by exporting
+  // SUPABASE_URL / SUPABASE_ANON_KEY before running the bundle script.
+  window.__SUPABASE__ = {
+    url: "https://mbltidbcvxtliyxfyzry.supabase.co",
+    key: "sb_publishable_FQ5x-DrTmKXVYRyGTpt2Zw_Zw7ZOpmn"
+  };
 
   var __defs = Object.create(null);
   var __cache = Object.create(null);
@@ -2333,6 +2544,53 @@ __def("js/i18n-en.js", function (__req, __exp, __reexport) {
 //   • Numbers never appear in a key; those use swapPatterns() in i18n.js.
 //   • A key that is only a JS/HTML fragment is intentionally absent.
 const EN = {
+  // --- Arena: the ranked mode ---
+  "ساحة الأبطال": "Arena",
+  "مباراة تصنيفية ضد لاعب حقيقي — قارة عشوائية، نصفها لك ونصفها له": "A ranked match against a real player — a random continent, half of it yours and half of his",
+  "مباراة تصنيفية: اضغط ابحث، يظهر لك خصم حقيقي، الحاسوب يختار القارة، ولكل واحد نصفها. الفائز يرتفع تصنيفه.": "Ranked: press search, a real opponent appears, the computer picks the continent, and each of you holds half. The winner's rating goes up.",
+  "⚔️ ابحث عن خصم": "⚔️ Find an opponent",
+  "اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.": "Press it and wait — the next player who presses it starts with you.",
+  "أبحث عن خصم…": "Finding an opponent…",
+  "إلغاء": "Cancel",
+  "أبحث… قد يظهر خصمك في أي لحظة.": "Searching… an opponent can appear at any moment.",
+  "ما زال أحدهم يستطيع اللحاق بك — إن طال الانتظار يمكنك الإلغاء ({n}ث).": "someone can still join you — cancel if it takes too long ({n}s).",
+  "أُلغي البحث.": "search cancelled.",
+  "أوصّل الخط بينكما…": "connecting you both…",
+  "متصل. بدء المعركة…": "connected. starting…",
+  "انقطع الاتصال بالخصم.": "the opponent disconnected.",
+  "تعذر إتمام الاتصال. أعد المحاولة.": "could not finish the handshake. Try again.",
+  "تعذر تجهيز خريطة المباراة.": "could not prepare the match map.",
+  "تعذر الوصول إلى طابور الساحة. حاول بعد قليل.": "could not reach the arena queue. Try again shortly.",
+  "مطلوب إعداد الاتصال بالساحة أولًا.": "the arena connection is not configured yet.",
+  "متصفحك لا يدعم الاتصال المباشر (WebRTC).": "your browser does not support direct links (WebRTC).",
+  "الساحة تحتاج تهيئة الخادم. اللعب الفردي يعمل كالمعتاد.": "The arena needs its server configured. Single-player works as usual.",
+  "نصفك": "Your half",
+  "نصف الخصم": "His half",
+  "نصفه": "his half",
+  "خصم": "Opponent",
+  "الخصم": "Opponent",
+  "المضيف": "Host",
+  "قائد {id}": "Commander {id}",
+  "التصنيف": "Rating",
+  "رتبتك": "Your rank",
+  "فوز": "Wins",
+  "خسارة": "Losses",
+  "خصم جديد": "New opponent",
+  "رجوع": "Back",
+  "🏆 فزت بالساحة!": "🏆 You won the arena match!",
+  "💀 خسرت الجولة": "💀 You lost the round",
+  "سيطرت على النصف الآخر من {r}. تصنيفك يرتفع.": "You took the other half of {r}. Your rating goes up.",
+  "احتل خصمك نصفك في {r}. تصنيفك ينخفض — انتقم.": "Your opponent took your half of {r}. Your rating falls — take revenge.",
+  "🏆 {d}+ نقطة تصنيف": "🏆 {d} rating",
+  "💀 {d} نقطة تصنيف": "💀 {d} rating",
+  "أسطورة": "Legend",
+  "قائد عظيم": "Warlord",
+  "قائد": "Commander",
+  "ضابط": "Officer",
+  "جندي": "Soldier",
+  "مبتدئ": "Recruit",
+  "حلفك": "Your pact",
+  "حلف الخصم": "Their pact",
   "حجم تلقائي (ملء أو حوصلة)": "Automatic size (fill or grow)",
   "كبّر الرسم": "Grow the drawing",
   "⤢ كبّر الرسم بنفس الشكل": "⤢ Grow the drawing, same shape",
@@ -8777,6 +9035,13 @@ class Game {
 
   checkGoal() {
     if (this.result) return;
+    // A ranked Arena match has its own ending: one player reduced to nothing of
+    // his half. It is checked before the lobby rules, because those would end
+    // the match at the ordinary land goal instead.
+    if (this.arena && this.checkArena) {
+      this.checkArena();
+      return;
+    }
     if (this.lobby) {
       this.checkOnlineEnd();
       return;
@@ -14062,7 +14327,10 @@ class NetMirror {
     game.owners = world.owner;
     game.era = this.era;
     game.eraIndex = 0;
-    game.mode = "world";
+    // The mode travels with the state: an Arena match and a friendly room have
+    // different ending rules, and the guest must render (and report) the same
+    // one the host is running.
+    game.mode = opts.mode === "duel" || opts.mode === "arena" ? "duel" : "world";
     game.goal = state.goal || 0.5;
     game.aiLevel = opts.aiLevel || "normal";
     game.time = 0;
@@ -15238,6 +15506,24 @@ class HostRoom {
       t: "state",
       time: Math.round(game.time * 100) / 100,
       phase: game.onlinePhase,
+      // The map has to travel with the state. Without these three fields a
+      // guest knows his nation and his cells but not that the match is ranked,
+      // which continent it is, or which half is his — so the Arena map painted
+      // as an ordinary 236-country world and the camps were invisible.
+      arena: !!game.arena,
+      mode: game.mode,
+      map: game.world ? game.world.preset : null,
+      era: game.era,
+      duel: game.duel
+        ? {
+          region: game.duel.region,
+          regionName: game.duel.regionName,
+          arena: !!game.duel.arena,
+          rivalId: game.duel.rivalId != null ? game.duel.rivalId : null,
+          camps: game.duel.camps || null,
+          imbalance: game.duel.imbalance || 0,
+        }
+        : null,
       result: game.result,
       winners: game.winners || null,
       goal: game.goal,
@@ -15667,6 +15953,1220 @@ class P2PClient extends NetClient {
 
 __exp.__done = true;
 return { P2PClient, pack, unpack };
+});
+
+__def("js/arena.js", function (__req, __exp, __reexport) {
+// Arena: the ranked head-to-head mode.
+//
+// What the player asked for, in their words: two players press the same button,
+// get matched, the computer picks a random continent on its own, each starts
+// holding half of it, they fight until one of them owns the other's half, and
+// the winner's rating goes up.
+//
+// How it fits into a game that must stay ONE self-contained HTML file:
+//
+//   * The two browsers talk directly (js/p2p.js, the transport that already
+//     exists for friendly rooms). No game server, no relay of the match itself.
+//   * The only thing that cannot be done browser-to-browser is *finding* the
+//     other player, so that one step uses Supabase: a "waiting room" table that
+//     two strangers can both reach. Nothing about the match goes through it —
+//     only "I am waiting" and, once paired, a two-kilobyte WebRTC offer.
+//   * The match itself is host-authoritative, exactly like a friendly room:
+//     the host's browser runs `Game`, the guest renders the state it is sent.
+//     Both players hold half a continent, so both are real players — that
+//     already works in the room code, and Arena reuses it rather than
+//     inventing a second online path.
+//
+// This file holds the parts both peers must agree on and that must be testable
+// without a network: which continent, which half, and how the rating moves.
+
+const { World } = __req("js/world.js");
+const { splitCamps } = __req("js/unrest.js");
+const { t } = __req("js/i18n.js");
+
+// Continents a ranked match may be fought on. Drawn from the same list the
+// daily mission uses, minus anything that cannot be halved fairly.
+const ARENA_REGIONS = [
+  { key: "europe", ar: "أوروبا", en: "Europe" },
+  { key: "asia", ar: "آسيا", en: "Asia" },
+  { key: "africa", ar: "أفريقيا", en: "Africa" },
+  { key: "americas", ar: "الأمريكتان", en: "the Americas" },
+];
+
+// The computer picks the continent, so the two players cannot argue about the
+// map. Seeded by the pair id (both peers get the same string) so the same match
+// always maps to the same continent — the host decides, and the guest can verify
+// it without trusting the host's word for it.
+function regionForPair(pairId) {
+  const s = String(pairId || "0");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ARENA_REGIONS[(h >>> 0) % ARENA_REGIONS.length];
+}
+
+// Where each player starts. Two ranked players are two humans, so the match is a
+// straight duel: seat 0 takes camp 0, seat 1 takes camp 1. The country inside a
+// camp is always the camp's largest, so neither player is handed a microstate
+// while the opponent gets a giant.
+function arenaSetup(pairId, era = "modern") {
+  const region = regionForPair(pairId);
+  const world = new World(region.key, era);
+  const split = splitCamps(world, seedOf(pairId));
+  if (!split) return null;
+  const biggest = (ids) => {
+    let best = -1;
+    let bestCells = -1;
+    for (const id of ids) {
+      const n = world.cellCount[id] || 0;
+      if (n > bestCells) {
+        bestCells = n;
+        best = id;
+      }
+    }
+    return best;
+  };
+  const seatNation = [biggest(split.camps[0].countries), biggest(split.camps[1].countries)];
+  if (seatNation[0] < 0 || seatNation[1] < 0) return null;
+  // The match cuts the land itself at the balanced line, so the two halves are
+  // measured here, once, from the same cut the room applies — the preview and
+  // the match then cannot disagree about who holds what.
+  const keyOf = (i) => (split.axis === "x" ? i % world.w : (i / world.w) | 0);
+  let cellsA = 0;
+  let cellsB = 0;
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    if (keyOf(i) < split.cut) cellsA++;
+    else cellsB++;
+  }
+  return {
+    pairId: String(pairId),
+    region: region.key,
+    regionAr: region.ar,
+    regionEn: region.en,
+    era,
+    world,
+    split,
+    // seat -> {nationId, camp}
+    seats: [
+      { seat: 0, nationId: seatNation[0], camp: 0, cells: split.camps[0].cells },
+      { seat: 1, nationId: seatNation[1], camp: 1, cells: split.camps[1].cells },
+    ],
+    // How lopsided the two halves are, 0..1. The smaller camp gets a starting
+    // army and treasury so a map of whole countries still plays even.
+    imbalance: split.imbalance,
+    // [your half, his half] in cells, as the match will hand them out.
+    worldCells: [cellsA, cellsB],
+    balance: Math.abs(cellsA - cellsB) / Math.max(1, cellsA + cellsB),
+  };
+}
+
+// Test hook (and a debugging aid): the balance of a continent across seeds.
+function splitFor(region, seed) {
+  const world = new World(region, "modern");
+  const split = splitCamps(world, seed);
+  return split ? { world, split } : null;
+}
+
+function seedOf(pairId) {
+  const s = String(pairId || "0");
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % 9973;
+}
+
+// ---------------------------------------------------------------- rating ---
+//
+// A plain Elo, because it is the one rating players already understand and it
+// cannot be farmed by playing the same person over and over: repeating a win
+// against a much weaker opponent earns almost nothing. K is larger for the
+// first few matches so a new player reaches their real level quickly instead of
+// grinding through ten mismatches.
+const RATING_START = 1000;
+
+function ratingK(games, streak = 0) {
+  if (games < 5) return 48;
+  if (games < 15) return 32;
+  // A run of wins moves you faster: the system is more confident you are
+  // under-rated than the bare number suggests.
+  return streak >= 3 ? 26 : 20;
+}
+
+function expectedScore(mine, theirs) {
+  return 1 / (1 + Math.pow(10, (theirs - mine) / 400));
+}
+
+// What the winner's and loser's new ratings are. Both peers can compute this
+// from the same three numbers, so the guest never has to trust the host's
+// arithmetic — only the outcome.
+function ratingAfter({ mine, theirs, won, games = 0, streak = 0 }) {
+  const k = ratingK(games, streak);
+  const e = expectedScore(mine, theirs);
+  const delta = Math.round(k * ((won ? 1 : 0) - e));
+  return { rating: Math.max(100, mine + delta), delta };
+}
+
+function rankTitle(rating) {
+  if (rating >= 1600) return { ar: "أسطورة", en: "Legend", ico: "👑" };
+  if (rating >= 1400) return { ar: "قائد عظيم", en: "Warlord", ico: "🔥" };
+  if (rating >= 1250) return { ar: "قائد", en: "Commander", ico: "⚔️" };
+  if (rating >= 1100) return { ar: "ضابط", en: "Officer", ico: "🎖️" };
+  if (rating >= 950) return { ar: "جندي", en: "Soldier", ico: "🛡️" };
+  return { ar: "مبتدئ", en: "Recruit", ico: "🌱" };
+}
+
+// The profile the rating lives in. Kept in its own storage key so an Arena
+// rating survives clearing the campaign save (and vice versa).
+const ARENA_KEY = "conquest.arena.v1";
+
+function defaultProfile() {
+  return {
+    id: makeId(),
+    name: "",
+    rating: RATING_START,
+    games: 0,
+    wins: 0,
+    losses: 0,
+    streak: 0,
+    best: RATING_START,
+    history: [], // {at, won, delta, rating, region, opponent}
+  };
+}
+
+function makeId() {
+  const A = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let i = 0; i < 10; i++) out += A[Math.floor(Math.random() * A.length)];
+  return out;
+}
+
+function loadProfile(store) {
+  const p = store.get(ARENA_KEY, null);
+  if (p && typeof p.rating === "number") return { ...defaultProfile(), ...p };
+  return defaultProfile();
+}
+
+function saveProfile(store, p) {
+  store.set(ARENA_KEY, p);
+}
+
+// Apply a finished match to the local profile. `oppRating` is what the opponent
+// had *before* the match (so both sides compute from the same starting point).
+function applyResult(store, { won, oppRating, region, opponent }) {
+  const p = loadProfile(store);
+  const before = p.rating;
+  const res = ratingAfter({
+    mine: before,
+    theirs: oppRating,
+    won,
+    games: p.games,
+    streak: won ? p.streak : 0,
+  });
+  p.rating = res.rating;
+  p.games++;
+  if (won) {
+    p.wins++;
+    p.streak++;
+  } else {
+    p.losses++;
+    p.streak = 0;
+  }
+  p.best = Math.max(p.best || 0, p.rating);
+  p.history = [{ at: Date.now(), won, delta: res.delta, rating: p.rating, region, opponent: opponent || "" }]
+    .concat(p.history || [])
+    .slice(0, 30);
+  saveProfile(store, p);
+  return { before, after: p.rating, delta: res.delta, profile: p, title: rankTitle(p.rating) };
+}
+
+// A name to show the opponent. An anonymous player is not "Player 1": a short
+// tag keeps two anonymous players distinguishable in the HUD.
+function displayName(name, id) {
+  const n = String(name || "").trim();
+  if (n) return n.slice(0, 18);
+  // A short, readable tag: the queue stores it and the opponent sees it, so it
+  // must be a name and not four hex digits.
+  const tag = String(id || "").replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase() || "----";
+  return t("قائد {id}", { id: tag });
+}
+
+
+__exp.__done = true;
+return { ARENA_REGIONS, regionForPair, arenaSetup, splitFor, RATING_START, ratingK, expectedScore, ratingAfter, rankTitle, ARENA_KEY, defaultProfile, loadProfile, saveProfile, applyResult, displayName };
+});
+
+__def("js/matchmaking.js", function (__req, __exp, __reexport) {
+// The Arena waiting room: the one thing two strangers cannot do without a
+// meeting point.
+//
+// WebRTC connects two browsers directly, but it needs the two to swap a few
+// kilobytes of setup text first ("signaling"). A friend room solves that by
+// pasting a code; a ranked match has no friend to paste to, so the two players
+// need somewhere both can reach. That is all Supabase is used for here:
+//
+//   1. "I am waiting" — one row per player in `arena_queue`.
+//   2. Pairing — one atomic database function that takes the two oldest waiting
+//      players and puts them in a match row. Doing it in SQL matters: two
+//      browsers calling it at the same instant must not pair with each other
+//      twice or pair one player into two matches.
+//   3. The handoff — the offer/answer text, in `arena_match`. A couple of
+//      kilobytes, once, before the match starts.
+//
+// After step 3 nothing about the match touches the server: the two browsers talk
+// to each other and the host's tab runs the simulation.
+//
+// Failure is a first-class state here, not an exception: if Supabase is asleep,
+// unreachable, or the keys are not configured, the UI must say so plainly and
+// leave the player in single-player, never hang on a spinner forever.
+
+const TIMEOUT_MS = 8000;
+
+// Configured at build time by scripts/bundle-single.mjs from the environment.
+// Empty means "not configured": the Arena button then explains what is missing
+// instead of pretending to search.
+const SUPABASE = (typeof window !== "undefined" && window.__SUPABASE__) || {
+  url: "",
+  key: "",
+};
+
+function matchmakingReady() {
+  return !!(SUPABASE.url && SUPABASE.key);
+}
+
+async function call(path, { method = "GET", body, headers = {}, timeout = TIMEOUT_MS } = {}) {
+  if (!matchmakingReady()) throw new Error("no-config");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(SUPABASE.url.replace(/\/$/, "") + path, {
+      method,
+      headers: {
+        apikey: SUPABASE.key,
+        Authorization: `Bearer ${SUPABASE.key}`,
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: body == null ? undefined : JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 120)}`);
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// --------------------------------------------------------------- the queue ---
+
+function isOnline() {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+function tabId() {
+  // A tab-less id: the queue row belongs to this browser session, and a second
+  // tab of the same player must be a *different* waiting player, or the player
+  // would be matched with himself.
+  if (!window.__arenaTab) {
+    window.__arenaTab = Math.random().toString(36).slice(2, 10);
+  }
+  return window.__arenaTab;
+}
+
+// Join the queue and return a handle the caller can poll/cancel.
+//
+// The pairing itself is a single SQL call that returns the match row when the
+// database managed to pair this player, or nothing when there is still nobody
+// waiting. Polling is therefore cheap (one request, no reads of other players'
+// rows) and cannot race: the database decides, once.
+async function joinQueue({ playerId, name, rating }) {
+  const row = {
+    player_id: playerId,
+    tab_id: tabId(),
+    name: String(name || "").slice(0, 18),
+    rating: Math.round(rating || 1000),
+    at: new Date().toISOString(),
+  };
+  // Upsert our own row (a player who retried must not be in the queue twice).
+  await call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: [row],
+  });
+  return {
+    playerId,
+    async poll() {
+      const res = await call("/rest/v1/rpc/arena_try_match", {
+        method: "POST",
+        body: { p_player: playerId, p_tab: tabId() },
+      });
+      // The RPC returns a set: [] while waiting, one row once paired.
+      const r = Array.isArray(res) ? res[0] : res;
+      return r || null;
+    },
+    async leave() {
+      try {
+        await call(
+          `/rest/v1/arena_queue?player_id=eq.${encodeURIComponent(playerId)}&tab_id=eq.${encodeURIComponent(tabId())}`,
+          { method: "DELETE" },
+        );
+      } catch {
+        /* leaving must never throw in the player's face */
+      }
+    },
+  };
+}
+
+// The match row, as the database handed it to us.
+//   { id, host, guest, host_rating, guest_rating, offer, answer, host_ready }
+async function getMatch(matchId) {
+  const rows = await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}&select=*`);
+  return (rows && rows[0]) || null;
+}
+
+async function postOffer(matchId, offer) {
+  await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: { offer, host_ready: true },
+  });
+}
+
+async function postAnswer(matchId, answer) {
+  await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: { answer },
+  });
+}
+
+// Wait for a column to be filled by the other side. Polling, not Realtime, on
+// purpose: one short request every second for the ten seconds a handshake takes
+// is cheaper and far more predictable than holding a websocket open for it.
+async function waitFor(matchId, field, { tries = 25, every = 700 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    const m = await getMatch(matchId);
+    if (m && m[field]) return m;
+    await new Promise((r) => setTimeout(r, every));
+  }
+  return null;
+}
+
+// Cleanly drop a match that never connected, so the other player is not left
+// waiting on a row that will never fill.
+async function dropMatch(matchId) {
+  try {
+    await call(`/rest/v1/arena_match?id=eq.${encodeURIComponent(matchId)}`, { method: "DELETE" });
+  } catch {
+    /* best effort */
+  }
+}
+
+
+__exp.__done = true;
+return { SUPABASE, matchmakingReady, isOnline, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch };
+});
+
+__def("js/arenaroom.js", function (__req, __exp, __reexport) {
+// A ranked Arena match, run in the host's tab.
+//
+// This is the friendly-room transport (js/hostroom.js) with three differences,
+// and only three:
+//
+//   1. The map is not a choice: it is the continent the computer picked for this
+//      pair, and both players already know which one that is.
+//   2. The two players are already assigned their nations — one half of the
+//      continent each — so there is no picking and no ready-up.
+//   3. The match begins as a war between the two halves, and it ends when one
+//      player holds the other's half, not at a land percentage.
+//
+// Everything else is shared with the room code: the host's browser runs the
+// simulation, broadcasts state, and applies the guest's intents through the same
+// whitelist (applyAction). Writing a second online path would mean two rule
+// books, and the guest would eventually see a different game from the host.
+
+const { HostRoom } = __req("js/hostroom.js");
+const { Game } = __req("js/state.js");
+const { arenaSetup } = __req("js/arena.js");
+const { t } = __req("js/i18n.js");
+const { setWorldData, getWorldData } = __req("js/world.js");
+
+let worldReady = false;
+function ensureWorld() {
+  if (worldReady) return;
+  const data = getWorldData();
+  if (!data) throw new Error("world data is not loaded");
+  setWorldData(data);
+  worldReady = true;
+}
+
+class ArenaRoom extends HostRoom {
+  /**
+   * @param {object} opts
+   * @param {string} opts.pairId      both peers agree on this; picks the map
+   * @param {string} opts.era
+   * @param {string} opts.hostName
+   * @param {string} opts.guestName
+   * @param {(seat:number,msg:object)=>void} opts.send
+   * @param {(msg:object)=>void} opts.broadcast
+   */
+  constructor(opts = {}) {
+    super({
+      code: opts.pairId,
+      send: opts.send,
+      broadcast: opts.broadcast,
+      onLog: opts.onLog,
+      onEnd: opts.onEnd,
+    });
+    ensureWorld();
+    this.pairId = opts.pairId;
+    this.era = opts.era || "modern";
+    this.hostName = String(opts.hostName || "").slice(0, 18) || t("المضيف");
+    this.guestName = String(opts.guestName || "").slice(0, 18) || t("الخصم");
+    this.setup = arenaSetup(this.pairId, this.era);
+    this.ranked = true;
+    // Both players are present and committed the moment the match exists, so
+    // the room starts full and ready rather than waiting for a lobby ritual.
+    this.addPlayer(this.hostName, 0);
+    const guest = this.addPlayer(this.guestName, null);
+    this.guestSeat = guest ? guest.seat : 1;
+    if (guest) {
+      guest.ready = true;
+      guest.nationId = this.setup ? this.setup.seats[1].nationId : null;
+    }
+    const host = this.players.find((p) => p.seat === 0);
+    if (host) {
+      host.ready = true;
+      host.nationId = this.setup ? this.setup.seats[0].nationId : null;
+    }
+    // The map and the halves are fixed before the first message, so both sides
+    // can draw the "you are gold, he is red" preview while connecting.
+    this.map = this.setup ? this.setup.region : "world";
+    this.goal = 0.5;
+    this.aiLevel = "normal";
+    this.mode = "arena";
+  }
+
+  // Paint each half onto its player's country.
+  //
+  // The cut is by *cell*, not by country, and that is the whole point of the
+  // mode: the player asked for "each of them occupying 50% of the continent".
+  // Cutting between whole countries cannot deliver that — Russia is 72% of
+  // Europe, so one player inherited a fifth of the continent and the other four
+  // fifths before a shot was fired. Cutting the land at the same geographic line
+  // the picker draws gives two empires of almost exactly equal size on every
+  // continent, and it makes the border the players see on the thumbnail the
+  // border they actually start with.
+  mergeCamps(world, setup) {
+    const owner = world.owner;
+    const split = setup.split;
+    const w = world.w;
+    const target = setup.seats.map((st) => st.nationId);
+    // `mid` came from splitCamps: the land-balanced cut along the continent's
+    // long axis. A country straddling it is divided, which is the honest way to
+    // halve a continent whose biggest country is a third of it.
+    const mid = split.cut;
+    const keyOf = (i) => (split.axis === "x" ? i % w : (i / w) | 0);
+    let a = 0, b = 0;
+    for (let i = 0; i < world.size; i++) {
+      const o = owner[i];
+      if (o < 0) continue;
+      const side = keyOf(i) < mid ? 0 : 1;
+      owner[i] = target[side];
+      if (side === 0) a++;
+      else b++;
+    }
+    // Recount: the nation list, the goal and the renderer all read these.
+    world.cellCount.fill(0);
+    let active = 0;
+    for (let i = 0; i < world.size; i++) {
+      const o = owner[i];
+      if (o >= 0) {
+        world.cellCount[o]++;
+        active++;
+      }
+    }
+    world.cellsOfActive = active;
+    // NB: the countries that lost every cell stay active on purpose. Game's
+    // buildNations() and playable() derive the nation list from the land, so
+    // turning them off is unnecessary — and the empty nations are what the two
+    // players take from each other as the war moves.
+    setup.worldCells = [world.cellCount[target[0]], world.cellCount[target[1]]];
+    setup.balance = Math.abs(a - b) / Math.max(1, a + b);
+    return setup.worldCells;
+  }
+
+  // Hand the match to the game. Called instead of HostRoom.buildGame().
+  buildGame() {
+    const setup = this.setup;
+    if (!setup) throw new Error("arena setup failed");
+    const world = setup.world;
+    // Each player *is* his half. Giving a player one country out of his camp's
+    // thirty made the match lopsided before it began: on Asia the two seeds came
+    // out as Kazakhstan (11,854 cells) against China (34,227) while the camps
+    // themselves were 48/52. Merging the camp into its player is also what the
+    // player asked for in as many words — "each of them occupying 50% of the
+    // continent" — so the two starting empires are the two halves.
+    this.mergeCamps(world, setup);
+    const seats = this.players.map((p) => {
+      const mine = setup.seats.find((s) => s.seat === p.seat) || setup.seats[0];
+      p.nationId = mine.nationId;
+      return { id: p.seat, seat: p.seat, name: p.name, nationId: mine.nationId, ready: true, camp: mine.camp };
+    });
+    this.seats = seats;
+    const lobby = {
+      owner: 0,
+      seats,
+      chat: this.chat,
+      // Both halves start at war: no truce to sit out.
+      ceasefire: 0,
+    };
+    const game = new Game({
+      world,
+      era: this.era,
+      mode: "arena",
+      goal: 0.5,
+      aiLevel: "normal",
+      lobby,
+      onlineMode: "duel",
+    });
+    this.game = game;
+    game.lobby = lobby;
+    game.seats = seats;
+    game.lobby.initialOwners = game.snapshotOwnership();
+    game.lobby.ceasefire = 0;
+    game.onlinePhase = "lobby";
+    // The camps: the same shape the daily mission uses, so the map paints two
+    // colours, the AI treats campmates as friends, and no peace is possible
+    // between the two sides.
+    game.duel = {
+      region: setup.region,
+      regionName: setup.regionAr,
+      maxBuildings: 11,
+      camps: {
+        my: { side: 1, nameAr: t("نصفك"), nameEn: "Your half", countries: [setup.seats[0].nationId], cells: setup.worldCells[0] },
+        rival: { side: 2, nameAr: t("نصف الخصم"), nameEn: "His half", countries: [setup.seats[1].nationId], cells: setup.worldCells[1] },
+        axis: setup.split.axis,
+      },
+      imbalance: setup.imbalance,
+      rivalId: setup.seats[1].nationId,
+      arena: true,
+    };
+    game.arena = true;
+    // Stamp the sides. The players are on opposite sides; everyone else joins
+    // one of the two camps, so the continent is a war between two alliances and
+    // not a free-for-all with two humans in it.
+    const playerSeatOf = new Map(seats.map((s) => [s.nationId, s.seat]));
+    for (const n of game.nations.values()) {
+      const seat = playerSeatOf.get(n.id);
+      n.duelSide = seat === 1 ? 2 : 1;
+    }
+    // War everywhere between the halves, alliance everywhere inside one.
+    for (const n of game.nations.values()) {
+      for (const m of game.nations.values()) {
+        if (n.id === m.id) continue;
+        if (n.duelSide === m.duelSide) {
+          n.ally.add(m.id);
+          m.ally.add(n.id);
+          n.allySince = n.allySince || {};
+          n.allySince[m.id] = 0;
+        } else {
+          n.war.add(m.id);
+          m.war.add(n.id);
+        }
+      }
+    }
+    game.warVersion = (game.warVersion || 0) + 1;
+    // Compensation for a lopsided continent. Some continents simply do not
+    // halve evenly (the Americas are 110k cells of north against 79k of south),
+    // and a ranked match must not be decided by which half the computer drew.
+    // The smaller half starts with more men in the field and more money — and,
+    // unlike the daily mission, this includes the *player*, because here the
+    // player is the half.
+    const boost = Math.max(0, Math.min(0.55, setup.imbalance));
+    if (boost > 0) {
+      const small = setup.worldCells[0] <= setup.worldCells[1] ? setup.seats[0].nationId : setup.seats[1].nationId;
+      const n = game.nations.get(small);
+      if (n) {
+        const cap = game.capacityOf(n);
+        n.army = Math.max(n.army, Math.floor(cap * (0.45 + boost * 0.7)));
+        n.gold += Math.round(1200 + 5000 * boost);
+      }
+    }
+    // The ranked end rule: one player must hold the other player's half. A
+    // player who is left with almost nothing of his own half has lost — the
+    // same 2% rule the daily mission uses, so a corner of resistance does not
+    // keep a decided match alive.
+    game.arena = true;
+    // Each player is a whole half of the continent, so the HUD must not call him
+    // "Kazakhstan" after his flag while his land is half of Asia. The two
+    // empires are named after the halves they hold; the seed country only
+    // supplies the flag and the capital.
+    setup.seats.forEach((st, i) => {
+      const n = game.nations.get(st.nationId);
+      if (!n) return;
+      n.ar = t(i === 0 ? "نصفك" : "نصف الخصم");
+      n.en = i === 0 ? "Your half" : "His half";
+      n.arenaHalf = i;
+    });
+    game.arenaRule = { start: setup.worldCells.slice(), share: 0.02 };
+    game.checkArena = () => {
+      if (game.result) return;
+      const [a, b] = setup.seats.map((st) => game.nations.get(st.nationId));
+      if (!a || !b) return;
+      const total = Math.max(1, setup.worldCells[0] + setup.worldCells[1]);
+      const floor = Math.max(1, Math.round(total * 0.02));
+      const aCells = a.alive ? a.cells : 0;
+      const bCells = b.alive ? b.cells : 0;
+      if (bCells <= floor && aCells > floor) game.finish("win", { winners: [0] });
+      else if (aCells <= floor && bCells > floor) game.finish("win", { winners: [1] });
+    };
+    game.onEnd = () => {
+      this.phase = "ended";
+      game.onlinePhase = "ended";
+      if (this.timer) clearInterval(this.timer);
+      this.timer = null;
+      this.broadcast({ t: "end", standings: this.standings(), arena: this.arenaPayload() });
+      this.onEnd();
+    };
+  }
+
+  // What both sides need to settle the rating. Sent with "end" so the guest
+  // does not have to trust a number the host computed for him: it recomputes
+  // from these three inputs locally.
+  arenaPayload() {
+    const setup = this.setup;
+    const winnerSeat = this.winnerSeat();
+    return {
+      pairId: this.pairId,
+      region: setup.region,
+      winnerSeat,
+      winner: setup.seats[winnerSeat]?.nationId,
+      seats: setup.seats.map((s) => ({ seat: s.seat, nationId: s.nationId, camp: s.camp })),
+      camps: setup.split.camps.map((c) => c.cells),
+    };
+  }
+
+  // Seat 0 or 1. Decided by which half is gone, not by which player is alive:
+  // a player can lose his capital before he loses his last cell, and the match
+  // is still his to win.
+  winnerSeat() {
+    const game = this.game;
+    if (!game) return 0;
+    const cellsOfSeat = (seat) => {
+      let n = 0;
+      for (const nat of game.nations.values()) {
+        if ((nat.seat === seat || (seat === 0 ? nat.duelSide === 1 : nat.duelSide === 2)) && nat.alive) n += nat.cells;
+      }
+      return n;
+    };
+    // A side that has been reduced to almost nothing has lost.
+    const a = cellsOfSeat(0);
+    const b = cellsOfSeat(1);
+    return b < a ? 0 : 1;
+  }
+
+  start() {
+    if (this.game && this.phase === "playing") return t("المباراة بدأت");
+    try {
+      this.buildGame();
+    } catch (err) {
+      this.phase = "lobby";
+      return String(err && err.message ? err.message : err);
+    }
+    // startOnline() is what turns the lobby into a live match: it clears the
+    // truce, hands each human their nation and — the part that was missing —
+    // lets the AI start thinking. Without it the room broadcast a still map and
+    // the two players watched an empty continent for the whole match.
+    const started = this.game.startOnline();
+    if (started) {
+      this.phase = "lobby";
+      return String(started);
+    }
+    this.game.onlinePhase = "playing";
+    this.phase = "playing";
+    this.lastGridAt = 0;
+    this.lastGridVersion = -1;
+    // The very first state message decides whether the guest can draw a map:
+    // without the ownership grid the mirror has nations but no land, and the
+    // guest sat in front of a black rectangle until the two-second resend. Send
+    // a full grid first, and only then start the clock.
+    this.lastGridAt = 0;
+    this.lastGridVersion = -1;
+    this.broadcastState();
+    this.startClock();
+    return null;
+  }
+}
+
+
+__exp.__done = true;
+return { ArenaRoom };
+});
+
+__def("js/arenaui.js", function (__req, __exp, __reexport) {
+// Arena, from the player's side: the screen, the search, and the handshake.
+//
+// One button. Press it, and one of three things happens:
+//
+//   * Nobody else is waiting  -> the radar keeps turning, and the player is told
+//     plainly that he is the first one here (never a spinner that pretends to
+//     be working).
+//   * Someone else is waiting -> both are paired, the computer's continent is
+//     shown for a three-second countdown, and the match begins.
+//   * Matchmaking cannot be reached -> the player is told why, in one sentence,
+//     and sent back to the menu rather than left waiting forever.
+//
+// The web side of the match is deliberately the existing peer link
+// (js/p2p.js): the host offers, the guest answers, and Supabase only carries
+// those two blobs between them. After that the browsers talk to each other.
+
+const { SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch } = __req("js/matchmaking.js");
+const { arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START } = __req("js/arena.js");
+const { Peer, p2pSupported } = __req("js/p2p.js");
+const { ArenaRoom } = __req("js/arenaroom.js");
+const { t, getLang } = __req("js/i18n.js");
+
+const $ = (sel) => document.querySelector(sel);
+
+// Everything about "where am I in the Arena flow" lives here, so a cancel, a
+// back button or a dropped connection can all stop the same three things.
+const arena = {
+  open: false,
+  phase: "idle", // idle | searching | found | connecting | playing | over
+  queue: null,
+  match: null,
+  peer: null,
+  room: null,
+  role: null, // "host" | "guest"
+  setup: null,
+  cancelled: false,
+  pollTimer: null,
+  countdownTimer: null,
+  onEnd: null, // set by main.js so it can show the result screen
+  lastEnd: null,
+};
+
+function arenaProfile(store) {
+  return loadProfile(store);
+}
+
+// ---------------------------------------------------------------- the UI ---
+
+function lang(ar, en) {
+  return getLang() === "en" ? en : ar;
+}
+
+// The rest of the game prints Arabic-Indic digits (see arNum in main.js, and the
+// translator walks the DOM on every language switch). Anything this module
+// writes after that walk has to do the same, or the rating reads "1000" next to
+// a HUD that reads "١٠٠٠".
+const DIGITS = "٠١٢٣٤٥٦٧٨٩";
+function num(n) {
+  return getLang() === "ar" ? String(n).replace(/\d/g, (d) => DIGITS[+d]) : String(n);
+}
+
+function setLog(text) {
+  const el = $("#arena-log");
+  if (el) el.textContent = text || "";
+}
+
+function setPhaseUI(phase) {
+  arena.phase = phase;
+  const scan = $("#arena-scan");
+  const found = $("#arena-found");
+  const search = $("#arena-search");
+  const find = $("#btn-arena-find");
+  const hint = $("#arena-hint");
+  if (!scan || !found || !search) return;
+  const searching = phase === "searching";
+  const matched = phase === "found" || phase === "connecting";
+  scan.hidden = !searching;
+  found.hidden = !matched;
+  find.hidden = searching || matched;
+  if (hint) hint.hidden = searching || matched;
+}
+
+function renderArenaProfile(profile) {
+  const title = rankTitle(profile.rating);
+  const avatar = $("#arena-avatar");
+  if (avatar) avatar.textContent = title.ico;
+  if ($("#arena-face-you")) $("#arena-face-you").textContent = title.ico;
+  const name = $("#arena-name");
+  if (name) name.textContent = displayName(profile.name, profile.id);
+  const ttl = $("#arena-title");
+  if (ttl) ttl.textContent = lang(title.ar, title.en);
+  const rating = $("#arena-rating");
+  if (rating) rating.textContent = num(profile.rating);
+  const rec = $("#arena-record");
+  if (rec) {
+    rec.textContent = lang(
+      `${num(profile.wins)} فوز · ${num(profile.losses)} خسارة`,
+      `${profile.wins}W · ${profile.losses}L`,
+    );
+  }
+}
+
+// The preview both players see while the match is being set up: the continent,
+// painted in the two camp colours, and which half is whose.
+function paintArenaThumb(setup) {
+  const cv = $("#arena-thumb");
+  const world = setup && setup.world;
+  if (!cv || !world) return;
+  const g = cv.getContext("2d");
+  if (!g) return;
+  const W = cv.width;
+  const H = cv.height;
+  g.clearRect(0, 0, W, H);
+  // Fit the land, not the grid: a region world is a band across the globe.
+  let x0 = world.w, y0 = world.h, x1 = -1, y1 = -1;
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    const x = i % world.w;
+    const y = (i / world.w) | 0;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return;
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const s = Math.min(W / bw, H / bh) * 0.96;
+  const ox = (W - bw * s) / 2 - x0 * s;
+  const oy = (H - bh * s) / 2 - y0 * s;
+  // The border drawn here is the border the match uses: the land-balanced cut
+  // along the continent's long axis, cell by cell. Painting whole countries
+  // would show a lopsided split (the Americas read 58/42 that way) while the
+  // match itself starts at 50/50.
+  const menu = setup.split;
+  const mid = menu.cut;
+  const keyOf = (i) => (menu.axis === "x" ? i % world.w : (i / world.w) | 0);
+  for (let i = 0; i < world.size; i++) {
+    if (world.owner[i] < 0) continue;
+    g.fillStyle = keyOf(i) < mid ? "#f2c664" : "#e0564a";
+    g.fillRect(ox + (i % world.w) * s, oy + ((i / world.w) | 0) * s, Math.ceil(s), Math.ceil(s));
+  }
+}
+
+function showFound(setup, foe) {
+  arena.setup = setup;
+  const name = $("#arena-map-name");
+  if (name) name.textContent = lang(setup.regionAr, setup.regionEn);
+  paintArenaThumb(setup);
+  const halves = $("#arena-halves");
+  if (halves) {
+    // The two halves are equal by construction (the match cuts the land at the
+    // balanced line), so the label reads them off that cut instead of quoting
+    // the country-level split, which is lopsided on most continents.
+    const campA = setup.worldCells ? setup.worldCells[0] : setup.split.camps[0].cells;
+    const campB = setup.worldCells ? setup.worldCells[1] : setup.split.camps[1].cells;
+    const mine = Math.round((campA / Math.max(1, campA + campB)) * 100);
+    halves.innerHTML =
+      `<span class="a"><i class="a"></i>${lang("نصفك", "your half")} ${num(mine)}%</span>` +
+      `<span class="b"><i class="b"></i>${lang("نصفه", "his half")} ${num(100 - mine)}%</span>`;
+  }
+  const foeFace = $("#arena-face-foe");
+  if (foeFace) foeFace.textContent = rankTitle(foe && foe.rating ? foe.rating : RATING_START).ico;
+  setPhaseUI("found");
+}
+
+function showCountdown(n, done) {
+  const el = $("#arena-count");
+  if (!el) return done();
+  el.textContent = num(n);
+  clearTimeout(arena.countdownTimer);
+  if (n <= 0) {
+    el.textContent = "⚔️";
+    arena.countdownTimer = setTimeout(done, 350);
+    return;
+  }
+  arena.countdownTimer = setTimeout(() => showCountdown(n - 1, done), 900);
+}
+
+// ------------------------------------------------------------ the search ---
+
+async function openArena(store, hooks = {}) {
+  arena.open = true;
+  arena.cancelled = false;
+  arena.lastEnd = null;
+  if (hooks.onEnd) arena.onEnd = hooks.onEnd;
+  renderArenaProfile(loadProfile(store));
+  setPhaseUI("idle");
+  setLog("");
+  const hint = $("#arena-hint");
+  if (hint) {
+    hint.textContent = matchmakingReady()
+      ? lang("اضغط الزر وانتظر — أول لاعب آخر يضغط يبدأ معك فورًا.", "Press it and wait — the next player who presses it starts with you.")
+      : lang("الساحة تحتاج تهيئة الخادم. اللعب الفردي يعمل كالمعتاد.", "The arena needs its server configured. Single-player works as usual.");
+  }
+  const find = $("#btn-arena-find");
+  if (find) find.disabled = !matchmakingReady() || !p2pSupported();
+}
+
+function closeArena() {
+  arena.cancelled = true;
+  arena.open = false;
+  clearTimeout(arena.pollTimer);
+  clearTimeout(arena.countdownTimer);
+  if (arena.queue) arena.queue.leave();
+  arena.queue = null;
+  if (arena.peer) {
+    arena.peer.close();
+    arena.peer = null;
+  }
+  if (arena.room) {
+    arena.room.destroy();
+    arena.room = null;
+  }
+  arena.match = null;
+  arena.role = null;
+  setPhaseUI("idle");
+}
+
+// Press the button.
+async function findArenaMatch(store, profile) {
+  if (!matchmakingReady()) {
+    setLog(lang("مطلوب إعداد الاتصال بالساحة أولًا.", "the arena connection is not configured yet."));
+    return;
+  }
+  if (!p2pSupported()) {
+    setLog(lang("متصفحك لا يدعم الاتصال المباشر (WebRTC).", "your browser does not support direct links (WebRTC)."));
+    return;
+  }
+  arena.cancelled = false;
+  setPhaseUI("searching");
+  setLog(lang("أبحث… قد يظهر خصمك في أي لحظة.", "Searching… an opponent can appear at any moment."));
+  const me = {
+    playerId: profile.id,
+    name: displayName(profile.name, profile.id),
+    rating: profile.rating,
+  };
+  try {
+    arena.queue = await joinQueue(me);
+  } catch (err) {
+    setPhaseUI("idle");
+    setLog(lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly."));
+    return;
+  }
+  const started = Date.now();
+  const tick = async () => {
+    if (arena.cancelled || arena.phase !== "searching") return;
+    let row = null;
+    try {
+      row = await arena.queue.poll();
+    } catch {
+      // A single failed poll is not a failed search: a parked database or a
+      // flaky phone connection recovers on the next one.
+      row = null;
+    }
+    if (arena.cancelled || arena.phase !== "searching") return;
+    if (row) return onPaired(row, profile);
+    const waited = Math.round((Date.now() - started) / 1000);
+    setLog(
+      waited < 8
+        ? lang("أبحث… قد يظهر خصمك في أي لحظة.", "Searching… an opponent can appear at any moment.")
+        : lang(`ما زال أحدهم يستطيع اللحاق بك — إن طال الانتظار يمكنك الإلغاء (${waited}ث).`, `someone can still join you — cancel if it takes too long (${waited}s).`)
+    );
+    arena.pollTimer = setTimeout(tick, 1200);
+  };
+  arena.pollTimer = setTimeout(tick, 400);
+}
+
+async function onPaired(row, profile) {
+  // Stop polling the queue the moment a match exists: a player who is already
+  // paired must not keep looking for a second opponent.
+  clearTimeout(arena.pollTimer);
+  arena.pollTimer = null;
+  arena.match = row;
+  arena.role = row.host === profile.id ? "host" : "guest";
+  const foe = {
+    name: arena.role === "host" ? t("الخصم") : t("الخصم"),
+    rating: arena.role === "host" ? row.guest_rating : row.host_rating,
+  };
+  // Both sides compute the same continent from the same pair id, so this is not
+  // "the host's map": it is the map the match *is*.
+  const setup = arenaSetup(row.id, "modern");
+  if (!setup) {
+    setLog(lang("تعذر تجهيز خريطة المباراة.", "could not prepare the match map."));
+    await dropMatch(row.id);
+    setPhaseUI("idle");
+    return;
+  }
+  showFound(setup, foe);
+  showCountdown(3, () => connectMatch(row, setup, profile));
+}
+
+async function connectMatch(row, setup, profile) {
+  setPhaseUI("connecting");
+  setLog(lang("أوصّل الخط بينكما…", "connecting you both…"));
+  const host = arena.role === "host";
+  arena.peer = new Peer({
+    onOpen: () => {
+      setLog(lang("متصل. بدء المعركة…", "connected. starting…"));
+      startMatch(row, setup, profile);
+    },
+    onMessage: (msg) => {
+      // Incoming from the guest: intents and chat, handled as seat 1.
+      if (arena.room && arena.room.handle) arena.room.handle(1, msg);
+    },
+    onClose: () => {
+      if (arena.phase === "playing") setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
+    },
+  });
+  try {
+    if (host) {
+      const offer = await arena.peer.offer();
+      await postOffer(row.id, offer);
+      const answered = await waitFor(row.id, "answer", { tries: 20, every: 600 });
+      if (!answered) throw new Error("no answer");
+      await arena.peer.accept(answered.answer);
+    } else {
+      const offered = await waitFor(row.id, "offer", { tries: 24, every: 600 });
+      if (!offered) throw new Error("no offer");
+      const answer = await arena.peer.answer(offered.offer);
+      await postAnswer(row.id, answer);
+    }
+  } catch (err) {
+    setLog(lang("تعذر إتمام الاتصال. أعد المحاولة.", "could not finish the handshake. Try again."));
+    setPhaseUI("idle");
+    if (arena.peer) arena.peer.close();
+    arena.peer = null;
+    await dropMatch(row.id);
+  }
+}
+
+function startMatch(row, setup, profile) {
+  const host = arena.role === "host";
+  const me = profile;
+  if (host) {
+    // The host runs the simulation; the guest renders what it sends.
+    arena.room = new ArenaRoom({
+      pairId: row.id,
+      era: "modern",
+      hostName: displayName(me.name, me.id),
+      guestName: t("الخصم"),
+      send: (seat, msg) => {
+        if (arena.peer && arena.peer.open) arena.peer.send(msg);
+        else arena.room && arena.room.handle(0, msg);
+      },
+      broadcast: (msg) => {
+        if (arena.peer && arena.peer.open) arena.peer.send(msg);
+        if (arena.room) arena.room.handle(0, msg);
+      },
+      onEnd: () => {
+        // Fallback: the "end" message is what normally finishes the match, but
+        // if it was lost the tab still has to stop.
+        if (arena.phase === "playing") finishArena(row, setup, profile);
+      },
+    });
+    // Everything the room says reaches the host's own page *and* the guest: the
+    // host's UI is driven by the same state messages, which is what keeps the
+    // two screens identical.
+    const room = arena.room;
+    room.sendTo = (seat, msg) => {
+      if (seat === 0 || seat === -1) window.__arenaDeliver(msg);
+      if (seat !== 0 && arena.peer && arena.peer.open) arena.peer.send(msg);
+    };
+    room.broadcastFn = (msg) => {
+      window.__arenaDeliver(msg);
+      if (arena.peer && arena.peer.open) arena.peer.send(msg);
+    };
+    // The host's own seat has to be introduced the same way a guest's is.
+    room.handle(0, { t: "hello", name: displayName(me.name, me.id) });
+    if (arena.peer && arena.peer.open) arena.peer.send({ t: "hello", name: t("الخصم") });
+    const err = room.start();
+    if (err) {
+      setLog(String(err));
+      return;
+    }
+  } else {
+    arena.room = {
+      handle: () => {},
+    };
+  }
+  beginArenaSession(row, setup, profile);
+}
+
+function beginArenaSession(row, setup, profile) {
+  arena.phase = "playing";
+  if (typeof window.__arenaBoot === "function") {
+    window.__arenaBoot({
+      role: arena.role,
+      room: arena.room,
+      peer: arena.peer,
+      setup,
+      pairId: row.id,
+      profile,
+      onEnd: (payload) => finishArena(row, setup, profile, payload),
+    });
+  }
+}
+
+// The match is over. Both sides settle their own rating from the same three
+// inputs (who won, both pre-match ratings), so neither has to trust the other's
+// arithmetic — only the outcome, which the host's simulation decides.
+async function finishArena(row, setup, profile, payload) {
+  if (arena.phase === "over") return;
+  arena.phase = "over";
+  const hostRating = row.host_rating || RATING_START;
+  const guestRating = row.guest_rating || RATING_START;
+  const winnerSeat = payload && payload.winnerSeat != null ? payload.winnerSeat : 0;
+  const mySeat = arena.role === "host" ? 0 : 1;
+  const won = winnerSeat === mySeat;
+  const oppRating = arena.role === "host" ? guestRating : hostRating;
+  arena.lastEnd = { won, winnerSeat, row, region: setup.region };
+  if (arena.onEnd) {
+    arena.onEnd({
+      won,
+      region: setup.region,
+      oppRating,
+      opponent: arena.role === "host" ? t("خصم") : t("خصم"),
+    });
+  }
+  // Close the meeting point: it has done its job and must not pair these two
+  // again by accident.
+  await dropMatch(row.id);
+  if (arena.peer) {
+    arena.peer.close();
+    arena.peer = null;
+  }
+}
+
+function cancelSearch() {
+  clearTimeout(arena.pollTimer);
+  if (arena.queue) arena.queue.leave();
+  arena.queue = null;
+  arena.phase = "idle";
+  setPhaseUI("idle");
+  setLog(lang("أُلغي البحث.", "search cancelled."));
+}
+
+// Test hooks: the whole flow must be drivable without a network, so each step
+// is reachable from here rather than only from a click handler.
+if (typeof window !== "undefined") {
+  window.__arena = arena;
+  window.__arenaHooks = {
+    setup: arenaSetup,
+    splitFor,
+    region: regionForPair,
+    onPaired,
+    showFound,
+    startMatch,
+    finishArena,
+    setPhaseUI,
+    profile: loadProfile,
+    save: saveProfile,
+    applyResult,
+    rankTitle,
+  };
+}
+
+
+__exp.__done = true;
+return { arena, arenaProfile, renderArenaProfile, openArena, closeArena, findArenaMatch, finishArena, cancelSearch };
 });
 
 __def("js/crazygames.js", function (__req, __exp, __reexport) {
@@ -16118,6 +17618,11 @@ const { net, NetMirror, NetClient } = __req("js/net.js");
 // the one place that must work when nothing else is up.
 const { P2PClient } = __req("js/p2pnet.js");
 const { pack: p2pPack, unpack: p2pUnpack } = __req("js/p2p.js");
+const { Peer } = __req("js/p2p.js");
+const { ARENA_REGIONS, RATING_START, ARENA_KEY, arenaSetup, regionForPair, loadProfile, saveProfile, applyResult, ratingAfter, rankTitle, displayName } = __req("js/arena.js");
+const { SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch } = __req("js/matchmaking.js");
+const { openArena, closeArena, findArenaMatch, cancelSearch, renderArenaProfile, arenaProfile, arena } = __req("js/arenaui.js");
+const { ArenaRoom } = __req("js/arenaroom.js");
 const { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } = __req("js/i18n.js");
 const { initCrazyGames, getSettings, onSettingsChange, isPortal, isInstantMultiplayer, getInviteParams, preferredLanguage, gameplayStart, gameplayStop, loadingStart, loadingStop, happytime, reportProgress, roomJoined, roomJoinable, roomLeft, onJoinRoom, getUser, requestMidgameAd } = __req("js/crazygames.js");
 
@@ -16300,6 +17805,12 @@ function buildMenu() {
       desc: t("قارة واحدة ينقسم أهلها إلى حلفين — حلف الشرق وحلف الغرب — كل واحد يأخذ نصفها. لا سلام حتى يحتلها أحد."),
     },
     {
+      id: "arena",
+      ar: t("ساحة الأبطال"),
+      ico: "🏆",
+      desc: t("مباراة تصنيفية: اضغط ابحث، يظهر لك خصم حقيقي، الحاسوب يختار القارة، ولكل واحد نصفها. الفائز يرتفع تصنيفه."),
+    },
+    {
       id: "online",
       ar: t("أونلاين"),
       ico: "🌐",
@@ -16322,9 +17833,16 @@ function buildMenu() {
   for (const m of cards) {
     const el = document.createElement("button");
     el.className = "mode-card" + (app.mode === m.id ? " active" : "");
+    // The mode's id travels with the card. Tests and the tutorial both need to
+    // find "the online card" without guessing at a translation.
+    el.dataset.mode = m.id;
     el.innerHTML = `<div class="ico">${m.ico}</div><h3>${m.ar}</h3><p>${m.desc}</p>` + (m.id === "duel" ? duelThumb : "");
     el.onclick = () => {
       app.mode = m.id;
+      if (m.id === "arena") {
+        openArenaScreen();
+        return;
+      }
       buildMenu();
     };
     grid.appendChild(el);
@@ -16986,6 +18504,47 @@ function renderLobby(view) {
   if (mySeat && mySeat.nationId != null && !app.pickWorld.active[mySeat.nationId]) {
     toast(t("دولتك ليست على هذه الخريطة — اختر دولة أخرى من القائمة"), "bad");
   }
+}
+
+// --------------------------------------------------------------- arena ui ---
+// The server's address and publishable key are baked into the page at bundle
+// time (scripts/bundle-single.mjs reads them from the environment). They are the
+// anonymous key by design: it can only queue and read a match row, which is
+// exactly what a waiting room needs.
+function openArenaScreen() {
+  show("arena");
+  openArena(store, {
+    onEnd: ({ won, region, oppRating }) => {
+      // The rating is settled locally from the opponent's pre-match rating, so
+      // both players compute the same number without trusting each other.
+      const res = applyResult(store, {
+        won,
+        oppRating: oppRating || RATING_START,
+        region,
+        opponent: t("خصم"),
+      });
+      renderArenaProfile(res.profile);
+      if (res.delta) {
+        toast(
+          t(res.delta > 0 ? "🏆 {d}+ نقطة تصنيف" : "💀 {d} نقطة تصنيف", { d: res.delta > 0 ? `+${res.delta}` : String(res.delta) }),
+          res.delta > 0 ? "good" : "bad",
+        );
+      }
+    },
+  });
+}
+
+function bindArenaUI() {
+  const back = $("#btn-arena-back");
+  if (back) back.onclick = () => {
+    closeArena();
+    show("menu");
+    buildMenu();
+  };
+  const find = $("#btn-arena-find");
+  if (find) find.onclick = () => findArenaMatch(store, loadArenaProfile());
+  const cancel = $("#btn-arena-cancel");
+  if (cancel) cancel.onclick = () => cancelSearch();
 }
 
 function renderChatLog(el, chat) {
@@ -19107,9 +20666,16 @@ function bootGame(game, prebuiltWorld) {
   app.renderer.highlight = null;
   app.renderer.selected = null;
   app.renderer.brush = null;
-  // Only a daily mission paints camps; every other entry point clears them so a
-  // match started after a mission never inherits its two-colour map.
-  app.renderer.setCamps(game.mode === "duel" && game.duel?.camps ? campTintSet(game) : null);
+  // A daily mission and a ranked Arena match both paint two camps; every other
+  // entry point clears them, so a match started after one never inherits its
+  // two-colour map.
+  app.renderer.setCamps(game.duel?.camps ? campTintSet(game) : null);
+  // Test hooks are normally stamped by loop(), one frame later. A headless
+  // runner's rAF is throttled, so boot() stamps them too: the harness then has a
+  // game to drive the moment the screen is up, not a frame later (or never).
+  app.renderer.canvas.__game = game;
+  app.renderer.canvas.__app = app;
+  app.renderer.canvas.__renderer = app.renderer;
   const p = game.player();
   game.onMedal = (id) => {
     if (!profile.medals.includes(id)) {
@@ -19124,6 +20690,13 @@ function bootGame(game, prebuiltWorld) {
   game.onEnd = (summary) => {
     if (!game.remote) showEnd(summary);
   };
+  // Arena: the host's own simulation and the guest's mirror both come through
+  // bootGame, so this is the one place that has to know a ranked match is on.
+  if (game.mode === "duel" && game.duel?.arena) {
+    app.arenaLive = { pairId: game.duel.pairId || null };
+    const sr = $("#btn-surrender");
+    if (sr) sr.hidden = true;
+  }
   show("game");
   // First-match onboarding, local play only: online is a shared room (the
   // others are already playing) and a daily run has its own rules.
@@ -20961,6 +22534,183 @@ function showOnlineOut(state) {
   sfx.lose();
 }
 
+// ------------------------------------------------------------------ arena ---
+// A ranked match is booted from here, in the page, because the host runs the
+// simulation and the guest renders a mirror of it — both are just `Game`
+// objects, and bootGame() already knows how to show one.
+let arenaMirrorPromise = null;
+
+window.__arenaDeliver = (msg) => {
+  if (!msg) return;
+  if (msg.t === "state") {
+    if (msg.phase === "lobby") return;
+    if (!app.game || app.game.remote !== true || app.game.result) {
+      if (!arenaMirrorPromise) {
+        arenaMirrorPromise = (async () => {
+          const { getWorldData } = await Promise.resolve(__req("js/world.js"));
+          return new NetMirror(msg, {
+            worldData: getWorldData(),
+            era: msg.era || "modern",
+            // The continent the host is running, so the guest's world is the
+            // same shape instead of the whole globe.
+            preset: msg.map || "world",
+            mode: msg.arena ? "duel" : "normal",
+            seat: 1,
+          });
+        })();
+      }
+      arenaMirrorPromise.then((mirror) => {
+        if (!mirror) return;
+        if (!app.game || app.game !== mirror.game || app.game.result) {
+          bootGame(mirror.game, mirror.world);
+          app.game.remote = true;
+          app.netMirror = mirror;
+        }
+        mirror.apply(msg);
+        applyArenaCamps(mirror.game, msg);
+        if (msg.phase === "ended" && !mirror.arenaEnded) {
+          mirror.arenaEnded = true;
+          arenaOver({ winnerSeat: 0 });
+        }
+      }).catch((err) => {
+        arenaMirrorPromise = null; // a failure must not poison every later state
+        console.error("[arena] mirror failed", err);
+      });
+    } else if (app.netMirror) {
+      app.netMirror.apply(msg);
+      applyArenaCamps(app.netMirror.game, msg);
+      if (msg.phase === "ended" && !app.netMirror.arenaEnded) {
+        app.netMirror.arenaEnded = true;
+        arenaOver({ winnerSeat: 0 });
+      }
+    }
+    return;
+  }
+  if (msg.t === "end") {
+    arenaOver(msg.arena || { winnerSeat: 0 });
+    return;
+  }
+  if (msg.t === "error" || msg.t === "notice") {
+    const text = t(msg.text || "");
+    if (text) toast(text, msg.bad ? "bad" : "good");
+  }
+};
+
+// A guest's mirror gets its camps from the host's state message: the two
+// halves, their cells and which one is the opponent's. Without this the guest
+// played a ranked match on an ordinary-coloured map.
+function applyArenaCamps(game, msg) {
+  if (!game || !msg || !msg.duel) return;
+  game.duel = {
+    region: msg.duel.region,
+    regionName: msg.duel.regionName,
+    camps: msg.duel.camps,
+    imbalance: msg.duel.imbalance || 0,
+    rivalId: msg.duel.rivalId,
+    arena: !!msg.duel.arena,
+    maxBuildings: 11,
+  };
+  game.arena = !!msg.duel.arena;
+  if (app.renderer) app.renderer.setCamps(campTintSet(game));
+}
+
+window.__arenaBoot = (ctx) => {
+  arenaMirrorPromise = null;
+  app.arenaContext = ctx;
+  if (ctx.role === "host") {
+    // The host's room already built the real game; show it. The room's own
+    // "end" message is routed through __arenaDeliver like everything else.
+    const game = ctx.room.game;
+    if (!game) {
+      toast(t("تعذر بدء المباراة"), "bad");
+      return;
+    }
+    // The host's UI is driven by the same messages a guest gets, so the room's
+    // broadcasts must come back to this page as well.
+    bootGame(game, game.world);
+    app.game.remote = false;
+    app.arenaLive = { pairId: ctx.pairId, setup: ctx.setup };
+  }
+  // The guest is booted by the first state message (see __arenaDeliver).
+};
+
+function arenaOver(payload) {
+  if (app.arenaOver) return;
+  app.arenaOver = true;
+  const ctx = app.arenaContext;
+  if (!ctx) return;
+  const mySeat = ctx.role === "host" ? 0 : 1;
+  const winnerSeat = payload && payload.winnerSeat != null ? payload.winnerSeat : 0;
+  const won = winnerSeat === mySeat;
+  ctx.onEnd && ctx.onEnd({ ...payload, winnerSeat });
+  showArenaEnd({ won, region: ctx.setup.regionAr, setup: ctx.setup });
+}
+
+function showArenaEnd({ won, region, setup }) {
+  const title = $("#end-title");
+  title.textContent = won ? t("🏆 فزت بالساحة!") : t("💀 خسرت الجولة");
+  title.className = won ? "win" : "lose";
+  const sub = $("#end-sub");
+  if (sub) sub.textContent = won
+    ? t("سيطرت على النصف الآخر من {r}. تصنيفك يرتفع.", { r: region })
+    : t("احتل خصمك نصفك في {r}. تصنيفك ينخفض — انتقم.", { r: region });
+  const stats = $("#end-stats");
+  if (stats) {
+    const p = loadArenaProfile();
+    const title2 = rankTitle(p.rating);
+    stats.innerHTML = `
+      <div class="stat"><b>${arNum(p.rating)}</b><small>${t("التصنيف")}</small></div>
+      <div class="stat"><b>${title2.ico} ${t(title2.ar)}</b><small>${t("رتبتك")}</small></div>
+      <div class="stat"><b>${arNum(p.wins)}</b><small>${t("فوز")}</small></div>
+      <div class="stat"><b>${arNum(p.losses)}</b><small>${t("خسارة")}</small></div>`;
+  }
+  const online = $("#end-online");
+  if (online) {
+    online.hidden = false;
+    online.innerHTML = `<div class="rematch-row">
+      <button class="btn gold" id="btn-arena-again">${t("خصم جديد")}</button>
+      <button class="btn ghost" id="btn-arena-leave">${t("رجوع")}</button>
+    </div>`;
+    const again = $("#btn-arena-again");
+    if (again) again.onclick = () => {
+      closeModals();
+      resetArenaSession();
+      show("arena");
+      findArenaMatch(store, loadArenaProfile());
+    };
+    const leave = $("#btn-arena-leave");
+    if (leave) leave.onclick = () => {
+      closeModals();
+      resetArenaSession();
+      show("menu");
+      buildMenu();
+    };
+  }
+  const end = $("#modal-end");
+  if (end) end.hidden = false;
+  if (won) sfx.win();
+  else sfx.lose();
+}
+
+function resetArenaSession() {
+  app.arenaContext = null;
+  app.arenaOver = false;
+  app.arenaLive = null;
+  app.game = null;
+  app.netMirror = null;
+  arenaMirrorPromise = null;
+}
+
+function loadArenaProfile() {
+  return arenaProfile(store);
+}
+
+// The host's own tab must receive the same messages its guest does: the room's
+// send/broadcast callbacks are the single place both pass through.
+function arenaHostDeliver(msg) {
+  window.__arenaDeliver(msg);
+}
+
 function showOnlineEnd(payload) {
   const me = (payload.results || []).find((r) => r.seat === roomSeat());
   const won = !!(me && me.won);
@@ -21170,6 +22920,10 @@ async function boot() {
     console.warn("nation name table unavailable", err);
   }
   buildMenu();
+  // Test hook: an Arena match must be startable without a network, so the room
+  // class is reachable from the page exactly as the UI reaches it.
+  window.__ArenaRoom = ArenaRoom;
+  bindArenaUI();
   renderMedals();
   // Sound from the first frame: the bed starts now, and if the browser holds
   // audio until a gesture, the first touch (anywhere) unlocks it silently.

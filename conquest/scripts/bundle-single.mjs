@@ -40,6 +40,10 @@ const MODULES = [
   "js/p2p.js",
   "js/hostroom.js",
   "js/p2pnet.js",
+  "js/arena.js",
+  "js/matchmaking.js",
+  "js/arenaroom.js",
+  "js/arenaui.js",
   "js/crazygames.js",
   "js/main.js",
 ];
@@ -237,6 +241,12 @@ html = html.replace(/<link href="https:\/\/fonts\.googleapis\.com[^>]*>\s*/g, ""
 html = html.replace(/<link rel="stylesheet" href="\.\/styles\.css"\s*\/?>\s*/g, "");
 html = html.replace(/<script type="module" src="\.\/js\/main\.js"><\/script>\s*/g, "");
 
+// The Arena waiting room (see js/matchmaking.js). The publishable key is meant
+// to be public; it is still read from the environment so the same source builds
+// a working page and a page with the Arena switched off.
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://mbltidbcvxtliyxfyzry.supabase.co";
+const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_FQ5x-DrTmKXVYRyGTpt2Zw_Zw7ZOpmn";
+
 const loader = `
 <script>
 /* ---------------------------------------------------------------------------
@@ -247,6 +257,16 @@ const loader = `
    --------------------------------------------------------------------------- */
 (function () {
   "use strict";
+
+  // The Arena's waiting room. Only the publishable (anonymous) key goes in the
+  // page: it can queue and read a match row, nothing else. An empty value means
+  // matchmaking is not configured, and the Arena screen says so instead of
+  // pretending to search. Override without editing this file by exporting
+  // SUPABASE_URL / SUPABASE_ANON_KEY before running the bundle script.
+  window.__SUPABASE__ = {
+    url: ${JSON.stringify(SUPABASE_URL)},
+    key: ${JSON.stringify(SUPABASE_KEY)}
+  };
 
   var __defs = Object.create(null);
   var __cache = Object.create(null);

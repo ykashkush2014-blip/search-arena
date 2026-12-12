@@ -2330,6 +2330,13 @@ export class Game {
 
   checkGoal() {
     if (this.result) return;
+    // A ranked Arena match has its own ending: one player reduced to nothing of
+    // his half. It is checked before the lobby rules, because those would end
+    // the match at the ordinary land goal instead.
+    if (this.arena && this.checkArena) {
+      this.checkArena();
+      return;
+    }
     if (this.lobby) {
       this.checkOnlineEnd();
       return;

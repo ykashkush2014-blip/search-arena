@@ -671,7 +671,10 @@ export class NetMirror {
     game.owners = world.owner;
     game.era = this.era;
     game.eraIndex = 0;
-    game.mode = "world";
+    // The mode travels with the state: an Arena match and a friendly room have
+    // different ending rules, and the guest must render (and report) the same
+    // one the host is running.
+    game.mode = opts.mode === "duel" || opts.mode === "arena" ? "duel" : "world";
     game.goal = state.goal || 0.5;
     game.aiLevel = opts.aiLevel || "normal";
     game.time = 0;

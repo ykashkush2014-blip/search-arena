@@ -1,0 +1,283 @@
+// The Arena: ranked head-to-head.
+//
+// The player's request, in their words: "press the button, wait for another
+// player, both enter together, the computer picks the continent at random, each
+// holds 50% of it, they fight, and the winner's rating goes up."
+//
+// This gate checks the parts of that which can be proved without a network:
+//   * the waiting-room schema exists and pairs two players atomically
+//   * the continent is drawn from the pair id (both peers agree on it)
+//   * each player starts with half of it — really half, on every continent
+//   * the two are at war and no treaty is possible
+//   * one player holding the other's half ends the match
+//   * the rating moves the right way, and cannot be farmed
+//   * the screen opens, and the button says the truth when it cannot connect
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { JSDOM, VirtualConsole } from "jsdom";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const html = fs.readFileSync(path.join(root, "dist/conquest.html"), "utf8");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function stubCanvas(win) {
+  const makeCtx = () => new Proxy({}, {
+    get: (t, k) => {
+      if (k === "canvas") return { width: 1200, height: 700 };
+      if (k === "measureText") return (s) => ({ width: String(s).length * 7 });
+      if (k === "createImageData") return (w, h) => ({ data: new Uint8ClampedArray((w | 0) * (h | 0) * 4), width: w, height: h });
+      if (k === "getImageData") return (x, y, w, h) => ({ data: new Uint8ClampedArray((w | 0) * (h | 0) * 4), width: w, height: h });
+      if (k in t) return t[k];
+      return () => undefined;
+    },
+    set: (t, k, v) => ((t[k] = v), true),
+  });
+  win.HTMLCanvasElement.prototype.getContext = () => makeCtx();
+  const rect = () => ({ width: 1200, height: 700, top: 0, left: 0, right: 1200, bottom: 700, x: 0, y: 0 });
+  win.HTMLCanvasElement.prototype.getBoundingClientRect = rect;
+  win.HTMLElement.prototype.getBoundingClientRect = rect;
+  win.requestAnimationFrame = (cb) => setTimeout(() => cb(16), 16);
+  win.RTCPeerConnection = class { close() {} };
+  // The gate must not touch the real waiting room: it is a shared table.
+  win.fetch = () => Promise.reject(new Error("offline (the gate never hits the network)"));
+}
+
+let fail = 0;
+const ok = (c, m, x = "") => {
+  console.log(`${c ? "OK  " : "FAIL"} ${m}${x ? " — " + x : ""}`);
+  if (!c) fail++;
+};
+
+const errors = [];
+const vc = new VirtualConsole();
+vc.on("jsdomError", (e) => {
+  const m = String(e.message || e);
+  if (!/Not implemented|WebSocket|AudioContext|RTCPeerConnection|fetch/i.test(m)) errors.push(m.slice(0, 200));
+});
+const dom = new JSDOM(html, {
+  runScripts: "dangerously",
+  pretendToBeVisual: true,
+  url: "https://x.test/",
+  virtualConsole: vc,
+  beforeParse(win) {
+    stubCanvas(win);
+    win.localStorage.setItem("conquest.lang", "ar");
+    // A returning player: the intro lesson is long finished.
+    win.localStorage.setItem("conquest.io.profile.v1", JSON.stringify({ lesson: true }));
+  },
+});
+const win = dom.window;
+const doc = win.document;
+await sleep(1200);
+
+const H = win.__arenaHooks;
+ok(!!H, "the arena module is wired into the page");
+
+// ---------------------------------------------------------------- the screen ---
+const arenaCard = [...doc.querySelectorAll("#screen-menu #mode-grid .mode-card")]
+  .find((c) => /ساحة الأبطال/.test(c.querySelector("h3")?.textContent || ""));
+ok(!!arenaCard, "the menu has an Arena card");
+// Wait for the screen rather than assume a delay: on a loaded machine the
+// menu's own first-paint work can land after the click.
+const waitFor = async (fn, ms = 3000) => {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (fn()) return true;
+    await sleep(50);
+  }
+  return fn();
+};
+arenaCard?.onclick();
+const opened = await waitFor(() => {
+  const el = doc.getElementById("screen-arena");
+  return !!el && el.getAttribute("hidden") === null;
+});
+ok(opened, "  and it opens the arena screen");
+const ratingTxt = doc.getElementById("arena-rating")?.textContent || "";
+ok(/[٠-٩]/.test(ratingTxt), "  the rating is printed in the game's own digits", ratingTxt);
+ok(doc.getElementById("arena-title")?.textContent?.length > 0, "  with a rank title", doc.getElementById("arena-title")?.textContent);
+ok(!doc.getElementById("btn-arena-find")?.disabled, "the search button is ready");
+// With no connection the button must say so instead of spinning forever.
+doc.getElementById("btn-arena-find")?.click();
+await sleep(500);
+const log = doc.getElementById("arena-log")?.textContent || "";
+ok(win.__arena?.phase === "idle" && /تعذر|أعد|حاول/.test(log), "an unreachable waiting room is reported, not hidden", log.slice(0, 60));
+
+// ------------------------------------------------------------------ the map ---
+ok(!!H?.splitFor, "the split helper is reachable (test hook)");
+const continents = ["europe", "asia", "africa", "americas"];
+for (const region of continents) {
+  const got = H.splitFor(region, 7);
+  ok(!!got, `  ${region} has a split`, got ? `${got.split.camps[0].cells} / ${got.split.camps[1].cells}` : "null");
+}
+
+// ------------------------------------------------------------- a real match ---
+// A fixed pair id so the continent is reproducible.
+const pairId = "00000000-1111-2222-3333-444444444444";
+const setupA = H.setup(pairId, "modern");
+const setupB = H.setup(pairId, "modern");
+ok(setupA && setupA.region, "the computer picks a continent", `${setupA?.regionAr} (${setupA?.region})`);
+ok(
+  setupA?.region === setupB?.region &&
+  setupA?.seats[0].nationId === setupB?.seats[0].nationId &&
+  setupA?.seats[1].nationId === setupB?.seats[1].nationId,
+  "  both peers derive the same match from the same pair id"
+);
+
+// Countries the computer chose for the two seats must differ.
+ok(setupA?.seats[0].nationId !== setupA?.seats[1].nationId, "  and the two players are different countries");
+
+const room = new win.__ArenaRoom({
+  pairId,
+  era: "modern",
+  hostName: "المضيف",
+  guestName: "الضيف",
+  send: () => {},
+  broadcast: () => {},
+  onEnd: () => {},
+});
+const startErr = room.start();
+ok(startErr === null, "the match starts", String(startErr || ""));
+const g = room.game;
+ok(!!g && g.mode === "arena", "  as an arena match");
+const s0 = g?.nationOfSeat(0);
+const s1 = g?.nationOfSeat(1);
+ok(!!s0?.isPlayer && !!s1?.isPlayer, "  both players are real players", `${s0?.ar} / ${s1?.ar}`);
+const total = (s0?.cells || 0) + (s1?.cells || 0);
+const share = s0 ? s0.cells / Math.max(1, total) : 0;
+ok(share > 0.45 && share < 0.55, "  each holds half of the continent", `${(share * 100).toFixed(0)}% / ${(100 - share * 100).toFixed(0)}%`);
+// Every continent, through the real room, not just the helper.
+for (const region of continents) {
+  for (const day of ["a", "b", "c"]) {
+    const r2 = new win.__ArenaRoom({
+      pairId: `probe-${region}-${day}`, era: "modern", hostName: "x", guestName: "y",
+      send: () => {}, broadcast: () => {}, onEnd: () => {},
+    });
+    r2.start();
+    const g2 = r2.game;
+    if (g2?.setup || r2.setup?.region) {
+      const a = g2.nationOfSeat(0), b = g2.nationOfSeat(1);
+      const t2 = (a?.cells || 0) + (b?.cells || 0);
+      const sh = a ? a.cells / Math.max(1, t2) : 0;
+      const near = Math.abs(sh - 0.5) < 0.06;
+      ok(near, `  ${r2.setup.region}: the halves are even`, `${(sh * 100).toFixed(0)}% / ${(100 - sh * 100).toFixed(0)}%`);
+    }
+  }
+}
+ok(s0?.war.has(s1?.id) && s1?.war.has(s0?.id), "  the two are at war from the first second");
+ok(!!g?.duel?.arena, "  the match is marked as ranked");
+ok(g?.duel?.rivalId === s1?.id, "  the map knows which half is the opponent's");
+
+// Peace must be impossible: the ranked match is until one half is gone.
+if (g) {
+  const refused = g.refusePeace ? g.refusePeace(s0, s1) : false;
+  ok(refused === true, "  no treaty between the two halves", String(refused));
+}
+
+// An order from a seat is applied to the simulation (the same path as a click).
+if (g) {
+  const before = s0.cells;
+  room.handle(0, { t: "act", a: "attack", target: s1.id, fraction: 0.7 });
+  for (let i = 0; i < 80; i++) g.update(0.25);
+  ok(s0.cells > before, "  an attack order moves the front", `${before} -> ${s0.cells}`);
+}
+
+// Taking the other half ends the match, and the winner is the player left.
+if (g) {
+  for (let i = 0; i < g.world.size; i++) {
+    if (g.world.owner[i] === s1.id) g.world.owner[i] = s0.id;
+  }
+  s0.cells += s1.cells;
+  s1.cells = 0;
+  s1.alive = false;
+  g.checkGoal();
+  ok(g.result === "win" && Array.isArray(g.winners) && g.winners[0] === 0, "one half taken ends the match", `${g.result} ${JSON.stringify(g.winners)}`);
+  const payload = room.arenaPayload ? room.arenaPayload() : null;
+  ok(!!payload && payload.winnerSeat === 0, "  and the room reports the winning seat", JSON.stringify(payload?.winnerSeat));
+}
+
+// ------------------------------------------------------------------ rating ---
+const st = {
+  get: (k, f) => { try { const r = win.localStorage.getItem(k); return r ? JSON.parse(r) : f; } catch { return f; } },
+  set: (k, v) => win.localStorage.setItem(k, JSON.stringify(v)),
+};
+H.save(st, { ...H.profile(st), rating: 1200, games: 12, streak: 0 });
+const winRes = H.applyResult(st, { won: true, oppRating: 1200, region: "asia" });
+ok(winRes.after > winRes.before, "a win raises the rating", `${winRes.before} -> ${winRes.after} (${winRes.delta > 0 ? "+" : ""}${winRes.delta})`);
+const loseRes = H.applyResult(st, { won: false, oppRating: 1200, region: "asia" });
+ok(loseRes.after < loseRes.before, "a loss lowers it", `${loseRes.before} -> ${loseRes.after} (${loseRes.delta})`);
+H.save(st, { ...H.profile(st), rating: 1600, games: 25, streak: 0 });
+const farm = H.applyResult(st, { won: true, oppRating: 1000, region: "asia" });
+ok(farm.delta <= 3, "beating a far weaker player earns almost nothing", `+${farm.delta}`);
+H.save(st, { ...H.profile(st), rating: 1000, games: 25, streak: 0 });
+const upset = H.applyResult(st, { won: true, oppRating: 1600, region: "asia" });
+ok(upset.delta >= 12, "beating a far stronger player earns a lot", `+${upset.delta}`);
+const p = H.profile(st);
+ok(p.games >= 4 && p.wins >= 2 && p.losses >= 1, "the record is kept", `${p.wins}W ${p.losses}L / ${p.games}`);
+ok(p.rating >= 100, "the rating never falls below the floor", String(p.rating));
+
+// A result must survive a reload: the profile lives in its own storage key.
+const raw = win.localStorage.getItem("conquest.arena.v1");
+ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately from the campaign");
+
+// ------------------------------------------------------------- the guest ---
+// The guest does not simulate: it renders the host's state. That path had two
+// holes worth a permanent test — the first state message arrived without the
+// ownership grid (a black map), and the camps never travelled, so a ranked
+// match was drawn as an ordinary world.
+{
+  const pairId2 = "guest-side-0001";
+  const host = new win.__ArenaRoom({
+    pairId: pairId2, era: "modern", hostName: "A", guestName: "B",
+    send: () => {}, broadcast: () => {}, onEnd: () => {},
+  });
+  host.start();
+  if (host.timer) {
+    clearInterval(host.timer);
+    host.timer = null;
+  }
+  const seen = [];
+  host.sendTo = (seat, msg) => seen.push({ seat, msg });
+  host.broadcastFn = (msg) => seen.push({ seat: -1, msg });
+  host.lastGridAt = 0;
+  host.lastGridVersion = -1;
+  host.broadcastState();
+  const guestMsg = seen.find((x) => x.msg && x.msg.t === "state" && x.seat === 1)?.msg;
+  ok(!!guestMsg, "the host sends the guest a state message");
+  ok(!!guestMsg?.owners, "  the first state carries the ownership grid");
+  ok(!!guestMsg?.duel && !!guestMsg?.duel?.camps, "  and the two camps travel with it");
+  ok(guestMsg?.map === host.setup.region && guestMsg?.arena === true, "  along with the continent and the ranked flag");
+  if (guestMsg) {
+    win.__arenaDeliver(guestMsg);
+    let mate = null;
+    for (let i = 0; i < 60 && !mate; i++) {
+      await sleep(100);
+      mate = doc.getElementById("map")?.__game || null;
+    }
+    ok(!!mate && mate.remote === true, "the guest boots a mirror of the host's match");
+    ok(mate?.mode === "duel", "  as a two-camp match", String(mate?.mode));
+    ok(!!mate?.duel?.camps, "  with the camps on its map");
+    ok(!!doc.getElementById("map")?.__app?.renderer?.camps, "  and the two colours painted");
+    const mine = mate?.player();
+    const cells = mate ? [...mate.nations.values()].reduce((n, x) => n + x.cells, 0) : 0;
+    ok(!!mine && mine.cells > 0 && cells > 0, "  the guest's half has land on it", `${mine?.cells} of ${cells}`);
+  }
+}
+
+// The rating settles on both peers from the same three numbers, so neither has
+// to trust the other's arithmetic.
+{
+  const { ratingAfter } = win.__arenaMath || {};
+  void ratingAfter;
+  H.save(st, { ...H.profile(st), rating: 1200, games: 12, streak: 0 });
+  const asHost = H.applyResult(st, { won: true, oppRating: 1200, region: "asia" });
+  H.save(st, { ...H.profile(st), rating: 1200, games: 0, streak: 0 });
+  const fresh = H.applyResult(st, { won: false, oppRating: 1200, region: "asia" });
+  ok(asHost.delta > 0 && fresh.delta < 0, "a win and a loss move the rating in opposite directions",
+    `${asHost.delta > 0 ? "+" : ""}${asHost.delta} / ${fresh.delta}`);
+}
+
+ok(errors.length === 0, "no uncaught errors", errors.join(" | "));
+console.log(fail ? `\n${fail} FAILED` : "\narena clean");
+process.exit(fail ? 1 : 0);
