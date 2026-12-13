@@ -629,6 +629,20 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     ok(!/^(١٠٠|100)%/.test(pctTxt),
       "  and not a full bar at kick-off, which reads as an already-won match", pctTxt);
     ok(berrs.length === 0, "  no uncaught errors on the joining guest", berrs.join(" | "));
+    // The whole panel, not one row of it. Two descriptions of the same match sat
+    // on screen at once: the objective row said "take his half" over a live 100%
+    // bar, while the line under it said "مهمة اليوم … نصفك ٥٠% ضد نصف الخصم" —
+    // the daily mission's wording, with kick-off numbers that never moved.
+    const missionTxt = (bdoc.getElementById("obj-mission")?.textContent || "").trim();
+    ok(!/مهمة اليوم/.test(missionTxt),
+      "a ranked match does not call itself the daily mission", missionTxt);
+    ok(!/حد البناء/.test(missionTxt),
+      "  and does not quote the mission's building cap", missionTxt);
+    ok(/ساحة الأبطال/.test(missionTxt), "  it says what it is", missionTxt);
+    ok(!/نصفك\s*[٠-٩0-9]+%/.test(missionTxt),
+      "  and does not print a frozen kick-off scoreboard under a live one", missionTxt);
+    const barW = parseFloat(bdoc.getElementById("goal-bar")?.style.width || "0");
+    ok(barW < 99, "a kick-off bar is not full, which would read as an already-won match", `${barW}%`);
   }
   bwin.close();
 }

@@ -3942,19 +3942,57 @@ function updateHud(force) {
     chip.classList.toggle("low", mood < 30);
     chip.title = t("سعادة الشعب {n}% — اضغط للتحكم بالضرائب والأجور", { n: arNum(mood) });
   }
-  // The daily mission states its own rules where the player is already looking.
+  // The two-camp rules, stated where the player is already looking.
+  //
+  // This block used to print the DAILY MISSION wording for every duel, so a
+  // ranked Arena match announced "مهمة اليوم" and "حد البناء: ١١" — neither of
+  // which is true of a ranked match — directly above an objective row that said
+  // "take his half". Two contradictory descriptions of the same match, on
+  // screen at once.
+  //
+  // It also printed `camps.my.cells`, the halves as they were at kick-off, so
+  // the sentence "نصفك ٥٠% ضد نصف الخصم" never moved for the whole match while
+  // the land underneath it changed hands. A frozen scoreboard beside a live
+  // objective row is what made the panel look broken.
   const mission = $("#obj-mission");
   if (mission) {
     if (game.duel) {
-      const cap = game.duel.maxBuildings;
       mission.hidden = false;
       const camps = game.duel.camps;
+      const ranked = !!game.arena;
       const myName = camps ? (getLang() === "en" ? camps.my.nameEn : camps.my.nameAr) : t("معسكرك");
       const theirName = camps ? (getLang() === "en" ? camps.rival.nameEn : camps.rival.nameAr) : t("المعسكر الآخر");
-      const mine = camps ? Math.round((camps.my.cells / Math.max(1, camps.my.cells + camps.rival.cells)) * 100) : 50;
-      mission.innerHTML = `<b>🗺️ ${t("مهمة اليوم")}:</b> ${escapeHtml(game.duel.regionName || "")} • ` +
-        `<b class="camp-mine">${escapeHtml(myName)}</b> ${arNum(mine)}% ${t("ضد")} ` +
-        `<b class="camp-rival">${escapeHtml(theirName)}</b> • ${t("لا سلام حتى يحتلها أحد")} • ${t("حد البناء:")} <b>${arNum(cap)}</b>`;
+      // Live halves, counted the same way the end rule counts them.
+      let mineCells = 0;
+      let theirCells = 0;
+      const mySide = game.campGoal?.side || (game.player()?.seat === 1 ? 2 : 1);
+      for (const n of game.nations.values()) {
+        if (!n.alive) continue;
+        if ((n.duelSide || 0) === mySide) mineCells += n.cells;
+        else if ((n.duelSide || 0) === 3 - mySide) theirCells += n.cells;
+      }
+      if (!mineCells && !theirCells) {
+        mineCells = camps?.worldCells?.[mySide - 1] || camps?.my?.cells || 0;
+        theirCells = camps?.worldCells?.[2 - mySide] || camps?.rival?.cells || 0;
+      }
+      const live = Math.round((mineCells / Math.max(1, mineCells + theirCells)) * 100);
+      const head = ranked ? t("ساحة الأبطال") : t("مهمة اليوم");
+      const icon = ranked ? "🏆" : "🗺️";
+      // A ranked match must not restate the objective row in different words: the
+      // row above already says "take his half" and carries the live number, so
+      // this line adds only what the row cannot — the continent and the fact
+      // that it is rated and has no truce. Printing "نصفك ٥٠% ضد نصف الخصم" here
+      // as well, from kick-off values, is what put a frozen 50/50 scoreboard
+      // directly under a live objective on the reported screenshot.
+      if (ranked) {
+        mission.innerHTML = `<b>${icon} ${head}:</b> ${escapeHtml(game.duel.regionName || "")} • ` +
+          `${t("مباراة تصنيفية — لا هدنة ولا سلام")}`;
+      } else {
+        mission.innerHTML = `<b>${icon} ${head}:</b> ${escapeHtml(game.duel.regionName || "")} • ` +
+          `<b class="camp-mine">${escapeHtml(myName)}</b> ${arNum(live)}% ${t("ضد")} ` +
+          `<b class="camp-rival">${escapeHtml(theirName)}</b> • ${t("لا سلام حتى يحتلها أحد")} • ` +
+          `${t("حد البناء:")} <b>${arNum(game.duel.maxBuildings)}</b>`;
+      }
     } else {
       mission.hidden = true;
     }
