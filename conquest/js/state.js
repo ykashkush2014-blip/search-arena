@@ -9,7 +9,16 @@ import { cabinetEffects, payCabinet } from "./ministers.js";
 
 // Log lines compose an Arabic sentence around a nation name. In English mode
 // the name must come out in English too, or the feed reads "Russia أعلنت الحرب".
-const natName = (n) => (n && (getLang() === "en" ? n.en || n.ar : n.ar || n.en)) || "—";
+// `dispAr`/`dispEn` win when present: on a ranked client they hold the half's
+// name as THIS player says it ("نصفك" for his own, "نصف الخصم" for the other),
+// while `ar`/`en` stay neutral because the host's feed is written once and read
+// by both players.
+const natName = (n) =>
+  (n &&
+    (getLang() === "en"
+      ? n.dispEn || n.en || n.ar
+      : n.dispAr || n.ar || n.en)) ||
+  "—";
 
 // Relative strength of every nation, used by the online lobby screen.
 export function powerSnapshot(game) {
@@ -1823,8 +1832,16 @@ export class Game {
       a.stalled = (a.stalled || 0) + dt;
       if (a.troops < (a.ordered || a.startTroops) * 0.35 || a.stalled > 18) {
         this.endAttack(a, `توقف الهجوم على ${natName(defender)}`);
-        if (attacker.isPlayer) this.log(`توقف الهجوم على ${natName(defender)} — أرسل تعزيزات أو انسحب`, "warn");
-        else if (defender.isPlayer) this.log(`صدّيت هجوم ${natName(attacker)}!`, "good");
+        // Second person is only true for one of the two readers, and this feed is
+        // broadcast verbatim. "You held off X" appeared on the ATTACKER's screen
+        // too, congratulating him for a defence he never made.
+        if (attacker.isPlayer) {
+          this.log(`توقف الهجوم على ${natName(defender)} — أرسل تعزيزات أو انسحب`, "warn", {
+            seat: attacker.seat,
+          });
+        } else if (defender.isPlayer) {
+          this.log(`صُدّ هجوم ${natName(attacker)}`, "good", { seat: defender.seat });
+        }
       }
       return;
     }
@@ -1924,8 +1941,34 @@ export class Game {
       attacker.stats.kills += cellCost;
       this.awardXP(B.xpPerCell, attacker);
       defender.stats.losses += cellCost * 0.3;
-      if (defender.isPlayer && this.rng.chance(0.04)) {
-        this.log(`${natName(attacker)} تتقدم على حدودك (+${cellCost} خسائر)`, "bad", { nation: attacker.id });
+      // Tell the defender that the front is moving — but once, not once per cell.
+      //
+      // This used to roll a 4% chance per captured cell. A single offensive
+      // converts hundreds of cells in the same tick, so a defender under attack
+      // got a stack of seven identical "+30 losses" notices at once: the feed
+      // became a wall of duplicates, and it looked like the game was shouting at
+      // the player rather than reporting. Rate-limit to one notice every few
+      // seconds of match time and report the total taken in that window, so the
+      // number says something and the feed stays readable.
+      if (defender.isPlayer) {
+        defender._lossLogAt = defender._lossLogAt == null ? -99 : defender._lossLogAt;
+        defender._lossTaken = (defender._lossTaken || 0) + cellCost * 0.3;
+        if (this.time - defender._lossLogAt >= 4) {
+          defender._lossLogAt = this.time;
+          // Neutral phrasing on purpose. This feed is broadcast verbatim to both
+          // players, so "on YOUR border" is a claim only the defender can make:
+          // the attacker read the same sentence and was told his own advance was
+          // an invasion of himself. Naming both sides is true for every reader.
+          const lost = Math.round(defender._lossTaken);
+          defender._lossTaken = 0;
+          this.log(
+            this.isHuman(attacker)
+              ? `${natName(attacker)} تتقدم على ${natName(defender)} (+${lost} خسائر)`
+              : `${natName(attacker)} تتقدم على حدود ${natName(defender)} (+${lost} خسائر)`,
+            "bad",
+            { nation: attacker.id, defender: defender.id },
+          );
+        }
       }
       if (!defender.alive) break;
       if (a.progress < 1) break;

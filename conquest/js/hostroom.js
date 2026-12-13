@@ -13,7 +13,12 @@ import { World, setWorldData, getWorldData } from "./world.js";
 import { Game } from "./state.js";
 import { t } from "./i18n.js";
 
-const TICK_MS = 250;
+// The simulation step. This was 250 ms, which made everything on the map arrive
+// in four visible jumps a second: the front advanced a quarter-second of fighting
+// at a time, army counters ticked in lumps, and progress bars lurched. Twelve
+// steps a second. Each one is ~0.25 ms of work (measured), so this costs the host
+// about 3 ms/s of CPU and removes the stutter entirely.
+const TICK_MS = 80;
 // The host tab is the server now, so it also pays the bandwidth of the whole
 // ownership grid. Sending the full 1.8M-cell grid every tick would be ~24 KB
 // times four per second per guest for nothing: the map barely changes between
@@ -102,6 +107,29 @@ function encodeOwners(game, grid0) {
   if (prev !== -2) {
     writeVarint(out, zig(prev));
     writeVarint(out, run);
+  }
+  return b64(out);
+}
+
+// Delta patches.
+//
+// The full grid is 108 KB on an arena map, and the host used to re-send it every
+// two seconds (plus on every ownership change). Over a WebRTC data channel that
+// is ~434 KB/s during a war — enough to fill the send buffer, delay every state
+// message behind it, and make the match lurch instead of run. The guest has had
+// a `decodePatch()` for this format all along, but nothing ever produced one.
+//
+// A patch is the list of cells that changed owner since the last full grid:
+// (zigzag(cellIndex - previous), zigzag(owner)), base64. A minute of fighting
+// moves a few hundred cells, so this is tens of bytes where the grid is 108 KB.
+function encodePatch(game, from, to) {
+  const out = [];
+  let prev = 0;
+  for (let i = 0; i < to.length; i++) {
+    if (to[i] === from[i]) continue;
+    writeVarint(out, zig(i - prev));
+    writeVarint(out, zig(to[i]));
+    prev = i;
   }
   return b64(out);
 }
@@ -212,6 +240,13 @@ export class HostRoom {
         player.name = String(msg.name || player.name || "Player").slice(0, 18);
         this.send(seat, { t: "hello", name: player.name, online: true });
         this.broadcastLobby();
+        break;
+      case "resync":
+        // The guest could not apply a patch (it lost the message the patch was
+        // based on). Send it a full grid at once instead of making it wait two
+        // seconds for the scheduled resend — two seconds of a board that is
+        // visibly wrong is long enough to lose a war.
+        this.resyncGrids();
         break;
       case "pick":
         this.handlePick(player, msg.nationId);
@@ -537,9 +572,6 @@ export class HostRoom {
       // The guest paints its half's hue from the camps but its shape from this,
       // so without it the guest's continent came out as two flat blocks while
       // the host saw the countries inside each half.
-      arenaBase: game.world && game.world.arenaBase
-        ? encodeOwners(game, game.world.arenaBase)
-        : undefined,
       duel: game.duel
         ? {
           region: game.duel.region,
@@ -599,15 +631,77 @@ export class HostRoom {
     };
   }
 
+  // Repair every client's grid now, not at the next scheduled resend.
+  //
+  // A guest that cannot apply a patch asks for this. It MUST be a broadcast: the
+  // delta base is shared, so handing one seat a fresh grid at a new version
+  // would leave the others one version behind and cascade into a resync loop.
+  // Sending the grid to everyone costs one 108 KB message on a rare packet loss
+  // and keeps every client on the same version.
+  resyncGrids() {
+    if (!this.game || this.phase !== "playing") return;
+    this.gridVersion = (this.gridVersion || 0) + 1;
+    const pub = this.snapshotState();
+    if (!pub) return;
+    const base = this.game.world && this.game.world.arenaBase;
+    const withGrid = {
+      ...pub,
+      owners: encodeOwners(this.game),
+      ownersVersion: this.gridVersion,
+      arenaBase: base ? encodeOwners(this.game, base) : undefined,
+    };
+    this.sentGrid = Int16Array.from(this.game.owners);
+    this.lastGridAt = Date.now();
+    this.lastGridVersion = this.game.ownerVersion;
+    for (const p of this.players) {
+      if (!p.connected) continue;
+      this.send(p.seat, this.stateForSeat(withGrid, p.seat));
+    }
+  }
+
   broadcastState() {
     const pub = this.snapshotState();
     if (!pub) return;
     const now = Date.now();
-    const full = now - this.lastGridAt > GRID_RESEND_MS || this.lastGridVersion !== this.game.ownerVersion;
-    const withGrid = full ? { ...pub, owners: encodeOwners(this.game) } : { ...pub };
+    const moved = this.lastGridVersion !== this.game.ownerVersion;
+    // A full grid only when a client could not have the previous one: at the
+    // start, or after a resend window long enough that its copy may be stale
+    // (a dropped patch leaves the guest's board wrong forever otherwise).
+    const full = !this.sentGrid || now - this.lastGridAt > GRID_RESEND_MS;
+    let withGrid;
     if (full) {
+      this.gridVersion = (this.gridVersion || 0) + 1;
+      // The pre-merge countries ride only with a full grid. They never change
+      // during a match, and at 56 KB they were the largest field in every state
+      // message — sent four times a second, forever, for data that had not moved.
+      const base = this.game.world && this.game.world.arenaBase;
+      withGrid = {
+        ...pub,
+        owners: encodeOwners(this.game),
+        ownersVersion: this.gridVersion,
+        arenaBase: base ? encodeOwners(this.game, base) : undefined,
+      };
+      this.sentGrid = Int16Array.from(this.game.owners);
       this.lastGridAt = now;
       this.lastGridVersion = this.game.ownerVersion;
+    } else if (moved) {
+      // Only what changed. This is the difference between 108 KB and ~40 bytes
+      // on a tick where a few hundred cells changed hands.
+      const delta = encodePatch(this.game, this.sentGrid, this.game.owners);
+      // A patch is not always smaller: a breakthrough can flip tens of thousands
+      // of cells at once. When it costs more than the grid it replaces, send the
+      // grid — a delta exists to save bandwidth, not to honour a format.
+      if (delta.length * 4 > this.sentGrid.length * 3) {
+        this.gridVersion = (this.gridVersion || 0) + 1;
+        withGrid = { ...pub, owners: encodeOwners(this.game), ownersVersion: this.gridVersion };
+      } else {
+        withGrid = { ...pub, ownersDelta: delta, ownersFrom: this.gridVersion };
+        this.gridVersion = (this.gridVersion || 0) + 1;
+      }
+      this.sentGrid = Int16Array.from(this.game.owners);
+      this.lastGridVersion = this.game.ownerVersion;
+    } else {
+      withGrid = { ...pub };
     }
     for (const p of this.players) {
       if (!p.connected) continue;

@@ -987,6 +987,7 @@ async function applyNetState(state) {
     }
     const mirror = await mirrorPromise;
     if (!mirror) return;
+    wireResync(mirror);
     if (!app.game || app.game !== mirror.game) {
       bootGame(mirror.game, mirror.world);
       app.game.remote = true;
@@ -4422,6 +4423,28 @@ function updateUnrestBanner(game, p) {
   }
 }
 
+// The sentence each side should read about the same event.
+//
+// The host's simulation writes one feed for both players, so it can only use
+// neutral names ("Half 1 / Half 2"). Every reader wants his own: the defender
+// should be told the enemy took HIS ground, not that "Half 1 advanced on Half 2".
+// Both the host's own rail and the guest's mirror pass through here, so the two
+// screens finally describe the same event in the words of whoever is looking.
+export function feedLine(game, f) {
+  if (!game || !f || f.nation == null || f.defender == null) return f.text;
+  const me = game.player && game.player();
+  const label = (id) => {
+    if (!me) return null;
+    return id === me.id ? t("نصفك") : t("نصف الخصم");
+  };
+  const a = label(f.nation);
+  const d = label(f.defender);
+  if (!a || !d) return f.text;
+  const lost = typeof f.text === "string" ? f.text.match(/\(\+(\d+) /) : null;
+  const amount = lost ? lost[1] : "";
+  return `${a} ${t("تتقدم على")} ${d}${amount ? ` (+${amount} ${t("خسائر")})` : ""}`;
+}
+
 function renderFeed() {
   const game = app.game;
   const items = game.feed.slice(0, 7);
@@ -4431,7 +4454,7 @@ function renderFeed() {
   if (sig === feedSig) return;
   feedSig = sig;
   $("#feed").innerHTML = items
-    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(tBack(f.text))}</div>`)
+    .map((f) => `<div class="fi ${f.kind || ""}">${escapeHtml(tBack(feedLine(game, f)))}</div>`)
     .join("");
 }
 
@@ -5387,6 +5410,10 @@ window.__arenaDeliver = (msg) => {
       }
       arenaMirrorPromise.then((mirror) => {
         if (!mirror) return;
+        // The mirror runs no transport of its own. When it cannot apply a patch
+        // (it missed the message the patch was based on) it needs to ask the host
+        // for a fresh grid, and only this scope knows which wire the guest is on.
+        wireResync(mirror);
         if (!app.game || app.game !== mirror.game || app.game.result) {
           bootGame(mirror.game, mirror.world);
           app.game.remote = true;
@@ -5444,6 +5471,34 @@ function arenaOutcome(msg) {
 // A guest's mirror gets its camps from the host's state message: the two
 // halves, their cells and which one is the opponent's. Without this the guest
 // played a ranked match on an ordinary-coloured map.
+// Name the two halves from THIS client's point of view.
+//
+// The host's room stores each half with the label its owner would give it, but
+// it can only put one string on the wire. Without this the guest's board showed
+// the seed-country names ("جمهورية الكونغو الديمقراطية" vs "الجزائر") for two
+// merged halves of a continent, and every combat message named the wrong empire:
+// the guest was told "نصفك تتقدم على حدودك" — his own half advancing on his own
+// border — while he was the one losing ground.
+function seatNames(game, msg) {
+  if (!game || !msg || !msg.duel || !msg.duel.camps) return;
+  const mine = game.player();
+  if (!mine) return;
+  const myId = mine.id;
+  for (const n of game.nations.values()) {
+    // `dispAr`/`dispEn` are what the SCREEN says about a half; `ar`/`en` stay as
+    // the neutral names the simulation uses, because the feed is written once on
+    // the host and broadcast to both players. Writing "your half" into `n.ar`
+    // made the guest's combat log claim his own advance was an invasion of him.
+    if (n.id === myId) {
+      n.dispAr = t("نصفك");
+      n.dispEn = "Your half";
+    } else if (n.cells > 0 && n.isPlayer) {
+      n.dispAr = t("نصف الخصم");
+      n.dispEn = "His half";
+    }
+  }
+}
+
 function applyArenaCamps(game, msg) {
   if (!game || !msg || !msg.duel) return;
   game.duel = {
@@ -5492,6 +5547,7 @@ function applyArenaCamps(game, msg) {
   if (msg.arenaRule && Array.isArray(msg.arenaRule.start)) {
     game.arenaRule = { start: msg.arenaRule.start.slice(), share: msg.arenaRule.share ?? 0.02 };
   }
+  seatNames(game, msg);
   if (app.renderer) app.renderer.setCamps(campTintSet(game));
   updateHud(true);
   // Paint the objective row NOW. bootGame() schedules its first updateHud() in a
@@ -5506,6 +5562,21 @@ function applyArenaCamps(game, msg) {
 // for tests: a gate that calls __arenaDeliver itself proves that booting works,
 // not that a real message ever arrives, and that gap is how the "connected,
 // starting…" bug survived every previous run.
+// Give a mirror a way to ask the host for a fresh grid. Both the Arena P2P
+// guest and the server match reach here; the wire differs, the need does not.
+function wireResync(mirror) {
+  if (!mirror) return;
+  mirror.feedLine = feedLine;
+  mirror.requestResync = () => {
+    const ctx = app.arenaContext;
+    if (ctx && ctx.peer && ctx.peer.open) {
+      ctx.peer.send({ t: "resync" });
+    } else if (app.net && app.net.send) {
+      app.net.send({ t: "resync" });
+    }
+  };
+}
+
 window.__routeIncoming = routeIncoming;
 
 window.__arenaBoot = (ctx) => {
@@ -5717,16 +5788,42 @@ function showEnd(summary) {
   updateHud();
 }
 
+// Toasts never stack.
+//
+// The container is a fixed-height stack, so every duplicate pushed the real
+// message off the top. A player who taps attack against a target that cannot be
+// reached yet gets the same refusal on every tap, and the screen filled with the
+// same sentence — the screenshot that reported this showed seven identical
+// "your half is advancing on your border" notices at once.
+//
+// One toast per sentence: repeating it refreshes the one already on screen. A
+// burst of different messages is capped so the newest is always readable.
+const TOAST_LIMIT = 3;
+const liveToasts = new Map();
 function toast(text, kind) {
+  const key = String(text);
+  const existing = liveToasts.get(key);
+  if (existing && existing.el.isConnected) {
+    existing.el.classList.toggle("bad", kind === "bad");
+    existing.until = Date.now() + 1900;
+    return;
+  }
   const el = document.createElement("div");
   el.className = "toast " + (kind || "");
   el.textContent = text;
-  $("#toasts").appendChild(el);
-  setTimeout(() => {
+  const box = $("#toasts");
+  box.appendChild(el);
+  while (box.children.length > TOAST_LIMIT) box.firstElementChild.remove();
+  const rec = { el, until: Date.now() + 1900 };
+  liveToasts.set(key, rec);
+  const fade = setInterval(() => {
+    if (Date.now() < rec.until) return;
+    clearInterval(fade);
+    liveToasts.delete(key);
     el.style.opacity = "0";
     el.style.transition = "opacity .3s";
-  }, 1900);
-  setTimeout(() => el.remove(), 2300);
+    setTimeout(() => el.remove(), 400);
+  }, 120);
 }
 
 // ---------------------------------------------------------------- boot ---

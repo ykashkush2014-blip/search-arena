@@ -242,12 +242,27 @@ export class ArenaRoom extends HostRoom {
     // "Kazakhstan" after his flag while his land is half of Asia. The two
     // empires are named after the halves they hold; the seed country only
     // supplies the flag and the capital.
+    // Each half is stored on the wire with the name its OWNER would use for it,
+    // and a client relabels both from its own seat (see seatNames()). Naming
+    // them here from the host's point of view meant the guest read his own half
+    // as "your half" on the host's board and the host's half as "his half", so
+    // every message about the war named the wrong empire — including
+    // "your half is advancing on your border", logged on the guest when he was
+    // the one being invaded. The wire only carries the seed countries, so the
+    // label has to be derived per viewer, not baked in here.
     setup.seats.forEach((st, i) => {
       const n = game.nations.get(st.nationId);
       if (!n) return;
-      n.ar = t(i === 0 ? "نصفك" : "نصف الخصم");
-      n.en = i === 0 ? "Your half" : "His half";
+      // The wire carries a NEUTRAL name per half, keyed by side. Possessive names
+      // ("your half", "his half") are only correct for one reader, and the host's
+      // simulation writes its feed once for both players: every message then
+      // argued about the wrong empire. seatNames() re-labels both halves on each
+      // client from its own seat, so the sim keeps a stable, unambiguous name.
+      n.ar = t(i === 0 ? "النصف الأول" : "النصف الثاني");
+      n.en = i === 0 ? "Half 1" : "Half 2";
       n.arenaHalf = i;
+      n.halfNameAr = [t("النصف الأول"), t("النصف الثاني")];
+      n.halfNameEn = ["Half 1", "Half 2"];
     });
     game.arenaRule = { start: setup.worldCells.slice(), share: 0.02 };
     game.checkArena = () => {

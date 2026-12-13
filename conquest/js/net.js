@@ -732,13 +732,29 @@ export class NetMirror {
     // the mirror's "player" is always the nation of this client's seat
     game.player = () => this.me || null;
     game.onlinePhase = "lobby";
-    game.capacityOf = (n) => n.cap || 1;
+    // The army cap and the recruit rate — the two numbers the ORDINARY game
+    // gives every nation and the guest did not have.
+    //
+    // `capacityOf` was `(n) => n.cap || 1`, and `stubNation` starts every nation
+    // at `cap: 1`. So on a guest's own board the cap was one soldier: the army
+    // froze at its first value and never refilled, while the host's side kept
+    // recruiting normally. `troopRate` was a hard `() => 0`, so no soldier was
+    // ever produced on the guest at all.
+    //
+    // Together that is the report: "add the soldiers that exist in the normal
+    // game, and make it smooth". The mirror has the land (`n.cells`), the cities
+    // (`n.agg.city`) and the tech, which is all capacityOf() needs — so it runs
+    // the real formula instead of a constant.
+    game.capacityOf = (n) => (Game.prototype.capacityOf.call(game, n) || n.cap || 1);
+    // A mirror nation's `agg` is refreshed from the grid on every state, so the
+    // real rate works; `n.ai` is undefined for the player, which the formula
+    // already handles (`n.isPlayer ? 1 : …`).
+    game.troopRate = (n) => (n && n.cells > 0 ? Game.prototype.troopRate.call(game, n) : 0);
     game.researchCost = (key, n) => 60 + (n.tech[key] || 0) * 45;
     game.resourceRate = (n) => ({
       gold: 2.2 + (n.agg ? (n.agg.factory || 0) * 17 : 0),
       research: 0.35 + (n.agg ? (n.agg.lab || 0) * 0.55 : 0),
     });
-    game.troopRate = () => 0;
     game.attackMult = () => 1;
     game.defenseMult = () => 1;
     game.rankName = () => "قائد";
@@ -798,6 +814,21 @@ export class NetMirror {
   // Cost: one pass over the grid, four neighbour tests per owned cell. Only
   // called when a full grid arrives or on the first apply, and the delta patches
   // that follow re-run it only for the cells that actually changed sides.
+  // Rewrite a feed line in the words THIS player uses.
+  //
+  // The host writes its feed once and broadcasts it to both seats, so it can only
+  // use names that are true for everyone. But a player does not think of himself
+  // as "Half 2": he wants to read that the enemy took his ground. main.js owns the
+  // one implementation (feedLine) and installs it here, so the host's rail and the
+  // guest's mirror can never drift into two different sentences.
+  localizeFeed(entry) {
+    if (!entry) return entry;
+    const fn = this.feedLine;
+    if (!fn) return entry;
+    const text = fn(this.game, entry);
+    return text === entry.text ? entry : { ...entry, text };
+  }
+
   computeFrontier() {
     const game = this.game;
     if (!game) return;
@@ -883,6 +914,16 @@ export class NetMirror {
     // Patches reference the exact grid they were derived from, so a mismatch
     // simply means "wait for the next full grid" instead of corrupting the map.
     if (state.ownersDelta) {
+      // A patch whose base is not the grid we hold cannot be applied. Rather
+      // than silently waiting up to GRID_RESEND_MS for the next full grid — two
+      // seconds of a frozen, wrong board in the middle of a war — ask for one
+      // now. The host answers a "resync" immediately (see HostRoom.handle).
+      if (this.gridVersion == null || state.ownersFrom !== this.gridVersion) {
+        if (!this._askedResync) {
+          this._askedResync = true;
+          this.requestResync?.();
+        }
+      }
       if (state.ownersFrom === this.gridVersion && this.gridVersion != null) {
         const { cells, owners } = decodePatch(state.ownersDelta);
         for (let k = 0; k < cells.length; k++) {
@@ -904,6 +945,13 @@ export class NetMirror {
         }
         game.totalCells = total;
         game.ownerVersion++;
+        // The border registry follows the board. Without this the guest's
+        // `frontier` described the position at the last FULL grid, so as the
+        // front moved, `adjacent()` kept answering from stale cells: attacks
+        // stopped being offered exactly where the war had advanced, and a
+        // neighbouring enemy could read as "not on your border". Rebuilt here so
+        // what the guest can attack always matches what it can see.
+        this.computeFrontier();
         if (game.dirtyCells.length > 20000) {
           game.dirtyCells.length = 0;
           game.fullRepaint = (game.fullRepaint || 0) + 1;
@@ -1063,7 +1111,15 @@ export class NetMirror {
       };
     });
 
-    game.feed = (state.feed || []).slice();
+    // Only what this seat may read. Some notices are inherently addressed —
+    // "reinforce or withdraw" is advice for the attacker, "you held them off" is
+    // praise for the defender — and the host's feed is written once and broadcast
+    // to both. `seat` on an entry marks it; entries without one are shared news.
+    const mySeat = this.seat;
+    game.feed = (state.feed || [])
+      .filter((f) => f.seat == null || f.seat === mySeat)
+      .map((f) => this.localizeFeed(f))
+      .slice();
     game.seats = state.seats || [];
     game.offers = (state.offers || []).slice();
     game.lobby.chat = state.chat || [];
