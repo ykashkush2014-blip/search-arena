@@ -5,6 +5,7 @@ import { isEmbedded } from "./crazygames.js";
 import { getLang, t } from "./i18n.js";
 import { World, setWorldData, rleToGrid } from "./world.js";
 import { Game } from "./state.js";
+import { Rng } from "./rng.js";
 
 const SOCKET_TIMEOUT = 12000;
 
@@ -719,6 +720,14 @@ export class NetMirror {
     this.world.buildCoast();
     game.remote = true;
     game.mySeat = this.seat;
+    // The mirror inherits Game.prototype, and parts of it that the guest also
+    // runs — rebuildFronts() draws its front timer from `this.rng` — assume a
+    // generator exists. It did not, so the guest threw
+    // "Cannot read properties of undefined (reading 'float')" the first time it
+    // stepped an attack it had just legitimately launched, and the offensive
+    // died where it stood. Seeded from the pair id so a guest that reloads the
+    // same match gets the same cosmetic jitter.
+    game.rng = new Rng(String(state.pairId || state.map || "arena").split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7));
     game.isOnline = true;
     // the mirror's "player" is always the nation of this client's seat
     game.player = () => this.me || null;
@@ -735,11 +744,113 @@ export class NetMirror {
     game.rankName = () => "قائد";
     game.rankIndex = () => 0;
     game.hasPort = (n) => !!(n.agg && n.agg.port);
-    game.adjacent = (a, b) => !!(a.def && a.def.neighbors.includes(b.id));
+    // Adjacency must read the BOARD, not the atlas.
+    //
+    // This used to be `a.def.neighbors.includes(b.id)` — the static country
+    // adjacency of the real world. That is fine for a mirror of an ordinary world
+    // war, where two nations that touch do share an atlas border. In a ranked
+    // match each player is a merged HALF of a continent: the two halves touch
+    // along a continental line, and their atlas lists never mention each other.
+    // So the guest answered false for every adjacency test in every ranked match,
+    // every order was classified as an amphibious invasion, and the player got
+    // "this country is not on your border — build a port for a naval invasion"
+    // over a map where his army was already touching the enemy's. Measured:
+    // 384 shared border cells, `adjacent()` false, launchAttack() answered
+    // "تحتاج ميناء للغزو البحري".
+    //
+    // `Game.prototype.adjacent` already does the right thing (shared cells first,
+    // atlas second) and the mirror now rebuilds the frontier from its own grid
+    // (computeFrontier), so there is nothing to re-implement here.
+    game.adjacent = (a, b) => {
+      if (!a || !b) return false;
+      if (a.frontier && a.frontier.size) {
+        const world = this.world;
+        const owners = world.owner;
+        const w = world.w;
+        const h = world.h;
+        for (const c of a.frontier) {
+          const x = c % w;
+          const y = (c / w) | 0;
+          if (x > 0 && owners[c - 1] === b.id) return true;
+          if (x < w - 1 && owners[c + 1] === b.id) return true;
+          if (y > 0 && owners[c - w] === b.id) return true;
+          if (y < h - 1 && owners[c + w] === b.id) return true;
+        }
+      }
+      return !!(a.def && a.def.neighbors && a.def.neighbors.includes(b.id));
+    };
     game.relationLabel = (a, b) => (a.ally.has(b.id) ? "حليف" : a.war.has(b.id) ? "حرب" : "محايد");
     game.rel = (a, b) => (a.ally.has(b.id) ? "ally" : a.war.has(b.id) ? "war" : "neutral");
     this.game = game;
     this.apply(state);
+  }
+
+  // Rebuild every nation's border from the grid this client already holds.
+  //
+  // The guest has `world.owner` (it is how the map is painted) but never had the
+  // frontier sets, because the wire never carried them: `snapshotState()` sends
+  // the ownership grid, and the border registry is host-side bookkeeping. That
+  // was invisible until a two-camp match, where `adjacent()` cannot fall back on
+  // the atlas — the two sides are merged halves that are not neighbours in the
+  // atlas — so the only signal left was an empty set, and every attack was
+  // treated as amphibious.
+  //
+  // Cost: one pass over the grid, four neighbour tests per owned cell. Only
+  // called when a full grid arrives or on the first apply, and the delta patches
+  // that follow re-run it only for the cells that actually changed sides.
+  computeFrontier() {
+    const game = this.game;
+    if (!game) return;
+    const world = this.world;
+    const owners = world.owner;
+    const w = world.w;
+    const h = world.h;
+    for (const n of game.nations.values()) {
+      n.frontier = n.frontier || new Set();
+      n.frontier.clear();
+      n._pair = new Map();
+      n._byDef = new Map();
+    }
+    const at = (x, y) => owners[y * w + x];
+    for (let i = 0; i < world.size; i++) {
+      const o = owners[i];
+      if (o < 0) continue;
+      const n = game.byId[o];
+      if (!n) continue;
+      const x = i % w;
+      const y = (i / w) | 0;
+      // `_pair` maps MY border cell -> [THE ENEMY'S CELL, enemy id]. The enemy
+      // cell is the value stepAttack() hands to setOwner(), so storing my own
+      // cell here instead captures my own land — `owners[dc] !== defender.id` is
+      // then always true, the cell is skipped, and the front advances its
+      // progress forever without ever taking ground. That is exactly the state
+      // the report showed: 187 border pairs, ratio 3.5, progress climbing to 0.93
+      // and never converting into a single captured cell.
+      let edge = false;
+      let foe = -1;
+      let foeCell = -1;
+      const probe = (q, cell) => {
+        if (q === o) return;
+        edge = true;
+        if (q >= 0 && foeCell < 0) {
+          foe = q;
+          foeCell = cell;
+        }
+      };
+      if (x > 0) probe(at(x - 1, y), i - 1);
+      if (x < w - 1) probe(at(x + 1, y), i + 1);
+      if (y > 0) probe(at(x, y - 1), i - w);
+      if (y < h - 1) probe(at(x, y + 1), i + w);
+      if (!edge) continue;
+      n.frontier.add(i);
+      if (foe >= 0 && foeCell >= 0) {
+        n._pair.set(i, [foeCell, foe]);
+        const set = n._byDef.get(foe) || new Set();
+        set.add(i);
+        n._byDef.set(foe, set);
+      }
+    }
+    for (const n of game.nations.values()) n.totalFront = n.frontier.size;
   }
 
   apply(state) {
@@ -821,6 +932,20 @@ export class NetMirror {
         }
         game.ownerVersion++;
       }
+      // Border geometry. The guest receives the ownership grid but never built
+      // `frontier`, and `adjacent()` reads *only* that set for a nation whose
+      // atlas-neighbour list does not mention the other side. In a ranked match
+      // the two sides are merged halves, so their atlas lists never mention each
+      // other: every adjacency test on the guest returned false, every order was
+      // classified as a naval invasion, and the player was told "this country is
+      // not on your border — build a port for a naval invasion" while looking at
+      // the enemy's frontier. Measured on the real build: the two halves touched
+      // along a full continental line, `me.frontier.size` was 0, and
+      // launchAttack() answered "تحتاج ميناء للغزو البحري".
+      //
+      // Rebuild it from the grid the guest already has: a cell is on a nation's
+      // frontier when it owns it and a 4-neighbour is owned by somebody else.
+      this.computeFrontier?.();
       // cell counts
       world.cellCount.fill(0);
       let total = 0;

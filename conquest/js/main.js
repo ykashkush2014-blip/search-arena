@@ -3897,7 +3897,19 @@ function updateHud(force) {
   // How much of his own half the player still holds: 100% is untouched, 0% is
   // defeat. The Arena rule is "one side reduced to 2% of its starting land".
   let arenaShare = null;
-  if (campGoal) {
+  // A RANKED match measures "how much of MY half is left", never "my share of
+  // the land between us". Those two numbers happen to be identical at kick-off
+  // (both 50%) and then diverge: the camp ratio is a tug-of-war share, while the
+  // arena rule ends the match when one half is reduced to 2% of what it started
+  // with. The HUD must show the quantity the match is decided on.
+  //
+  // This became reachable when the guest mirror started carrying `campGoal` (it
+  // needs it for checkGoal, or its own simulation ends at "own 50% of the land"
+  // on the first tick). With `campGoal` set, this branch took priority and the
+  // guest's bar read ٥٠% for a half that had not been touched, while
+  // `arenaRule` said 0%. The daily mission is the one that uses the camp ratio.
+  const rankedRule = !!game.arena && !!game.arenaRule;
+  if (campGoal && !rankedRule) {
     // The daily mission's two camps: count each side from `duelSide`, which
     // startDuel() stamps on every nation.
     let mine = 0;
@@ -5444,6 +5456,35 @@ function applyArenaCamps(game, msg) {
     maxBuildings: 11,
   };
   game.arena = !!msg.duel.arena;
+  // The mirror's END RULE, not only its colours.
+  //
+  // `checkGoal()` decides when the match is over by reading `game.duel`,
+  // `game.campGoal` and `game.arenaRule`. This function used to paint the right
+  // colours and the right objective row while leaving all three of those unset,
+  // so the guest's own simulation fell through to the ordinary rule — "own 50%
+  // of the land" — and the guest holds exactly half of a continent by
+  // construction. Its game therefore declared `result: "win"` on the FIRST
+  // simulation step, a tenth of a second into the match, and every later
+  // `update()` returned at the top because a finished game does not step. That
+  // is why ground never changed hands on the guest's screen no matter what he
+  // ordered, and why the guest could not push an offensive past its first tick.
+  //
+  // The guest is given the same two-camp rule the host enforces. `campGoal.side`
+  // is the guest's OWN side, so the end condition agrees with the HUD bar.
+  game.duel = game.duel || {};
+  game.duel.arena = !!msg.duel.arena;
+  game.duel.camps = game.duel.camps || msg.duel.camps;
+  // `campGoal.side` must be MY side, not the host's.
+  //
+  // The wire's `duel.camps.my` is written from the HOST's point of view, so
+  // `my.side` is 1 for the host — and the guest is the other side, 2. Taking the
+  // wire value verbatim told the guest its own camp was side 1, which on its
+  // board is the ENEMY half. checkGoal() then measured "my camp" as the enemy's
+  // land (and vice versa) and declared a win on the first step. The mirror's own
+  // seating is authoritative: seat 1 stands on side 2, seat 0 on side 1.
+  game.campGoal = game.campGoal || {
+    side: game.mySeat === 1 ? 2 : 1,
+  };
   // The ranked rule the host is enforcing. A guest's own Game object is never
   // passed through the room's setup, so without this its `arenaRule` stayed
   // undefined and updateObjective() could not tell a ranked match from an

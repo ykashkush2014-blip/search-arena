@@ -527,6 +527,8 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     // match is decided on, with `start` indexed by seat.
     const rule = mate.arenaRule;
     const myStart = Math.max(1, rule.start[1] || rule.start[0] || 0);
+    // Measure the guest's OWN nation: after the seat fix, player() is keyed to
+    // mySeat, and start is indexed by seat. `mate.player()` is the guest here.
     const held = Math.min(1, (mate.player()?.cells ?? 0) / myStart);
     const expected = Math.round((1 - held) * 100);
     ok(Math.abs(shownN - expected) <= 1,

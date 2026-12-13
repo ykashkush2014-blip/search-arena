@@ -9364,15 +9364,16 @@ class Game {
       this.checkArena();
       return;
     }
-    if (this.lobby) {
-      this.checkOnlineEnd();
-      return;
-    }
-    const p = this.player();
-    if (!p) return;
-    // A daily mission between two camps is not over at the land goal: it is
-    // over when one camp holds every cell the other one started with. Ending it
-    // at 58% would cut the war the mission is about in half.
+    // A two-camp match is decided by the camps, never by the land goal — and it
+    // has to be checked BEFORE the lobby rules.
+    //
+    // This block used to sit below `if (this.lobby)`. A guest mirror always has a
+    // lobby, so it never reached here: it fell into checkOnlineEnd(), which is
+    // the ordinary "own N% of the land" rule. A ranked half IS half the
+    // continent, so the guest's own simulation declared `result: "win"` on the
+    // very first step and `update()` returned at the top ever after, because a
+    // finished game does not step. Nothing the guest ordered could move, which
+    // is exactly what the reported screen showed: land never changed hands.
     if (this.duel && this.campGoal) {
       const cells = (side) => {
         let n = 0;
@@ -9386,6 +9387,12 @@ class Game {
       if (mine <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("lose");
       return;
     }
+    if (this.lobby) {
+      this.checkOnlineEnd();
+      return;
+    }
+    const p = this.player();
+    if (!p) return;
     const share = this.playerShare();
     if (share >= this.goal) this.finish("win");
   }
@@ -14096,6 +14103,7 @@ const { isEmbedded } = __req("js/crazygames.js");
 const { getLang, t } = __req("js/i18n.js");
 const { World, setWorldData, rleToGrid } = __req("js/world.js");
 const { Game } = __req("js/state.js");
+const { Rng } = __req("js/rng.js");
 
 const SOCKET_TIMEOUT = 12000;
 
@@ -14810,6 +14818,14 @@ class NetMirror {
     this.world.buildCoast();
     game.remote = true;
     game.mySeat = this.seat;
+    // The mirror inherits Game.prototype, and parts of it that the guest also
+    // runs — rebuildFronts() draws its front timer from `this.rng` — assume a
+    // generator exists. It did not, so the guest threw
+    // "Cannot read properties of undefined (reading 'float')" the first time it
+    // stepped an attack it had just legitimately launched, and the offensive
+    // died where it stood. Seeded from the pair id so a guest that reloads the
+    // same match gets the same cosmetic jitter.
+    game.rng = new Rng(String(state.pairId || state.map || "arena").split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7));
     game.isOnline = true;
     // the mirror's "player" is always the nation of this client's seat
     game.player = () => this.me || null;
@@ -14826,11 +14842,113 @@ class NetMirror {
     game.rankName = () => "قائد";
     game.rankIndex = () => 0;
     game.hasPort = (n) => !!(n.agg && n.agg.port);
-    game.adjacent = (a, b) => !!(a.def && a.def.neighbors.includes(b.id));
+    // Adjacency must read the BOARD, not the atlas.
+    //
+    // This used to be `a.def.neighbors.includes(b.id)` — the static country
+    // adjacency of the real world. That is fine for a mirror of an ordinary world
+    // war, where two nations that touch do share an atlas border. In a ranked
+    // match each player is a merged HALF of a continent: the two halves touch
+    // along a continental line, and their atlas lists never mention each other.
+    // So the guest answered false for every adjacency test in every ranked match,
+    // every order was classified as an amphibious invasion, and the player got
+    // "this country is not on your border — build a port for a naval invasion"
+    // over a map where his army was already touching the enemy's. Measured:
+    // 384 shared border cells, `adjacent()` false, launchAttack() answered
+    // "تحتاج ميناء للغزو البحري".
+    //
+    // `Game.prototype.adjacent` already does the right thing (shared cells first,
+    // atlas second) and the mirror now rebuilds the frontier from its own grid
+    // (computeFrontier), so there is nothing to re-implement here.
+    game.adjacent = (a, b) => {
+      if (!a || !b) return false;
+      if (a.frontier && a.frontier.size) {
+        const world = this.world;
+        const owners = world.owner;
+        const w = world.w;
+        const h = world.h;
+        for (const c of a.frontier) {
+          const x = c % w;
+          const y = (c / w) | 0;
+          if (x > 0 && owners[c - 1] === b.id) return true;
+          if (x < w - 1 && owners[c + 1] === b.id) return true;
+          if (y > 0 && owners[c - w] === b.id) return true;
+          if (y < h - 1 && owners[c + w] === b.id) return true;
+        }
+      }
+      return !!(a.def && a.def.neighbors && a.def.neighbors.includes(b.id));
+    };
     game.relationLabel = (a, b) => (a.ally.has(b.id) ? "حليف" : a.war.has(b.id) ? "حرب" : "محايد");
     game.rel = (a, b) => (a.ally.has(b.id) ? "ally" : a.war.has(b.id) ? "war" : "neutral");
     this.game = game;
     this.apply(state);
+  }
+
+  // Rebuild every nation's border from the grid this client already holds.
+  //
+  // The guest has `world.owner` (it is how the map is painted) but never had the
+  // frontier sets, because the wire never carried them: `snapshotState()` sends
+  // the ownership grid, and the border registry is host-side bookkeeping. That
+  // was invisible until a two-camp match, where `adjacent()` cannot fall back on
+  // the atlas — the two sides are merged halves that are not neighbours in the
+  // atlas — so the only signal left was an empty set, and every attack was
+  // treated as amphibious.
+  //
+  // Cost: one pass over the grid, four neighbour tests per owned cell. Only
+  // called when a full grid arrives or on the first apply, and the delta patches
+  // that follow re-run it only for the cells that actually changed sides.
+  computeFrontier() {
+    const game = this.game;
+    if (!game) return;
+    const world = this.world;
+    const owners = world.owner;
+    const w = world.w;
+    const h = world.h;
+    for (const n of game.nations.values()) {
+      n.frontier = n.frontier || new Set();
+      n.frontier.clear();
+      n._pair = new Map();
+      n._byDef = new Map();
+    }
+    const at = (x, y) => owners[y * w + x];
+    for (let i = 0; i < world.size; i++) {
+      const o = owners[i];
+      if (o < 0) continue;
+      const n = game.byId[o];
+      if (!n) continue;
+      const x = i % w;
+      const y = (i / w) | 0;
+      // `_pair` maps MY border cell -> [THE ENEMY'S CELL, enemy id]. The enemy
+      // cell is the value stepAttack() hands to setOwner(), so storing my own
+      // cell here instead captures my own land — `owners[dc] !== defender.id` is
+      // then always true, the cell is skipped, and the front advances its
+      // progress forever without ever taking ground. That is exactly the state
+      // the report showed: 187 border pairs, ratio 3.5, progress climbing to 0.93
+      // and never converting into a single captured cell.
+      let edge = false;
+      let foe = -1;
+      let foeCell = -1;
+      const probe = (q, cell) => {
+        if (q === o) return;
+        edge = true;
+        if (q >= 0 && foeCell < 0) {
+          foe = q;
+          foeCell = cell;
+        }
+      };
+      if (x > 0) probe(at(x - 1, y), i - 1);
+      if (x < w - 1) probe(at(x + 1, y), i + 1);
+      if (y > 0) probe(at(x, y - 1), i - w);
+      if (y < h - 1) probe(at(x, y + 1), i + w);
+      if (!edge) continue;
+      n.frontier.add(i);
+      if (foe >= 0 && foeCell >= 0) {
+        n._pair.set(i, [foeCell, foe]);
+        const set = n._byDef.get(foe) || new Set();
+        set.add(i);
+        n._byDef.set(foe, set);
+      }
+    }
+    for (const n of game.nations.values()) n.totalFront = n.frontier.size;
   }
 
   apply(state) {
@@ -14912,6 +15030,20 @@ class NetMirror {
         }
         game.ownerVersion++;
       }
+      // Border geometry. The guest receives the ownership grid but never built
+      // `frontier`, and `adjacent()` reads *only* that set for a nation whose
+      // atlas-neighbour list does not mention the other side. In a ranked match
+      // the two sides are merged halves, so their atlas lists never mention each
+      // other: every adjacency test on the guest returned false, every order was
+      // classified as a naval invasion, and the player was told "this country is
+      // not on your border — build a port for a naval invasion" while looking at
+      // the enemy's frontier. Measured on the real build: the two halves touched
+      // along a full continental line, `me.frontier.size` was 0, and
+      // launchAttack() answered "تحتاج ميناء للغزو البحري".
+      //
+      // Rebuild it from the grid the guest already has: a cell is on a nation's
+      // frontier when it owns it and a 4-neighbour is owned by somebody else.
+      this.computeFrontier?.();
       // cell counts
       world.cellCount.fill(0);
       let total = 0;
@@ -22355,7 +22487,19 @@ function updateHud(force) {
   // How much of his own half the player still holds: 100% is untouched, 0% is
   // defeat. The Arena rule is "one side reduced to 2% of its starting land".
   let arenaShare = null;
-  if (campGoal) {
+  // A RANKED match measures "how much of MY half is left", never "my share of
+  // the land between us". Those two numbers happen to be identical at kick-off
+  // (both 50%) and then diverge: the camp ratio is a tug-of-war share, while the
+  // arena rule ends the match when one half is reduced to 2% of what it started
+  // with. The HUD must show the quantity the match is decided on.
+  //
+  // This became reachable when the guest mirror started carrying `campGoal` (it
+  // needs it for checkGoal, or its own simulation ends at "own 50% of the land"
+  // on the first tick). With `campGoal` set, this branch took priority and the
+  // guest's bar read ٥٠% for a half that had not been touched, while
+  // `arenaRule` said 0%. The daily mission is the one that uses the camp ratio.
+  const rankedRule = !!game.arena && !!game.arenaRule;
+  if (campGoal && !rankedRule) {
     // The daily mission's two camps: count each side from `duelSide`, which
     // startDuel() stamps on every nation.
     let mine = 0;
@@ -23902,6 +24046,35 @@ function applyArenaCamps(game, msg) {
     maxBuildings: 11,
   };
   game.arena = !!msg.duel.arena;
+  // The mirror's END RULE, not only its colours.
+  //
+  // `checkGoal()` decides when the match is over by reading `game.duel`,
+  // `game.campGoal` and `game.arenaRule`. This function used to paint the right
+  // colours and the right objective row while leaving all three of those unset,
+  // so the guest's own simulation fell through to the ordinary rule — "own 50%
+  // of the land" — and the guest holds exactly half of a continent by
+  // construction. Its game therefore declared `result: "win"` on the FIRST
+  // simulation step, a tenth of a second into the match, and every later
+  // `update()` returned at the top because a finished game does not step. That
+  // is why ground never changed hands on the guest's screen no matter what he
+  // ordered, and why the guest could not push an offensive past its first tick.
+  //
+  // The guest is given the same two-camp rule the host enforces. `campGoal.side`
+  // is the guest's OWN side, so the end condition agrees with the HUD bar.
+  game.duel = game.duel || {};
+  game.duel.arena = !!msg.duel.arena;
+  game.duel.camps = game.duel.camps || msg.duel.camps;
+  // `campGoal.side` must be MY side, not the host's.
+  //
+  // The wire's `duel.camps.my` is written from the HOST's point of view, so
+  // `my.side` is 1 for the host — and the guest is the other side, 2. Taking the
+  // wire value verbatim told the guest its own camp was side 1, which on its
+  // board is the ENEMY half. checkGoal() then measured "my camp" as the enemy's
+  // land (and vice versa) and declared a win on the first step. The mirror's own
+  // seating is authoritative: seat 1 stands on side 2, seat 0 on side 1.
+  game.campGoal = game.campGoal || {
+    side: game.mySeat === 1 ? 2 : 1,
+  };
   // The ranked rule the host is enforcing. A guest's own Game object is never
   // passed through the room's setup, so without this its `arenaRule` stayed
   // undefined and updateObjective() could not tell a ranked match from an

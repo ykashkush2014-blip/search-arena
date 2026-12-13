@@ -2459,15 +2459,16 @@ export class Game {
       this.checkArena();
       return;
     }
-    if (this.lobby) {
-      this.checkOnlineEnd();
-      return;
-    }
-    const p = this.player();
-    if (!p) return;
-    // A daily mission between two camps is not over at the land goal: it is
-    // over when one camp holds every cell the other one started with. Ending it
-    // at 58% would cut the war the mission is about in half.
+    // A two-camp match is decided by the camps, never by the land goal — and it
+    // has to be checked BEFORE the lobby rules.
+    //
+    // This block used to sit below `if (this.lobby)`. A guest mirror always has a
+    // lobby, so it never reached here: it fell into checkOnlineEnd(), which is
+    // the ordinary "own N% of the land" rule. A ranked half IS half the
+    // continent, so the guest's own simulation declared `result: "win"` on the
+    // very first step and `update()` returned at the top ever after, because a
+    // finished game does not step. Nothing the guest ordered could move, which
+    // is exactly what the reported screen showed: land never changed hands.
     if (this.duel && this.campGoal) {
       const cells = (side) => {
         let n = 0;
@@ -2481,6 +2482,12 @@ export class Game {
       if (mine <= Math.max(1, Math.round((mine + theirs) * 0.02))) return this.finish("lose");
       return;
     }
+    if (this.lobby) {
+      this.checkOnlineEnd();
+      return;
+    }
+    const p = this.player();
+    if (!p) return;
     const share = this.playerShare();
     if (share >= this.goal) this.finish("win");
   }
