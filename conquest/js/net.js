@@ -869,6 +869,17 @@ export class NetMirror {
       if (n.seat == null) {
         n.alive = world.cellCount[n.id] > 0;
         n.cells = world.cellCount[n.id];
+        // Every nation on an Arena map stands on one of the two halves, not just
+        // the two human seats. Leaving the rest at 0 meant the guest's camp
+        // totals counted its own half only, so a dead-level match reported
+        // "you hold 100% of your side" (the reported screenshot), and the camp
+        // tint/side lookups silently skipped every AI nation.
+        // `hist {"1":1,"2":1}` is a *correct* map for the Arena: the two halves
+        // were merged, so there is exactly one nation per side and the rest of
+        // the world is neutral land. The earlier version of this comment blamed
+        // a missing side here for a ١٠٠% reading — the real cause was the HUD
+        // summing a side that the wire never labels, so the guard lives in
+        // updateObjective() now.
       }
       n.cap = Math.max(1, game.capacityOf(n));
     });

@@ -3862,29 +3862,55 @@ function updateHud(force) {
   // defeat. The Arena rule is "one side reduced to 2% of its starting land".
   let arenaShare = null;
   if (campGoal) {
-    // The daily mission's own numbers: the camp's share of the two camps. Count
-    // it here rather than reading game.campShare, which checkEnd() only writes
-    // once a tick has run — the first HUD frame after a mission starts would
-    // otherwise claim the player held 0% of his own camp.
+    // The daily mission's two camps: count each side from `duelSide`, which
+    // startDuel() stamps on every nation.
     let mine = 0;
     let theirs = 0;
+    let unsided = 0;
     const mySide = game.campGoal.side;
     for (const n of game.nations.values()) {
       if (!n.alive) continue;
       if ((n.duelSide || 0) === mySide) mine += n.cells;
       else if ((n.duelSide || 0) === 3 - mySide) theirs += n.cells;
+      else unsided += n.cells;
     }
-    arenaShare = clamp(mine / Math.max(1, mine + theirs), 0, 1);
-  } else if (arenaGoal) {
-    const start = Math.max(1, game.arenaRule.start[0] || 0);
-    arenaShare = clamp((game.player()?.cells ?? 0) / start, 0, 1);
+    if (unsided === 0 && mine + theirs > 0) {
+      arenaShare = clamp(mine / Math.max(1, mine + theirs), 0, 1);
+    } else {
+      // Not every nation is on a side — the guest's mirror only knows the two
+      // human halves. Fall back to the rule, which is the same question.
+      arenaShare = null;
+    }
   }
-  const shown = arenaShare != null ? arenaShare : share;
-  const target = arenaShare != null ? 1 : game.goal;
+  if (arenaShare == null && arenaGoal) {
+    // A ranked Arena half: how much of the player's own starting half he still
+    // holds. This is the number the match is actually decided on (the 2% floor
+    // in checkArena), and it is per-seat, so it works on a guest mirror where
+    // the AI nations carry no side at all.
+    //
+    // `start` is indexed by SEAT, not by "player then opponent": the guest is
+    // seat 1 and owns start[1]. Reading start[0] for everyone measured the
+    // guest's half against the host's — 94410/94129 — and printed 100%.
+    const me = game.player();
+    const seat = me?.seat;
+    const rule = game.arenaRule;
+    const start = Math.max(1, (rule?.start && (seat === 1 ? rule.start[1] : rule.start[0])) || rule?.start?.[0] || 0);
+    arenaShare = clamp((me?.cells ?? 0) / start, 0, 1);
+  }
+  // Two-camp matches are won by TAKING the other half, so the bar has to measure
+  // progress toward that, not how much of your own half you have left. Walking
+  // into a ranked match showed a full gold bar and ١٠٠% — true (nothing had been
+  // taken yet) and completely misread as "already won". The number stays the
+  // same quantity the rule decides on, inverted: 0% = your half untouched,
+  // 100% = his half gone.
+  const twoCamp = arenaShare != null;
+  const held = arenaShare;
+  const shown = twoCamp ? 1 - held : share;
+  const target = twoCamp ? 1 : game.goal;
   $("#goal-pct").textContent = pct(shown);
   $("#goal-bar").style.width = clamp((shown / target) * 100, 0, 100) + "%";
-  $("#goal-label").textContent = arenaShare != null
-    ? t("احتفظ بنصفك — خذ نصفه")
+  $("#goal-label").textContent = twoCamp
+    ? t("من نصف الخصم")
     : t("الهدف: {pct}% من الأرض", { pct: game.goal * 100 });
   // Interpolated Arabic goes through t() with variables, not a template
   // literal: a template is one opaque string and the translator can only
@@ -3894,6 +3920,9 @@ function updateHud(force) {
   $("#obj-text").textContent = arenaShare != null
     ? t("خذ نصف الخصم قبل أن يأخذ نصفك")
     : t("سيطر على {pct}% من الأرض", { pct: game.goal * 100 });
+  // The objectives block also carries a named label, so the two rows cannot drift.
+  const objName = $("#obj-name");
+  if (objName) objName.textContent = arenaShare != null ? t("أخذ نصف الخصم") : t("السيطرة على الأرض");
   $("#obj-val").textContent = pct(shown);
   $("#obj-bar").style.width = clamp((shown / target) * 100, 0, 100) + "%";
   const neighbors = p.def.neighbors.map((id) => game.byId[id]).filter((n) => n && n.alive);
@@ -5336,6 +5365,13 @@ function applyArenaCamps(game, msg) {
     game.arenaRule = { start: msg.arenaRule.start.slice(), share: msg.arenaRule.share ?? 0.02 };
   }
   if (app.renderer) app.renderer.setCamps(campTintSet(game));
+  updateHud(true);
+  // Paint the objective row NOW. bootGame() schedules its first updateHud() in a
+  // requestAnimationFrame that is skipped when the renderer is not ready yet, so
+  // on a guest that joins a ranked match the row kept the HTML default —
+  // "seize 50% of the world", 0% — while the game underneath it was already a
+  // two-camp arena. The state was right and the screen was stale, which is the
+  // worst version: it looks like the fix was never deployed.
 }
 
 window.__arenaBoot = (ctx) => {

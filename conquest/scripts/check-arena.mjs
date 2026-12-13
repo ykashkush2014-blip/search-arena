@@ -492,7 +492,6 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     ok(!!mate?.arenaRule && Array.isArray(mate.arenaRule.start) && mate.arenaRule.start[0] > 0,
       "  the guest receives the ranked rule, not just a boolean",
       mate?.arenaRule ? JSON.stringify(mate.arenaRule) : "missing");
-    if (process.env.DBG) console.log("DBG arena=", mate?.arena, "rule=", JSON.stringify(mate?.arenaRule), "duel=", !!mate?.duel, "campGoal=", JSON.stringify(mate?.campGoal), "mode=", mate?.mode);
     await sleep(600); // the HUD refreshes on a 0.12 s tick, not on the first frame
     const objText = (doc.getElementById("obj-text")?.textContent || "").trim();
     const goalLabel = (doc.getElementById("goal-label")?.textContent || "").trim();
@@ -500,6 +499,28 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
       "  the guest's HUD asks for the opponent's half, not 50% of the world", objText);
     ok(/نصف/.test(goalLabel) && !/%/.test(goalLabel),
       "  and the goal row reads the same on both screens", goalLabel);
+    // The NUMBER, not just the sentence. The guest mirror rebuilt `duelSide` for
+    // the two human seats only, so every AI nation sat at 0 and a dead-level
+    // match reported the player's own half as 100% of "the camp war" — the
+    // reported screenshot. An even split must read near half.
+    // The NUMBER, measured against the rule the match is decided on: the share
+    // of the guest's OWN starting half (start is indexed by seat, so seat 1 must
+    // read start[1] — reading start[0] measured the guest's half against the
+    // host's 94129 and printed 100% for a half that was never touched).
+    const shown = (doc.getElementById("obj-val")?.textContent || "").trim();
+    const shownN = Number(shown.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9.]/g, ""));
+    // The bar measures progress toward TAKING the opponent's half, so a guest
+    // whose own half is untouched reads 0% (it read ١٠٠% and a full gold bar,
+    // which looked like a won match at kick-off). Checked against the rule the
+    // match is decided on, with `start` indexed by seat.
+    const rule = mate.arenaRule;
+    const myStart = Math.max(1, rule.start[1] || rule.start[0] || 0);
+    const held = Math.min(1, (mate.player()?.cells ?? 0) / myStart);
+    const expected = Math.round((1 - held) * 100);
+    ok(Math.abs(shownN - expected) <= 1,
+      "  and it counts progress into his half, not how much of yours is left", `${shown} vs expected ${expected}%`);
+    const unsided = [...mate.nations.values()].filter((n) => n.alive && !n.duelSide).length;
+    ok(unsided === 0, "  every living nation on the guest's map has a side", String(unsided));
   }
 }
 
@@ -526,6 +547,90 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
       JSON.stringify(payload));
   }
   ok(H.profile(st).rating === before, "and settles no rating of its own");
+}
+
+// A guest that joins a ranked match — the page in the report that said
+// "connected, starting…" over a HUD still reading "seize 50% of the world".
+// The state was correct and the SCREEN was stale: bootGame() schedules its first
+// updateHud() in a requestAnimationFrame that bails when the renderer is not
+// ready yet, so nothing ever repainted the objective row.
+//
+// This needs a FRESH page. Running it in the window above proved nothing: the
+// two-peer test had already painted the row, so the assertion passed with the
+// fix removed. A separate JSDOM is the only honest measurement of first paint.
+{
+  const bvc = new VirtualConsole();
+  const berrs = [];
+  bvc.on("jsdomError", (e) => {
+    const m = String(e.message || e);
+    if (!/Not implemented|WebSocket|AudioContext|RTCPeerConnection|fetch/i.test(m)) berrs.push(m.slice(0, 160));
+  });
+  const bdom = new JSDOM(html, {
+    runScripts: "dangerously", pretendToBeVisual: true, url: "https://x.test/", virtualConsole: bvc,
+    beforeParse(w) {
+      stubCanvas(w);
+      w.localStorage.setItem("conquest.lang", "ar");
+      // Freeze the render loop for THIS page. jsdom's requestAnimationFrame is a
+      // setTimeout, so the 0.12 s HUD tick would repaint the row and the test
+      // would pass even with the first paint missing — which it did, twice. With
+      // no frame ever delivered, only the code that paints on arrival can.
+      w.requestAnimationFrame = () => 0;
+      w.cancelAnimationFrame = () => {};
+    },
+  });
+  const bwin = bdom.window;
+  const bdoc = bwin.document;
+  await sleep(1200);
+  const room = new bwin.__ArenaRoom({
+    pairId: "guest-boot-check", era: "modern", hostName: "H", guestName: "G",
+    send: () => {}, broadcast: () => {}, onEnd: () => {},
+  });
+  const sentMsgs = [];
+  room.sendTo = (seat, msg) => { if (seat !== 0) sentMsgs.push(JSON.parse(JSON.stringify(msg))); };
+  room.broadcastFn = (msg) => sentMsgs.push(JSON.parse(JSON.stringify(msg)));
+  room.handle(0, { t: "hello", name: "H" });
+  room.handle(1, { t: "hello", name: "G" });
+  room.start();
+  for (let i = 0; i < 12; i++) room.tick?.(0.1);
+  const st = sentMsgs.filter((m) => m.t === "state" && m.duel).pop();
+  ok(!!st, "a guest gets a state message for a ranked match");
+  if (st) {
+    const beforeObj = (bdoc.getElementById("obj-text")?.textContent || "").trim();
+    const beforePct = (bdoc.getElementById("goal-pct")?.textContent || "").trim();
+    bwin.__arenaBoot({
+      role: "guest",
+      room: { handle() {}, guest: true },
+      peer: { open: true, send() {}, onMessage() {} },
+      setup: {
+        region: "europe", regionAr: "أوروبا",
+        seats: [{ nationId: st.seats?.[0]?.nationId, seat: 0 }, { nationId: st.seats?.[1]?.nationId, seat: 1 }],
+      },
+      pairId: "guest-boot-check",
+      profile: { name: "G", rating: 1000 },
+      onEnd: () => {},
+    });
+    await sleep(200);
+    bwin.__arenaDeliver(st);
+    for (let i = 0; i < 40 && !bdoc.getElementById("map")?.__game; i++) await sleep(100);
+    // The boot runs through promise chains, so let them drain — but no frame is
+    // ever delivered (requestAnimationFrame above is a no-op), which is the
+    // whole point: only the paint that happens on arrival can be in the DOM.
+    await sleep(600);
+    const objText = (bdoc.getElementById("obj-text")?.textContent || "").trim();
+    const goalLabel = (bdoc.getElementById("goal-label")?.textContent || "").trim();
+    const pctTxt = (bdoc.getElementById("goal-pct")?.textContent || "").trim();
+    ok(!!bdoc.getElementById("map")?.__game, "  and it boots the host's match");
+    ok(/نصف/.test(objText) && !/سيطر على/.test(objText),
+      "a joining guest's objective row is painted on arrival, not one frame later",
+      `${beforeObj} -> ${objText}`);
+    ok(/نصف/.test(goalLabel), "  and its goal label too", goalLabel);
+    ok(/[٠-٩٠-٩]/.test(pctTxt) && pctTxt !== beforePct,
+      "  with a live number, not the page's default", `${beforePct} -> ${pctTxt}`);
+    ok(!/^(١٠٠|100)%/.test(pctTxt),
+      "  and not a full bar at kick-off, which reads as an already-won match", pctTxt);
+    ok(berrs.length === 0, "  no uncaught errors on the joining guest", berrs.join(" | "));
+  }
+  bwin.close();
 }
 
 ok(errors.length === 0, "no uncaught errors", errors.join(" | "));
