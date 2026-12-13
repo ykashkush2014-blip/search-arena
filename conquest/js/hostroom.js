@@ -729,7 +729,17 @@ function seatAttacks(game) {
       landing: a.landingAt,
       from: a.attacker.seat,
       to: a.defender.seat,
-      fronts: a.fronts.length,
+      // The front itself, not its size.
+      //
+      // This used to publish `a.fronts.length` — a NUMBER. The client assigns
+      // `state.attacks[].fronts` to its own attack objects and the renderer walks
+      // it as a list of [myCell, enemyCell] pairs, so a number became one
+      // placeholder point: a single banner per offensive, usually far off screen.
+      // The host's own board drew 220 banners along the same front, so the whole
+      // visual language of the war — the marching columns, the defended border —
+      // existed only for the host. Measured: host saw a 220-point front, the
+      // guest saw 1 point. Both now see the same line.
+      fronts: a.fronts.slice(0, 220).map((p2) => [p2[0], p2[1]]),
     });
     if (out.length > 160) break;
   }

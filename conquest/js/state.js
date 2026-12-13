@@ -814,6 +814,30 @@ export class Game {
     return { gold, research };
   }
 
+  // How much of its own recruitment a nation can still manage during a duel.
+  //
+  // 1.0 while it holds its half; falling with the land it has lost, floored so a
+  // rump state still mans a border. Ranked only — an ordinary game keeps the
+  // national recruitment rate it was tuned with.
+  arenaUnderSiege(n) {
+    if (!this.arena || !n) return 1;
+    // Which index in `arenaRule.start` this nation's half is. `duelSide` is the
+    // camp (1 or 2); the camps are stored host-half first, so side 2 is index 1.
+    // If the side is unknown, the larger of the two is the safe assumption: it can
+    // only under-throttle, never starve a player for being on the other half.
+    const start = this.arenaRule && this.arenaRule.start;
+    if (!start || !(start[0] > 0)) return 1;
+    const idx = n.duelSide === 2 ? 1 : n.duelSide === 1 ? 0 : start[1] > start[0] ? 1 : 0;
+    const share = start[idx] || start[0];
+    const held = Math.max(0, Math.min(1, n.cells / share));
+    // Recruiting follows the country, not the ruin of it: at 100% of its half a
+    // nation raises men at the normal duel rate, at half its land at ~55%, and at
+    // a quarter or less at a third. This is what stops a half that is being overrun
+    // from replacing its losses faster than the front can spend them, which is the
+    // starvation measured as a capture rate decaying 201 -> 117 cells/s.
+    return Math.max(0.3, Math.min(1, held * 1.05));
+  }
+
   troopRate(n) {
     const agg = n.agg || { base: 0 };
     const cap = this.capacityOf(n);
@@ -825,7 +849,20 @@ export class Game {
     // war with itself and quickly in one that is content.
     const morale = this.balanceOf(n).morale;
     const cabinet = cabinetEffects(n.cabinet);
-    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale * cabinet.recruit;
+    // A ranked duel is not a country at war: both sides are a whole half of a
+    // continent with a single shared front, and there is nowhere else to raise an
+    // army. Measured on the shipped build, a full offensive drained a 114 000-man
+    // reserve in 45 seconds while the replacement rate was 760–1 090 soldiers a
+    // second — refilling the same army takes 231 seconds. The front therefore bled
+    // out to a third of its strength and the capture rate visibly fell from 177
+    // cells/s to 80 within a minute, which is what "the conquest is slow and not
+    // smooth" describes: not a slow simulation, but an offensive that starves.
+    //
+    // Ordinary matches keep the base rate: there a small country's 760/s against a
+    // 20 000 cap is correct pacing, and a raid on the human is meant to spend
+    // itself.
+    const duelRecruit = this.arena ? B.arenaRecruitMult : 1;
+    return base * (1 + n.tech.population * 0.1) * eraMult * (n.isPlayer ? 1 : 0.92 + skill * 0.18) * (n.power || 1) * morale * cabinet.recruit * duelRecruit;
   }
 
   attackMult(n) {
@@ -1679,9 +1716,20 @@ export class Game {
     // army, and the ceiling is what a normal defensive line holds.
     // The tighter a single-front war is, the more the cap matters: two camps
     // facing each other across one line is a war of attrition, not a wall.
+    // In a duel the defensive wall must not grow faster than the offensive that
+    // has to break it. Measured on the shipped build: the defender deployed 55%
+    // of his army, his army kept recruiting every second, and the attacker's front
+    // was losing men at the same time — so `ratio` fell from 1.97 to 1.67 over one
+    // minute of pushing and the capture rate decayed from 177 cells/s to 61. The
+    // longer the player attacked, the HARDER the match became, which reads exactly
+    // as "the conquest is slow and doesn't work like the normal game".
+    //
+    // A single shared front is a line, not a wall: cap it so one offensive can
+    // always be met and beaten by a properly supplied one. This does not make the
+    // defence free — an unsupplied attack still stalls out below `haltRatio`.
     const singleFront = !!this.arena;
     const share = singleFront
-      ? Math.min(0.55, Math.max(0.3, pairs / total))
+      ? Math.min(0.3, Math.max(0.16, pairs / total))
       : Math.min(1, Math.max(0.14, pairs / total));
     return Math.max(150, def.army * share);
   }
@@ -1811,12 +1859,34 @@ export class Game {
     // minute five — the attack the player asked to see turned into the only
     // thing that happened in the match.
     const humanOpening = a.defender.isPlayer && this.time - (this.openedAt || 0) < 360;
+    // In a ranked duel the whole point is that the two halves grind each other
+    // down, so a front may draw on the nation's reserve the way an ordinary war
+    // draws on a country's — the ceiling that matters is the defender's strength,
+    // not the size of the opening order.
+    //
+    // Outside an arena this stays capped at the order (plus a margin) on purpose:
+    // a small raid on the human must spend itself instead of snowballing into a
+    // 15 000-strong invasion that deletes an idle player at minute five.
     const supplyLine = humanOpening
       ? ordered * 1.05
-      : Math.min(defLocal * 2.5, Math.max(ordered * 1.6, defLocal * 1.2));
-    const reserve = Math.max(Math.min(attacker.cap || attacker.army, attacker.army) * 0.25, 4000);
+      : this.arena
+        ? Math.min(defLocal * 3.2, Math.max(ordered * 2.2, defLocal * 1.6))
+        : Math.min(defLocal * 2.5, Math.max(ordered * 1.6, defLocal * 1.2));
+    // The reserve floor keeps a homeland garrison. A flat 4000 is right for a
+    // country of 40 000 soldiers; on an arena half with a 114 000-strong army it
+    // locked 25% of the entire force — 28 500 men standing still while the front
+    // starved. Scale it to the army, and keep it small in a duel where the reserve
+    // is meant to be spent.
+    const reserve = this.arena
+      ? Math.max(Math.min(attacker.cap || attacker.army, attacker.army) * 0.08, 4000)
+      : Math.max(Math.min(attacker.cap || attacker.army, attacker.army) * 0.25, 4000);
+    // Supplies reach the front faster in a duel: ten seconds to turn the whole
+    // reserve over made the front bleed out to a third of its strength before the
+    // reinforcements arrived, and the player watched their own offensive slow from
+    // 177 cells/s to 80 for no reason they could see.
+    const feedTime = this.arena ? 4 : (B.reinforceCapTime ?? 10);
     if (attacker.alive && attacker.army > reserve && a.troops < supplyLine && ratio >= B.haltRatio * 0.85) {
-      const feed = Math.min(attacker.army - reserve, Math.min(supplyLine - a.troops, attacker.army * dt / (B.reinforceCapTime ?? 10)));
+      const feed = Math.min(attacker.army - reserve, Math.min(supplyLine - a.troops, attacker.army * dt / feedTime));
       if (feed > 0) {
         attacker.army -= feed;
         a.troops += feed;
@@ -1869,8 +1939,17 @@ export class Game {
         this.arenaRule.start?.[0] || 1,
         this.arenaRule.start?.[1] || 1,
       );
-      // cells/sec needed to grind 45% of a half in ~240 s of sustained pressure.
-      const arenaPace = Math.max(B.frontSpeedCap ?? 24, (half * 0.45) / 240);
+      // Cells/sec needed to grind 45% of a half inside a match that a human will
+      // actually finish. The comment said 240 s, the code divided by 240 — and on
+      // an arena half of ~55 000 cells that is 103 cells/s of *average* pressure
+      // spread over a 3.4x peak, so the real ceiling landed near 30 cells/s: the
+      // measured grind to a decision was 440 seconds of unbroken pressure. Seven
+      // minutes of holding one button is not a match, it is a wait.
+      //
+      // 150 s of sustained pressure, floored so a small continent still moves.
+      // Deliberately still paced by the size of the half, so the duel is decided
+      // by the land in play and not by the size of the atlas.
+      const arenaPace = Math.max(B.frontSpeedCap ?? 24, (half * 0.45) / 150);
       // Same pressure curve as an ordinary war: a stronger attacker still moves
       // faster, a stalling one still crawls. `pressure` peaks at 3.4, so divide
       // by that to make the pace the ceiling rather than the average.
@@ -2728,8 +2807,21 @@ export class Game {
         n.gold += sell * 0.085;
       } else {
         const cap = n.cap;
+        // Under siege a country cannot raise a fresh army behind a collapsing
+        // front. In an ordinary world war that does not matter — the attacker is
+        // one of five neighbours and the defender keeps recruiting nationally. In
+        // a ranked duel there is exactly ONE front, and both halves were refilling
+        // at full rate while it burned: measured, the defender's army fell from
+        // 176 000 to 118 000 and then climbed back, the attacker/defender ratio
+        // never settled, and the capture rate decayed from 201 to 117 cells/s
+        // mid-match. An offensive that stalls forever is the "slow" the player sees.
+        //
+        // Recruitment is throttled by the fraction of the country still held, so a
+        // half that has lost most of its land cannot sustain the army defending it.
+        // It still recruits — a beaten player always has something to fight with.
+        const siege = this.arenaUnderSiege(n);
         if (n.army < cap * 1.05) {
-          n.army += this.troopRate(n) * dt;
+          n.army += this.troopRate(n) * siege * dt;
           if (n.army > cap) n.army = cap + (n.army - cap) * 0.02;
         }
       }

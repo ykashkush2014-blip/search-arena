@@ -1103,10 +1103,24 @@ export class NetMirror {
         landed: !a.naval && a.landing >= 0,
         landingAt: a.landing,
         landingTimer: 0,
-        // the exact frontier geometry is server-side; the client only needs
-        // the endpoints to draw the arrow and the arrowhead position
-        fronts: [[a.landing >= 0 ? a.landing % this.game.world.w : attacker.def.x,
-                  a.landing >= 0 ? Math.floor(a.landing / this.game.world.w) : attacker.def.y]],
+        // The real front line, as the host computed it.
+        //
+        // This used to be a single synthesised point ("the client only needs the
+        // endpoint to draw the arrow"). It does not: the renderer draws the
+        // marching columns from these pairs, so one point meant one banner per
+        // offensive, and on an arena map that banner was usually off screen. The
+        // guest fought a war with no armies on it while the host watched a manned
+        // border. `naval` attacks have no land front until they land, so they keep
+        // their beachhead point.
+        fronts: (() => {
+          const sent = Array.isArray(a.fronts) ? a.fronts.filter((p2) => Array.isArray(p2)) : [];
+          if (sent.length) return sent;
+          const cell = a.landing >= 0 ? a.landing : attacker.def ? null : null;
+          if (cell != null) {
+            return [[cell, cell]];
+          }
+          return attacker.def ? [[attacker.def.y * this.game.world.w + attacker.def.x, attacker.def.y * this.game.world.w + attacker.def.x]] : [];
+        })(),
         progress: 0,
       };
     });

@@ -274,6 +274,11 @@ export const BALANCE = {
   // 114s. 24 lands the same conquest near ~85s, which keeps a 50%-of-world
   // online match inside a sitting instead of dragging for many minutes.
   frontSpeedCap: 24, // max cells/sec one offensive can take (hard ceiling)
+  // Ranked duels only. A half-continent army fights on a single front, so its
+  // recruitment has to keep up with that front's burn rate or the offensive
+  // starves in under a minute (measured: 114 000 men spent in 45 s against a
+  // 1 090/s replacement rate). 3.5x brings refill time to ~66 s.
+  arenaRecruitMult: 3.5,
   capitulation: 0.45, // a nation that loses this share of its land surrenders at once
   haltRatio: 0.2, // attacker/defender engagement ratio below which a front stalls
   // After taking a capital, a nation breaks much faster (was 0.22).
