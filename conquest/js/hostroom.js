@@ -552,6 +552,13 @@ export class HostRoom {
         : null,
       result: game.result,
       winners: game.winners || null,
+      // The ranked win rule itself, not just a boolean: a guest can only say
+      // "hold your half" if it knows how big each half started. Without this
+      // the guest's HUD fell back to the conquest goal and told him to take
+      // 50% of the land while the match was decided by his half being taken.
+      arenaRule: game.arenaRule
+        ? { start: game.arenaRule.start.slice(), share: game.arenaRule.share }
+        : null,
       goal: game.goal,
       ceasefireLeft: Math.round(game.ceasefireLeft * 10) / 10,
       seats,

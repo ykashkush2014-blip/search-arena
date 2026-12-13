@@ -3849,11 +3849,33 @@ function updateHud(force) {
   // was actually decided by his half being taken, so an Arena HUD said
   // "control 50% of the land" mid-match and the number moved for a different
   // reason than the one the match ends on.
-  const arenaGoal = !!game.arena && game.arenaRule;
+  // Any two-camp match — a ranked Arena duel *and* the daily mission — is won by
+  // taking the other camp, never by holding a percentage of the whole continent.
+  // The daily mission shipped with `goal: 0.5` from the ordinary conquest path
+  // and Game.checkEnd() returns from the camp rule before the 50% check is ever
+  // reached, so the HUD promised "seize 50% of the land" for a match that ends
+  // when one camp is wiped out — directly contradicting the mission line right
+  // above it ("no peace until one side takes it all").
+  const campGoal = !!game.duel && !!game.campGoal;
+  const arenaGoal = (!!game.arena && !!game.arenaRule) || campGoal;
   // How much of his own half the player still holds: 100% is untouched, 0% is
   // defeat. The Arena rule is "one side reduced to 2% of its starting land".
   let arenaShare = null;
-  if (arenaGoal) {
+  if (campGoal) {
+    // The daily mission's own numbers: the camp's share of the two camps. Count
+    // it here rather than reading game.campShare, which checkEnd() only writes
+    // once a tick has run — the first HUD frame after a mission starts would
+    // otherwise claim the player held 0% of his own camp.
+    let mine = 0;
+    let theirs = 0;
+    const mySide = game.campGoal.side;
+    for (const n of game.nations.values()) {
+      if (!n.alive) continue;
+      if ((n.duelSide || 0) === mySide) mine += n.cells;
+      else if ((n.duelSide || 0) === 3 - mySide) theirs += n.cells;
+    }
+    arenaShare = clamp(mine / Math.max(1, mine + theirs), 0, 1);
+  } else if (arenaGoal) {
     const start = Math.max(1, game.arenaRule.start[0] || 0);
     arenaShare = clamp((game.player()?.cells ?? 0) / start, 0, 1);
   }
@@ -5306,6 +5328,13 @@ function applyArenaCamps(game, msg) {
     maxBuildings: 11,
   };
   game.arena = !!msg.duel.arena;
+  // The ranked rule the host is enforcing. A guest's own Game object is never
+  // passed through the room's setup, so without this its `arenaRule` stayed
+  // undefined and updateObjective() could not tell a ranked match from an
+  // ordinary conquest — it told the guest to take 50% of the land.
+  if (msg.arenaRule && Array.isArray(msg.arenaRule.start)) {
+    game.arenaRule = { start: msg.arenaRule.start.slice(), share: msg.arenaRule.share ?? 0.02 };
+  }
   if (app.renderer) app.renderer.setCamps(campTintSet(game));
 }
 

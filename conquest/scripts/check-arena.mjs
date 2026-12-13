@@ -483,6 +483,23 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
     const mine = mate?.player();
     const cells = mate ? [...mate.nations.values()].reduce((n, x) => n + x.cells, 0) : 0;
     ok(!!mine && mine.cells > 0 && cells > 0, "  the guest's half has land on it", `${mine?.cells} of ${cells}`);
+    // What the guest is TOLD, not what the host simulated. `arenaRule` was built
+    // on the host and never put in the state message, so the guest's own Game
+    // had no rule, updateObjective() fell through to the conquest branch, and a
+    // ranked match told the player to seize 50% of the land — the exact wording
+    // in the screenshots. The rule has to survive the wire for the HUD to be
+    // right on both sides.
+    ok(!!mate?.arenaRule && Array.isArray(mate.arenaRule.start) && mate.arenaRule.start[0] > 0,
+      "  the guest receives the ranked rule, not just a boolean",
+      mate?.arenaRule ? JSON.stringify(mate.arenaRule) : "missing");
+    if (process.env.DBG) console.log("DBG arena=", mate?.arena, "rule=", JSON.stringify(mate?.arenaRule), "duel=", !!mate?.duel, "campGoal=", JSON.stringify(mate?.campGoal), "mode=", mate?.mode);
+    await sleep(600); // the HUD refreshes on a 0.12 s tick, not on the first frame
+    const objText = (doc.getElementById("obj-text")?.textContent || "").trim();
+    const goalLabel = (doc.getElementById("goal-label")?.textContent || "").trim();
+    ok(/نصف/.test(objText) && !/سيطر على/.test(objText),
+      "  the guest's HUD asks for the opponent's half, not 50% of the world", objText);
+    ok(/نصف/.test(goalLabel) && !/%/.test(goalLabel),
+      "  and the goal row reads the same on both screens", goalLabel);
   }
 }
 

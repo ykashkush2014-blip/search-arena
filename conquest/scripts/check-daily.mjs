@@ -71,6 +71,26 @@ if (game) {
   const share = my.cells / (my.cells + rv.cells);
   ok(share > 0.38 && share < 0.62, "the two camps split the continent", `${(share * 100).toFixed(0)}% / ${(100 - share * 100).toFixed(0)}%`);
   ok(my.countries.length >= 3 && rv.countries.length >= 3, "each side is an alliance, not one country", `${my.countries.length} vs ${rv.countries.length}`);
+  // What the player is TOLD the goal is. The mission is won by taking the other
+  // camp (checkEnd returns from the camp rule before the 50% test), but the HUD
+  // was still printing the ordinary conquest goal — "سيطر على ٥٠% من الأرض" —
+  // right under a mission line saying no peace is possible until one side takes
+  // it all. The two have to agree.
+  const objText = (doc.getElementById("obj-text")?.textContent || "").trim();
+  const goalLabel = (doc.getElementById("goal-label")?.textContent || "").trim();
+  ok(/نصف/.test(objText) && !/سيطر على/.test(objText),
+    "the mission HUD asks for the other camp's half, not 50% of the world", objText);
+  ok(/نصف/.test(goalLabel) && !/%/.test(goalLabel),
+    "and the goal row agrees with it", goalLabel);
+  const shownPct = (doc.getElementById("obj-val")?.textContent || "").trim();
+  ok(/[0-9٠-٩]/.test(shownPct), "with a live share of the camp war", shownPct);
+  // The number must be the camp war's share, not the continent's: a two-camp
+  // mission starts at roughly half, while the conquest ratio over the whole
+  // continent reads about 8% from a corner of Africa. Reading the wrong one
+  // made the HUD show ٨.٤% next to a goal that could never move.
+  const shownN = Number(shownPct.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9.]/g, ""));
+  ok(shownN > 25 && shownN < 75, "  and it is the camp's share, not the 8% continent slice", String(shownN));
+  ok(!doc.getElementById("obj-mission")?.hidden, "the mission line is printed, not left hidden");
   // Everybody on the map is in exactly one camp, and the two camps are at war.
   let both = 0, atWar = 0, alliesPeace = 0;
   for (const n of game.nations.values()) {
