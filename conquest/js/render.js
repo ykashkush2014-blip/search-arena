@@ -504,6 +504,11 @@ export class Renderer {
     // unused in the buffer. Every gate measured the buffer and passed.
     this.baseKey = "";
     this.baseOwn = -1;
+    // The minimap is cached on its own canvas keyed by ownerVersion, and the
+    // camp colours are painted from `camps`, so a camp change has to drop it too
+    // — otherwise the HUD keeps drawing the previous palette beside a board
+    // that has already switched.
+    this.mmCanvas = null;
     this.fullBuffer();
   }
 
@@ -2278,11 +2283,26 @@ export class Renderer {
           // Same rule as paintCell: no stub nation, but a real country on the
           // map means "this is country o", not "this is dead land".
           const def = (n && n.alive && n.def) || (world.countries && world.countries[o]) || null;
+          // An Arena half is one nation, so a minimap painted from the owner
+          // alone shows two *national* colours while the board beside it shows
+          // two *camp* colours: the same continent drawn twice in two palettes,
+          // which reads as the map being broken. The camp hue wins, carrying the
+          // country's own brightness over exactly as paintCell does.
+          const campSide = this.camps && this.camps.sides ? this.camps.sides.get(o) : undefined;
+          const campCol = campSide === 1 ? this.camps.mine : campSide === 2 ? this.camps.theirs : null;
           if (def) {
             const c = def.color;
-            d[b] = c.r;
-            d[b + 1] = c.g;
-            d[b + 2] = c.b;
+            if (campCol) {
+              const lum = (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) / 255;
+              const f = 0.62 + 0.72 * Math.max(0, Math.min(1, lum));
+              d[b] = Math.min(255, campCol[0] * f);
+              d[b + 1] = Math.min(255, campCol[1] * f);
+              d[b + 2] = Math.min(255, campCol[2] * f);
+            } else {
+              d[b] = c.r;
+              d[b + 1] = c.g;
+              d[b + 2] = c.b;
+            }
           } else {
             d[b] = 44;
             d[b + 1] = 44;

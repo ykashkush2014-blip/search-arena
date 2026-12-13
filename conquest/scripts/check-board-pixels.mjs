@@ -76,7 +76,8 @@ for (let i = 0; i < world.size; i++) {
 }
 R.fitTo({ x0, y0, x1, y1 }, 1);
 
-const sides = new Map(target.map((id, k) => [id, k === 0 ? 1 : 2]));
+const campSides = new Map(target.map((id, k) => [id, k === 0 ? 1 : 2]));
+const sides = campSides;
 const camps = { sides, mine: [238, 198, 96], theirs: [206, 74, 68], line: "#ffe9a8",
   tintLeader: 0.16, keepLeader: false, leader: target[0], rival: target[1] };
 
@@ -148,6 +149,31 @@ for (let i = 0; i < b1.length; i += 4) {
 }
 ok(diff > 20000, "a camp colour change reaches the screen with no camera move",
   `${diff} pixels changed`);
+
+// restore the real camp palette before measuring the minimap (the block above
+// deliberately changed it to prove the cache invalidation)
+R.setCamps(camps);
+R.render();
+
+// 3b. The HUD's minimap draws the same continent. It was painted from the
+//     owner alone, so it showed two national colours beside a board in two camp
+//     colours — the "map is broken" look, in the corner of the screen.
+const mm = mk(world.w, world.h);
+R.drawMinimap(mm, null);
+const mmd = mm.getContext("2d").getImageData(0, 0, world.w, world.h).data;
+const mmAcc = { 1: [0, 0, 0, 0], 2: [0, 0, 0, 0] };
+for (let i = 0; i < world.size; i++) {
+  const s2 = campSides.get(world.owner[i]);
+  if (!s2) continue;
+  const b = i * 4;
+  mmAcc[s2][0] += mmd[b]; mmAcc[s2][1] += mmd[b + 1]; mmAcc[s2][2] += mmd[b + 2]; mmAcc[s2][3]++;
+}
+const mmMean = (s2) => mmAcc[s2].slice(0, 3).map((v) => Math.round(v / Math.max(1, mmAcc[s2][3])));
+const m1 = mmMean(1), m2 = mmMean(2);
+ok(near(m1, camps.mine) < 100, "the minimap shows side 1 in its camp colour",
+  `minimap rgb(${m1}) vs camp rgb(${camps.mine}) = ${Math.round(near(m1, camps.mine))}`);
+ok(near(m2, camps.theirs) < 100, "and side 2 in its own",
+  `minimap rgb(${m2}) vs camp rgb(${camps.theirs}) = ${Math.round(near(m2, camps.theirs))}`);
 
 // 4. and the internal country borders are still visible on screen
 const lum = (p) => p[0] * 0.299 + p[1] * 0.587 + p[2] * 0.114;
