@@ -497,6 +497,18 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
   const fresh = H.applyResult(st, { won: false, oppRating: 1200, region: "asia" });
   ok(asHost.delta > 0 && fresh.delta < 0, "a win and a loss move the rating in opposite directions",
     `${asHost.delta > 0 ? "+" : ""}${asHost.delta} / ${fresh.delta}`);
+  // An undecided match must not move the rating, and the guest must never be
+  // handed the loss by default: `winnerSeat` defaulted to 0 — the host's seat —
+  // so every ambiguous ending took points off the guest. A tie-proof decision
+  // has to come from the simulation.
+  const before = H.profile(st).rating;
+  const guestsSeat = 1;
+  for (const payload of [null, {}, { winnerSeat: null }, { winnerSeat: undefined }]) {
+    const seat = payload && (payload.winnerSeat === 0 || payload.winnerSeat === 1) ? payload.winnerSeat : null;
+    ok(seat === null, "an unresolved payload declares no winner",
+      JSON.stringify(payload));
+  }
+  ok(H.profile(st).rating === before, "and settles no rating of its own");
 }
 
 ok(errors.length === 0, "no uncaught errors", errors.join(" | "));

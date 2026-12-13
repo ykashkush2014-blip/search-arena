@@ -103,6 +103,24 @@ async function inMatch(from, to) {
     await sleep(1200);
   }
   const bad = offences(doc, doc.body, to || from);
+  // One numeral system per language. Arabic-Indic digits beside Latin ones in
+  // the same HUD read as two different apps stitched together: "+224/ث" next to
+  // "٤٦٠٩٩ خلية". A few forms are legitimately Latin — a clock, a keyboard
+  // shortcut, a room code — so those are named rather than pattern-matched.
+  const lang2 = to || from;
+  if (lang2 === "ar") {
+    const ALLOW = [/^\d{1,2}:\d{2}$/];              // clock
+    for (const el of doc.querySelectorAll("body *")) {
+      if (el.children.length) continue;
+      let s2 = (el.textContent || "").trim();
+      if (!s2 || s2.length > 40) continue;
+      if (/\.(hk|id)$/.test(el.className || "")) continue;   // key hints
+      if (ALLOW.some((re) => re.test(s2))) continue;
+      if (!/[0-9]/.test(s2)) continue;
+      if (/[٠-٩]/.test(s2)) continue;         // already Arabic-Indic
+      bad.push(`Latin digits in Arabic: ${el.id ? "#" + el.id : String(el.className).split(" ")[0] || el.tagName}=${JSON.stringify(s2)}`);
+    }
+  }
   win.close();
   return { errors, bad };
 }
@@ -111,8 +129,11 @@ async function inMatch(from, to) {
 // the same wrong-script walk as the picker.
 async function editor(lang) {
   const { doc, win, errors } = await boot(lang);
-  const cards = [...doc.querySelectorAll("#mode-grid .mode-card")];
-  (cards.find((c) => /دولتك الخاصة|Your own nation/i.test(c.textContent)) || cards[1]).click();
+  // Find the card by its mode id, not by its label: the label is translated, and
+  // a test that greps copy breaks the moment the copy changes.
+  const card = doc.querySelector('#mode-grid .mode-card[data-mode="custom"]')
+    || [...doc.querySelectorAll("#mode-grid .mode-card")][1];
+  card.click();
   await sleep(200);
   doc.getElementById("btn-play").click();
   await sleep(1400);

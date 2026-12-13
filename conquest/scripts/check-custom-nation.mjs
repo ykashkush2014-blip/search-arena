@@ -115,7 +115,9 @@ async function run(lang) {
   // The HUD chip is "army / cap": the army is half the ceiling, and the ceiling
   // is the number that was typed, so the ratio shown must be exactly 50%.
   const army = (doc.getElementById("res-army")?.textContent || "").replace(/\s+/g, " ").trim();
-  const capIsTyped = /50%/.test(army) && /(500k|٥٠٠)/.test(army);
+  // Arabic mode prints the ratio in Arabic-Indic digits too (٥٠%), so accept
+  // either script here: the assertion is about the 50% ratio, not the glyphs.
+  const capIsTyped = /(?:50|٥٠)%/.test(army) && /(500k|٥٠٠)/.test(army);
   win.close();
   return {
     lang, editorOpened, paintGrew, undoWorked, fillWorked, filledCells, paintCells: painted,

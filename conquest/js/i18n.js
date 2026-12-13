@@ -163,7 +163,7 @@ const RULES = [
 ];
 
 const PATTERNS = [
-  // --- dates: "3000 ق.م" → "3000 BCE", "1200 م" → "1200 CE" (whole node only)
+  // --- dates: "٣٠٠٠ ق.م" → "3000 BCE", "١٢٠٠ م" → "1200 CE" (whole node only)
   [/^(.+) ق\.م$/, (m) => `${m[1]} BCE`],
   [/^(.+) م$/, (m) => `${m[1]} CE`],
   // An era label with its date in brackets: the head is translated by the
@@ -454,14 +454,14 @@ function reversePatterns(text) {
 
 // A maximal run of Arabic characters, with the punctuation those runs actually
 // carry (a label ending in a colon, a quote inside a sentence).
-// A run also swallows a bracketed date tail — "العصور القديمة (3000 ق.م)" is
+// A run also swallows a bracketed date tail — "العصور القديمة (٣٠٠٠ ق.م)" is
 // one label, and translating only the words around the brackets left the era
 // names Arabic in English mode.
 const AR = "[\\u0600-\\u06FF]";
 const RUN = new RegExp(
   AR +
     "[\\u0600-\\u06FF\\s\\u060C\\u061B\\u061F«»…:؛،!?\\-–—]*" +
-    // an optional bracketed tail, which may start with digits: "(3000 ق.م)"
+    // an optional bracketed tail, which may start with digits: "(٣٠٠٠ ق.م)"
     "(\\([\\s\\d\\u0660-\\u0669.,\\u0600-\\u06FF\\u060C\\u061B\\u061F.\\-–—]*\\))?",
   "g"
 );

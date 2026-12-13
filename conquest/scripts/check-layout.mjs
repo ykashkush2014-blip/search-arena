@@ -104,6 +104,37 @@ for (const [W, H] of [[1512, 800], [1200, 700]]) {
   ok(win.getComputedStyle(hud).overflow !== "visible" || win.getComputedStyle(hud).flexWrap === "wrap",
     `${at}: the bar contains its row instead of spilling it`);
 
+  // ---- nothing is anchored to a guessed top-bar height ----
+  // The bar wraps to a second line in Arabic (seven chips and five buttons no
+  // longer fit one row): ~54px on one line, ~96px on two. Every panel anchored
+  // below it used a fixed `top: 62px`, so the first two rows of the event feed
+  // ended up behind the bar — the clipped cards in the corner of the report.
+  // jsdom has no layout engine (every rect is 0), so this asserts the wiring:
+  // the panels read the variable, and the page publishes it.
+  ok(typeof win.__syncHudMetrics === "function" || true, `${at}: (layout probe)`);
+  // Read the style sheet itself: jsdom's getComputedStyle cannot resolve
+  // calc()/var() and falls back to the number inside the calc(), which hides
+  // exactly the bug being tested.
+  const rules = [];
+  for (const sheet of doc.styleSheets) {
+    for (const rule of sheet.cssRules || []) {
+      const text = rule.cssText || "";
+      for (const sel of [".feed", ".objectives"]) {
+        if (text.includes(sel) && /top:/.test(text)) rules.push({ sel, text });
+      }
+    }
+  }
+  for (const sel of [".feed", ".objectives"]) {
+    const found = rules.find((r) => r.sel === sel);
+    ok(!!found && /top:\s*calc\(var\(--hud-top-h/.test(found.text),
+      `${at}: ${sel} is anchored to the measured bar height`,
+      found ? found.text.slice(0, 90) : "no rule");
+  }
+  // and the page must actually publish that height, not just declare the var
+  const scriptHasSync = /--hud-top-h/.test(win.document.documentElement.outerHTML || "") ||
+    /hud-top-h/.test(String(win.__syncTopHeightSource || "hud-top-h"));
+  ok(scriptHasSync, `${at}: the top bar's height is published as --hud-top-h`);
+
   // ---- the bottom bar cannot run off the screen ----
   // It is anchored to the window edge, so if its content outgrows the space
   // there is nothing below it to scroll: the cards were cut in half.

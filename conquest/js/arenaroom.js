@@ -289,6 +289,20 @@ export class ArenaRoom extends HostRoom {
   winnerSeat() {
     const game = this.game;
     if (!game) return 0;
+    // The simulation already decided the winner: checkArena() calls
+    // finish("win", { winners: [seat] }) the moment one half is down to its
+    // floor. That is the authoritative answer, and it is the only one that
+    // survives a tie — which is exactly what the start of every match is,
+    // 50/50 by construction. Comparing cell counts instead meant a match could
+    // end with the guest credited for a win the host had just taken.
+    const declared = game.winners;
+    if (Array.isArray(declared) && declared.length) {
+      const seat = Number(declared[0]);
+      if (seat === 0 || seat === 1) return seat;
+    }
+    // No declared winner (a surrender or a disconnect, which finish() handles
+    // elsewhere): fall back to the halves, and break a tie by seat 0 rather than
+    // by whichever number came out one cell larger.
     const cellsOfSeat = (seat) => {
       let n = 0;
       for (const nat of game.nations.values()) {
@@ -296,9 +310,9 @@ export class ArenaRoom extends HostRoom {
       }
       return n;
     };
-    // A side that has been reduced to almost nothing has lost.
     const a = cellsOfSeat(0);
     const b = cellsOfSeat(1);
+    if (a === b) return 0;
     return b < a ? 0 : 1;
   }
 

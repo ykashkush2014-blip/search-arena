@@ -516,17 +516,30 @@ export async function finishArena(row, setup, profile, payload) {
   arena.phase = "over";
   const hostRating = row.host_rating || RATING_START;
   const guestRating = row.guest_rating || RATING_START;
-  const winnerSeat = payload && payload.winnerSeat != null ? payload.winnerSeat : 0;
+  // `payload.winnerSeat` is the host's decision and it travels with both the
+  // "end" message and the final state. Defaulting it to 0 — the host's seat —
+  // meant every unresolved ending moved the *guest's* rating down and the
+  // host's up, which is the one bug in this file the player pays for in points.
+  const declared = payload && (payload.winnerSeat === 0 || payload.winnerSeat === 1)
+    ? payload.winnerSeat
+    : null;
   const mySeat = arena.role === "host" ? 0 : 1;
-  const won = winnerSeat === mySeat;
+  // A match nobody won must not move the rating at all.
+  const decided = declared !== null && !(payload && payload.draw);
+  const winnerSeat = decided ? declared : null;
+  const won = decided && declared === mySeat;
   const oppRating = arena.role === "host" ? guestRating : hostRating;
-  arena.lastEnd = { won, winnerSeat, row, region: setup.region };
+  arena.lastEnd = { won, winnerSeat, draw: !decided, row, region: setup.region };
   if (arena.onEnd) {
     arena.onEnd({
       won,
+      // `rated: false` tells the caller to show the result without touching the
+      // profile: an undecided match is not a loss.
+      rated: decided,
+      draw: !decided,
       region: setup.region,
       oppRating,
-      opponent: arena.role === "host" ? t("خصم") : t("خصم"),
+      opponent: t("خصم"),
     });
   }
   // Close the meeting point: it has done its job and must not pair these two

@@ -61,7 +61,7 @@ export function cityName(world, countryId, used) {
     }
   }
   // Every name is taken: the list restarts with the lap number appended, so the
-  // second lap is "أنقرة 2", the third "أنقرة 3" — never two towns with the
+  // second lap is "أنقرة ٢", the third "أنقرة ٣" — never two towns with the
   // same label, and never a silent duplicate.
   const lap = Math.floor(tick / pool.length) + 1;
   const name = pool[tick % pool.length];

@@ -351,7 +351,9 @@ input, select { font-family: inherit; }
   font-size: 10.5px; padding: 2px 8px; border-radius: 20px;
   background: rgba(127,200,245,0.14); color: var(--blue); font-weight: 600;
 }
-.objectives { position: absolute; top: 62px; right: 10px; width: 246px; padding-bottom: 10px; }
+/* Same fixed-offset bug as .feed: the top bar is taller than one row when it
+   wraps, and the objectives panel opened underneath it. */
+.objectives { position: absolute; top: calc(var(--hud-top-h, 62px) + 8px); right: 10px; width: 246px; padding-bottom: 10px; }
 .obj { padding: 8px 12px 0; }
 .obj-row { display: flex; justify-content: space-between; font-size: 12.5px; }
 .obj-row b { color: var(--gold); }
@@ -361,7 +363,14 @@ input, select { font-family: inherit; }
 .obj-extra .oe b { color: var(--text); }
 
 .feed {
-  position: absolute; top: 62px; left: 10px; width: 258px;
+  position: absolute; left: 10px; width: 258px;
+  /* The top bar wraps to a second line in Arabic, where the seven chips and
+     five buttons no longer fit one row: it is ~54px tall on one line and ~96px
+     on two. A fixed `top: 62px` therefore buried the first two feed rows under
+     the bar — the three clipped cards in the corner of the report. The bar
+     publishes its real height as --hud-top-h (see syncHudMetrics in main.js),
+     so the feed sits below whatever the bar actually is. */
+  top: calc(var(--hud-top-h, 62px) + 8px);
   max-height: 230px; overflow: hidden; padding: 6px;
   display: flex; flex-direction: column; gap: 3px;
 }
@@ -673,14 +682,17 @@ input, select { font-family: inherit; }
   .objectives { width: 190px; font-size: 11px; }
   .goal-chip { display: none; }
   #minimap { width: 150px; height: 62px; }
-  .events { display: none; }
+  /* The un-rest and the camp changes are reported here. Hiding it on a narrow
+     screen silently removed the only place a player is told a revolt split his
+     country, so it keeps a small footprint instead of disappearing. */
+  .events { width: 190px; font-size: 10.5px; max-height: 26vh; bottom: calc(var(--hud-bottom-h, 176px) + 8px); }
   .bcard { width: 104px; }
 }
 @media (max-width: 640px) {
   .hud-top { gap: 5px; padding: 6px; flex-wrap: wrap; }
   .res { min-width: 74px; padding: 4px 7px; font-size: 11.5px; }
   .res small { display: none; }
-  .objectives { top: 106px; width: 168px; }
+  .objectives { top: calc(var(--hud-top-h, 106px) + 8px); width: 168px; }
   .clock { display: none; }
   .tab-body { min-height: 66px; }
   .bcard { width: 96px; }
@@ -1025,7 +1037,7 @@ html[dir="ltr"] .online-card.server-only h3::after { content: "server"; }
    multiplayer match with no chat is worse than a small chat. It only hides when
    it would cover the map entirely. */
 @media (max-width: 980px) and (min-height: 560px) {
-  .chat-dock { display: flex; width: 200px; bottom: auto; top: 92px; }
+  .chat-dock { display: flex; width: 200px; bottom: auto; top: calc(var(--hud-top-h, 92px) + 8px); }
   .chat-dock.collapsed { width: 132px; }
 }
 @media (max-width: 760px) {

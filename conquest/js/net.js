@@ -215,7 +215,7 @@ export class NetClient {
         }
         resolve({ ok, why });
       };
-      const timer = setTimeout(() => finish(false, "لم يستجب خلال 9 ثوانٍ"), timeout);
+      const timer = setTimeout(() => finish(false, "لم يستجب خلال ٩ ثوانٍ"), timeout);
       try {
         ws = new WebSocket(url);
       } catch (e) {

@@ -1514,7 +1514,7 @@ export class Game {
     a.attacker.army += back;
     a.active = false;
     a.troops = 0;
-    if (a.attacker.isPlayer) this.log(t("انسحاب — خسرت 25% من القوة"), "warn");
+    if (a.attacker.isPlayer) this.log(t("انسحاب — خسرت ٢٥% من القوة"), "warn");
     this.attacks = this.attacks.filter((x) => x !== a);
   }
 
