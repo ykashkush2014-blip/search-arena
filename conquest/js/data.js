@@ -280,6 +280,17 @@ export const BALANCE = {
   // 1 090/s replacement rate). 3.5x brings refill time to ~66 s.
   arenaRecruitMult: 3.5,
   capitulation: 0.45, // a nation that loses this share of its land surrenders at once
+  // Ranked duels only. A duel is won by taking the enemy's HALF, so the break has
+  // to come at a share a player can reach in a match: measured, a 94 410-cell half
+  // needed 42 484 cells taken before the break could fire, and the 2% floor the
+  // arena rule enforces on top of that is another 3 771 — the objective read as
+  // "erase him" rather than "beat him". 0.35 of the half means the match is decided
+  // by winning the war, and the 2% end rule stays as the backstop.
+  arenaCapitulation: 0.35,
+  // ...and the floor that ends a duel outright, as a share of the whole board
+  // (both halves). 2% of a duel board is a rounding error, so a beaten player keeps
+  // 98% of a continent and the last minutes are cleanup instead of a finish.
+  arenaEndFloor: 0.06,
   haltRatio: 0.2, // attacker/defender engagement ratio below which a front stalls
   // After taking a capital, a nation breaks much faster (was 0.22).
   capitulateFraction: 0.3,

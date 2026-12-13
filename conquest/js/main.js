@@ -46,7 +46,7 @@ import {
 } from "./arenaui.js";
 import { ArenaRoom } from "./arenaroom.js";
 import { makeCandidate, salaryFor, cabinetEffects, cabinetSummary } from "./ministers.js";
-import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
+import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage, arabicDigits } from "./i18n.js";
 import {
   initCrazyGames,
   getSettings,
@@ -75,12 +75,25 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 // one numeral system in each language. `fmt` used to return Latin digits and a
 // Latin "k", which is why the top bar read "+٢٢٤/ث" beside a panel reading
 // "٤٦٠٩٩ خلية" — the two-numeral-system report.
+// Every number on the HUD, short form.
+//
+// The suffixes used to be Latin in both languages: an Arabic screen read "٧.٣ك"
+// and "١.٢M" — Arabic-Indic digits welded to an English letter, which is neither
+// language. The digits were localised and the unit was not. Arabic now gets Arabic
+// units, and the decimal separator is the Arabic one (٫), so a value reads as one
+// number instead of two scripts sharing a line.
 const fmt = (n) => {
   n = Math.round(n || 0);
-  if (Math.abs(n) >= 1e9) return arNum((n / 1e9).toFixed(2)) + "B";
-  if (Math.abs(n) >= 1e6) return arNum((n / 1e6).toFixed(2)) + "M";
-  if (Math.abs(n) >= 1e4) return arNum((n / 1e3).toFixed(0)) + "k";
-  if (Math.abs(n) >= 1e3) return arNum((n / 1e3).toFixed(1)) + "k";
+  const en = getLang() === "en";
+  const dec = (v, places) => {
+    const out = v.toFixed(places);
+    return en ? out : out.replace(/\./g, "٫");
+  };
+  const unit = (short, long) => (en ? short : long);
+  if (Math.abs(n) >= 1e9) return arNum(dec(n / 1e9, 2)) + unit("B", " مليار");
+  if (Math.abs(n) >= 1e6) return arNum(dec(n / 1e6, 2)) + unit("M", " مليون");
+  if (Math.abs(n) >= 1e4) return arNum(dec(n / 1e3, 0)) + unit("k", " ألف");
+  if (Math.abs(n) >= 1e3) return arNum(dec(n / 1e3, 1)) + unit("k", " ألف");
   return arNum(n);
 };
 // Percentages go through arNum like every other number on the HUD. This one
@@ -1292,7 +1305,7 @@ function renderCountryCard(id) {
     <div class="stat-grid">
       <div class="stat"><b>${arNum(c.cells)}</b><small>${t("مساحة (خلية)")}</small></div>
       <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("عدد الجيران")}</small></div>
-      <div class="stat"><b>${arNum(Math.round(c.area / 1000))}k</b><small>${t("كم² تقريبًا")}</small></div>
+      <div class="stat"><b>${(getLang() === "en" ? String(Math.round(c.area)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : arabicDigits(String(Math.round(c.area))).replace(/\B(?=(\d{3})+(?!\d))/g, "٬"))}</b><small>${t("كم² تقريبًا")}</small></div>
       <div class="stat"><b>${eraLabel(app.era)}</b><small>${t("العصر")}</small></div>
     </div>
     <div class="cc-sub" style="font-size:١١.٥px;color:var(--muted);margin-bottom:٤px">الجيران:</div>
@@ -4105,7 +4118,7 @@ function updateHud(force) {
   // NB: `t` is the translation helper — a local of that name would shadow it.
   const elapsed = Math.max(0, Math.floor(game.time - (game.openedAt || 0)));
   $("#clock").textContent = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
-  $("#force-val").textContent = Math.round(game.attackFraction * 100) + "%";
+  $("#force-val").textContent = arNum(Math.round(game.attackFraction * 100)) + "%";
   $("#force-slider").value = Math.round(game.attackFraction * 100);
   renderFeed();
   tabTimer += 0.12;
@@ -4440,7 +4453,9 @@ export function feedLine(game, f) {
   const a = label(f.nation);
   const d = label(f.defender);
   if (!a || !d) return f.text;
-  const lost = typeof f.text === "string" ? f.text.match(/\(\+(\d+) /) : null;
+  // The number is copy, so in Arabic mode it arrives as ٠-٩. Match either form —
+  // a digits-only pattern silently dropped the amount from every Arabic line.
+  const lost = typeof f.text === "string" ? f.text.match(/\(\+([\d\u0660-\u0669]+) /) : null;
   const amount = lost ? lost[1] : "";
   return `${a} ${t("تتقدم على")} ${d}${amount ? ` (+${amount} ${t("خسائر")})` : ""}`;
 }
@@ -4566,7 +4581,7 @@ function updateTab() {
       return `<div class="bcard ${app.brush === def.key ? "active" : ""} ${cant || capLeft === 0 ? "locked" : ""}" data-b="${def.key}">
         <span class="hk">${i + 1}</span>
         <div class="bh"><i class="bi" style="background:${def.color}">${ICONS[def.key] || "★"}</i>${eraName(def.key)}</div>
-        <div class="cost">${fmt(cost)} ◈ <span>${owned} ${t("مبنى")}</span>${infl ? `<em class="infl">+${infl}%</em>` : ""}</div>
+        <div class="cost">${fmt(cost)} ◈ <span>${arNum(owned)} ${t("مبنى")}</span>${infl ? `<em class="infl">+${infl}%</em>` : ""}</div>
         <div class="desc">${buildingDesc(def)}</div>
         <button class="pick">${capLeft === 0 ? t("حد المهمة") : cant ? t("الذهب غير كافٍ") : t("ابنِ")}</button>
       </div>`;
@@ -5115,7 +5130,7 @@ function placeArea(cells) {
 
 function setForce(v) {
   app.game.attackFraction = clamp(Math.round(v * 20) / 20, 0.1, 1);
-  $("#force-val").textContent = Math.round(app.game.attackFraction * 100) + "%";
+  $("#force-val").textContent = arNum(Math.round(app.game.attackFraction * 100)) + "%";
   $("#force-slider").value = Math.round(app.game.attackFraction * 100);
 }
 

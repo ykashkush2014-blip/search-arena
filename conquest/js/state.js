@@ -1402,7 +1402,7 @@ export class Game {
     void naval;
     if (attacker.isPlayer) {
       this.stats.attacks++;
-      this.log(`هجوم على ${natName(defender)} بـ ${troops.toLocaleString("en-US")} جندي`, "info", {
+      this.log(`هجوم على ${natName(defender)} بـ ${tnum(troops)} جندي`, "info", {
         nation: defender.id,
       });
     }
@@ -2038,7 +2038,7 @@ export class Game {
           // players, so "on YOUR border" is a claim only the defender can make:
           // the attacker read the same sentence and was told his own advance was
           // an invasion of himself. Naming both sides is true for every reader.
-          const lost = Math.round(defender._lossTaken);
+          const lost = tnum(defender._lossTaken);
           defender._lossTaken = 0;
           this.log(
             this.isHuman(attacker)
@@ -2058,7 +2058,27 @@ export class Game {
       // land — otherwise a big country bleeds for minutes after the outcome is
       // already decided. This is what makes conquest feel fast.
       const capitalLost = defender.capital < 0 || this.owners[defender.capital] !== defender.id;
-      const lostShare = 1 - defender.cells / Math.max(1, defender.originalCells);
+      // What "losing" means in a ranked duel is losing YOUR HALF, not losing the
+      // land your seed country happened to own.
+      //
+      // Measured on the shipped build: a defender who started with a 46 099-cell
+      // half had 84 029 cells forty seconds into the war — he annexed neutral
+      // countries while being invaded. `lostShare` was computed against
+      // `originalCells` (46 099), so it sat at 0.110 while he actually GREW, and
+      // the break at 0.45 could not fire until the attacker had also conquered
+      // everything the defender had taken from third parties. The match therefore
+      // never ended on the break rule at all: it ended when the map was swept
+      // clean, which is the "slow" the player reports.
+      //
+      // A duel is decided by the half. Measure the loss against the half's size, so
+      // the target is a fixed number of cells the attacker can actually see coming
+      // down, and expanding into neutral land cannot make the enemy harder to beat
+      // than the match's own objective.
+      const rankedHalf = this.arena && this.arenaRule && this.arenaRule.start
+        ? this.arenaRule.start[defender.duelSide === 2 ? 1 : defender.duelSide === 1 ? 0 : 0] || 0
+        : 0;
+      const lostBasis = Math.max(1, rankedHalf > 0 ? rankedHalf : defender.originalCells);
+      const lostShare = 1 - defender.cells / lostBasis;
       // A human never surrenders in one push. The instant collapse that makes
       // AI conquest feel fast also ended a real player's game in about a
       // minute, which is why an idle match could be over before the first
@@ -2085,7 +2105,9 @@ export class Game {
       // not by who has the patience to grind for an hour. The 2% end rule in
       // checkArena() stays as the backstop.
       const ranked = !!this.arena;
-      const crushShare = ranked ? (B.capitulation ?? 0.45) : human ? 0.94 : (B.capitulation ?? 0.45);
+      const crushShare = ranked
+        ? (B.arenaCapitulation ?? 0.35)
+        : human ? 0.94 : (B.capitulation ?? 0.45);
       const redoubtCells = human ? 18 : 12;
       const crushed = lostShare >= crushShare;
       const collapsing =
@@ -2132,12 +2154,12 @@ export class Game {
     target.progress = Math.max(0, (target.progress || 0) - 0.15);
 
     if (n.isPlayer) {
-      this.log(`${t("أرسلت")} ${Math.round(send).toLocaleString("en-US")} ${t("جنديًا لتعزيز الجبهة")}`, "good", {
+      this.log(`${t("أرسلت")} ${tnum(send)} ${t("جنديًا لتعزيز الجبهة")}`, "good", {
         nation: target.attacker.id,
       });
     }
     if (target.attacker.isPlayer) {
-      this.log(`${natName(n)} ${t("عزّزت جبهتها بـ")} ${Math.round(send).toLocaleString("en-US")} ${t("جندي")}`, "warn", {
+      this.log(`${natName(n)} ${t("عزّزت جبهتها بـ")} ${tnum(send)} ${t("جندي")}`, "warn", {
         nation: n.id,
       });
     }

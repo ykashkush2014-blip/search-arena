@@ -19,6 +19,7 @@ import { HostRoom } from "./hostroom.js";
 import { Game } from "./state.js";
 import { arenaSetup } from "./arena.js";
 import { t } from "./i18n.js";
+import { BALANCE } from "./data.js";
 import { setWorldData, getWorldData } from "./world.js";
 
 let worldReady = false;
@@ -270,7 +271,10 @@ export class ArenaRoom extends HostRoom {
       const [a, b] = setup.seats.map((st) => game.nations.get(st.nationId));
       if (!a || !b) return;
       const total = Math.max(1, setup.worldCells[0] + setup.worldCells[1]);
-      const floor = Math.max(1, Math.round(total * 0.02));
+      // The floor that ends a duel outright. 2% of the whole board left a beaten
+      // player holding 98% of a continent, so the match ran on long after it was
+      // decided — cleanup, not a finish. 6% ends it when the war is lost.
+      const floor = Math.max(1, Math.round(total * (BALANCE.arenaEndFloor ?? 0.06)));
       const aCells = a.alive ? a.cells : 0;
       const bCells = b.alive ? b.cells : 0;
       if (bCells <= floor && aCells > floor) game.finish("win", { winners: [0] });

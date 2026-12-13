@@ -72,7 +72,10 @@ ok(!!state && !!state.nation, "and carries the guest's own nation");
 const guest = await page();
 ok(typeof guest.win.__arenaDeliver === "function", "the guest page has __arenaDeliver");
 const before = guest.doc.getElementById("obj-text")?.textContent?.trim() || "";
-ok(/على ٥٠% من الأرض/.test(before), "the guest page starts on the default objective", before);
+// The default objective row, in either numeral style: the copy is Arabic, so the
+// percent sign and the digits are Arabic too (٥٠٪). Accepting only the Latin "%"
+// here made the gate fail on a page that was correct.
+ok(/على\s*[٥5][٠0]\s*[%٪]\s*من الأرض/.test(before), "the guest page starts on the default objective", before);
 
 // Through the REAL router that connectMatch's onMessage calls — not
 // __arenaDeliver directly, which would pass even when nothing routes to it.
