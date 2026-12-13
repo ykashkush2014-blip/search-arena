@@ -42,7 +42,7 @@ import {
 } from "./matchmaking.js";
 import {
   openArena, closeArena, findArenaMatch, cancelSearch, renderArenaProfile,
-  arenaProfile, arena,
+  arenaProfile, arena, routeIncoming,
 } from "./arenaui.js";
 import { ArenaRoom } from "./arenaroom.js";
 import { makeCandidate, salaryFor, cabinetEffects, cabinetSummary } from "./ministers.js";
@@ -3108,13 +3108,24 @@ function bootGame(game, prebuiltWorld) {
       const c = pl.def;
       app.renderer.cam.zoom = 3.4;
       if (game.mode === "history" || game.mode === "custom") fitPickBounds(pl);
-      else if (game.mode === "duel") {
-        // A daily mission is fought on one continent, so the opening frame is
-        // the continent — not a 3.4x close-up of the player's capital on a world
-        // map (the screenshot's bug: the whole planet on screen while the
-        // mission is in Asia).
+      else if (game.mode === "duel" || game.mode === "arena" || game.arena) {
+        // Anything fought on one continent opens framed on that continent — not
+        // as a 3.4x close-up of a capital on the whole planet.
+        //
+        // `arena` was the missing case. A ranked match runs mode "arena", which
+        // matched none of the branches above and fell through to centerOn() at
+        // zoom 3.4. On a 2160x840 world that frames a capital and nothing else,
+        // so the map read as a letterboxed strip with no shape to it — and at
+        // kick-off the two halves, the whole point of the match, were off
+        // screen. `game.arena` catches a guest whose world was built by
+        // NetMirror, where mode alone is not a reliable signal.
         fitRegionBounds(app.renderer, game.world);
-        centerOnCell(app.renderer, game.world, c.x, c.y);
+        // A duel is one contested line, so the capital is a useful anchor. A
+        // ranked match is two halves that both have to be on screen from the
+        // first frame; centring on one capital pushed the other off the edge,
+        // which is what made the arena map look like a strip of land in a dark
+        // field. Keep the fit and let it frame the whole continent.
+        if (!game.arena) centerOnCell(app.renderer, game.world, c.x, c.y);
       } else app.renderer.centerOn(c.x, c.y);
     }
     app.renderer.lastBaseAt = 0;
@@ -5412,6 +5423,12 @@ function applyArenaCamps(game, msg) {
   // worst version: it looks like the fix was never deployed.
 }
 
+// The one function a message must pass through to reach a guest's page. Exposed
+// for tests: a gate that calls __arenaDeliver itself proves that booting works,
+// not that a real message ever arrives, and that gap is how the "connected,
+// starting…" bug survived every previous run.
+window.__routeIncoming = routeIncoming;
+
 window.__arenaBoot = (ctx) => {
   arenaMirrorPromise = null;
   app.arenaContext = ctx;
@@ -5510,6 +5527,16 @@ function showArenaEnd({ won, draw, region, setup }) {
   if (won) sfx.win();
   else sfx.lose();
 }
+
+// Read-only probe for the camera gate: the opening frame of the match on screen.
+// The arena letterboxing bug was invisible to every assertion because the only
+// thing that could have caught it — where the camera ends up — was not readable.
+window.__camState = () => {
+  const r = app.renderer;
+  if (!r) return null;
+  return { zoom: r.cam.zoom, x: r.cam.x, y: r.cam.y, viewW: r.viewW, viewH: r.viewH,
+    worldW: r.world.w, worldH: r.world.h };
+};
 
 function resetArenaSession() {
   app.arenaContext = null;

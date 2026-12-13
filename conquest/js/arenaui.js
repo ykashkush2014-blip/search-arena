@@ -354,6 +354,36 @@ async function onPaired(row, profile, store = null) {
   showCountdown(3, () => connectMatch(row, setup, profile, store));
 }
 
+// One incoming message, two directions, two different jobs — and the guest's
+// job was missing entirely.
+//
+// At the HOST, what arrives is the guest's intents (pick/ready/act), and they go
+// through the room's action whitelist as seat 1.
+//
+// At the GUEST, what arrives is the host's simulation: "state", "end",
+// "notice". `handle(1, …)` must not be called with those — that is what once
+// made the room read a state message as a guest action. But doing nothing at all
+// is the other half of the same bug: this is the ONLY path into a guest's page,
+// and `__arenaDeliver` is the only function that builds the guest's mirror. With
+// `if (host && …)` alone a guest received every byte the host sent and dropped
+// all of it, so the screen stayed on "متصل. بدء المعركة…" — connected, starting
+// — for the whole match, over the map that was on screen before it.
+//
+// It is a named function, and exposed on window, so a test can drive it instead
+// of calling __arenaDeliver itself. A gate that calls __arenaDeliver directly
+// proves that booting works, not that a real message ever reaches it — which is
+// exactly how this bug survived every previous run.
+export function routeIncoming(host, msg) {
+  if (!msg) return;
+  if (host) {
+    if (arena.room && arena.room.handle) arena.room.handle(1, msg);
+    return;
+  }
+  if (typeof window !== "undefined" && typeof window.__arenaDeliver === "function") {
+    window.__arenaDeliver(msg);
+  }
+}
+
 async function connectMatch(row, setup, profile, store) {
   setPhaseUI("connecting");
   setLog(lang("أوصّل الخط بينكما…", "connecting you both…"));
@@ -363,18 +393,7 @@ async function connectMatch(row, setup, profile, store) {
       setLog(lang("متصل. بدء المعركة…", "connected. starting…"));
       startMatch(row, setup, profile);
     },
-    onMessage: (msg) => {
-      // Messages arriving at the HOST are the guest's intents (pick/ready/act),
-      // and they go through the room's action whitelist as seat 1.
-      //
-      // On the GUEST this callback must do nothing at all. The guest owns no
-      // simulation to drive: every byte it needs already arrives as a "state"
-      // broadcast. Feeding those to `handle(1, ...)` made the room try to
-      // interpret a state message as a guest *action*, which is why the guest
-      // sat on "connected, starting…" over a frozen map while the host was
-      // already playing.
-      if (host && arena.room && arena.room.handle) arena.room.handle(1, msg);
-    },
+    onMessage: (msg) => routeIncoming(host, msg),
     onClose: () => {
       if (arena.phase === "playing") setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
     },

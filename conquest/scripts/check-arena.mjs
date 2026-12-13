@@ -279,8 +279,20 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
 // and the guest's map froze on "connected, starting…" while the host played.
 {
   const src = fs.readFileSync(path.join(root, "js/arenaui.js"), "utf8");
-  ok(/if \(host && arena\.room && arena\.room\.handle\) arena\.room\.handle\(1, msg\)/.test(src),
-    "only the host applies incoming messages as guest orders");
+  // This assertion used to match the exact source text `if (host && arena.room
+  // && arena.room.handle) arena.room.handle(1, msg)`. It therefore *required* the
+  // bug: on the guest that guard is false, so every message the host sent was
+  // dropped, no mirror was ever built, and the screen sat on "متصل. بدء المعركة…"
+  // for the whole match. The gate that was supposed to protect this path was
+  // pinning the defect in place. It now checks the two behaviours instead.
+  ok(/function routeIncoming\(host, msg\)/.test(src),
+    "incoming match messages go through one named router");
+  const routerSrc = src.slice(src.indexOf("function routeIncoming"));
+  const body = routerSrc.slice(0, routerSrc.indexOf("\n}"));
+  ok(/if \(host\)/.test(body) && /room\.handle\(1, msg\)/.test(body),
+    "the router sends a host's incoming messages to the room as guest orders");
+  ok(/__arenaDeliver\(msg\)/.test(body),
+    "and sends a guest's incoming messages to the page, which is how a guest boots");
 
   const mainSrc = fs.readFileSync(path.join(root, "js/main.js"), "utf8");
   // The guest's orders have to travel on the Arena's own peer. Sending them
