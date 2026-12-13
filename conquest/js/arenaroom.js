@@ -169,6 +169,10 @@ export class ArenaRoom extends HostRoom {
     this.game = game;
     game.lobby = lobby;
     game.seats = seats;
+    // Which seat this host page is. Both ranked seats are human on this
+    // simulation, so `player()` cannot be "the first human" here — it has to be
+    // the seat the page is playing. See Game.player().
+    game.mySeat = 0;
     game.lobby.initialOwners = game.snapshotOwnership();
     game.lobby.ceasefire = 0;
     game.onlinePhase = "lobby";

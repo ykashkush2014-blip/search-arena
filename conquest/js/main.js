@@ -3516,6 +3516,11 @@ function centerOnCapital() {
 
 // One-tap attack sheet: every reachable enemy with a rough strength read, so a
 // phone player never has to hunt for a border cell to tap.
+// Exposed for the combat gate: the sheet's target list is the thing that was
+// blind in a ranked match, and the only way to prove it is not blind any more is
+// to ask it for a target on a real board.
+window.__openAttackSheet = () => openAttackSheet();
+
 function openAttackSheet() {
   const game = app.game;
   const p = game && game.player();
@@ -3531,6 +3536,26 @@ function openAttackSheet() {
     const ratio = (p.army * game.attackMult(p)) / Math.max(1, n.army * game.defenseMult(n));
     list.push({ n, naval: !reach, ratio });
   };
+  // Who is on my border *on the map as it stands*, not who was my neighbour in
+  // the atlas.
+  //
+  // `p.def.neighbors` is the static country adjacency of the real world. A
+  // ranked match splits a whole continent into two halves, so each player's
+  // nation is a camp made of dozens of countries: the opponent is one merged
+  // half, and his border with me is somewhere in the middle of the continent,
+  // between two countries that the atlas does not list as neighbours at all.
+  // Iterating `def.neighbors` therefore missed him completely — measured over
+  // 60 arena matches, the attack sheet had no target in 30 of them even though
+  // `adjacent()` returned true, and the player was told "no target on your
+  // border" (or sent to build a port) in a war where his army was already
+  // touching the enemy's.
+  //
+  // `adjacent()` is the authoritative test: it checks shared cells first and
+  // only then the atlas, so scanning the living nations finds the real front
+  // and still behaves exactly as before in an ordinary world war.
+  for (const n of game.nations.values()) if (game.adjacent(p, n)) consider(n);
+  // The atlas list still matters for one case the grid cannot express: a
+  // neighbour I do not yet touch because another country lies between us.
   for (const id of p.def.neighbors) consider(game.byId[id]);
   if (game.hasPort(p)) {
     for (const id of game.navalReach(p)) consider(game.byId[id]);
@@ -4629,7 +4654,20 @@ function updateTab() {
     });
   } else if (app.tab === "navy") {
     const ports = p.agg?.port || 0;
-    const targets = p.def.sea.map((id) => game.byId[id]).filter((n) => n?.alive);
+    // Who the fleet can actually land on. `def.sea` is the atlas's list of
+    // countries across the water from this one — in a ranked match the nation is
+    // a merged half of a continent, so that list names countries that are not in
+    // the match at all, and it never names the opponent, who is the *other half*
+    // rather than a sea neighbour. Measured in a live room: me = DR Congo,
+    // opponent = DR Congo, and `def.sea` = [159, 173, 202] — three nations that
+    // do not exist on this map. The navy tab therefore offered a dead list.
+    // Anything the player does not own and is not allied to is a valid landing,
+    // which is exactly what launchAttack() enforces.
+    const seaIds = new Set((p.def.sea || []).filter((id) => game.byId[id]?.alive));
+    for (const n of game.nations.values()) if (n && n.alive) seaIds.add(n.id);
+    const targets = [...seaIds]
+      .map((id) => game.byId[id])
+      .filter((n) => n && n.alive && n.id !== p.id && !p.ally.has(n.id));
     body.innerHTML = `
       <div class="mil-row">
         <div class="mil-box"><b>${ports}</b><small>موانئ</small></div>

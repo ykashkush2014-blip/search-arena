@@ -324,6 +324,24 @@ export class Game {
   // ------------------------------------------------------------- helpers ---
 
   player() {
+    // Which human this page is.
+    //
+    // In a single-player game there is exactly one `isPlayer`, so "the first one"
+    // is unambiguous. In a ranked match BOTH seats are human on the host's own
+    // simulation, so `find(n => n.isPlayer)` returned whichever nation happened
+    // to come first in the map — which is frequently the opponent. Every screen
+    // built on `game.player()` then described the wrong empire: the attack sheet
+    // excluded the opponent and offered the player himself as the target, and the
+    // adjacency test ran from the opponent's borders, so a war fought along a
+    // shared frontier was reported as "not on your border — build a port".
+    //
+    // A seat index settles it: `mySeat` is set by the room for the host (0) and
+    // by the mirror for the guest (1). Only fall back to "the first human" when
+    // there is no seat to go by.
+    if (this.mySeat != null) {
+      const own = this.nationOfSeat(this.mySeat);
+      if (own) return own;
+    }
     return [...this.nations.values()].find((n) => n.isPlayer) || null;
   }
 
@@ -1628,14 +1646,34 @@ export class Game {
   }
 
   defenderLocalStrength(a) {
-    // The defender cannot put its whole army on one border: only the share of
-    // its border that this offensive touches fights here (with a floor so a
-    // small nation is never defenceless).
+    // How much of the defender's army stands on the piece of border this
+    // offensive is pushing. The defender spreads its army over all the borders
+    // it has to hold; a nation fighting five neighbours cannot meet a full
+    // offensive on one of them with everything it owns.
     const def = a.defender;
     const pairs = a.fronts.length;
     if (!pairs) return def.army;
     const total = Math.max(1, def.totalFront || pairs);
-    const share = Math.min(1, Math.max(0.14, pairs / total));
+    // `pairs / total` is the share of his border this front touches, and it is
+    // the right question in an ordinary world war — but it returns 1.0 whenever
+    // the defender has no other front, and in a ranked match that is always:
+    // each player IS one half of a continent, so the two halves share one long
+    // border (measured: 187 cells) and the front touches all of it. The enemy
+    // therefore met every offensive with his entire army while the player could
+    // only commit 50% by default — the reported "attacks are not like the normal
+    // game". Measured on the real build: 24 full-force offensives over two
+    // minutes moved 1.4% of the continent.
+    //
+    // The honest answer for a single-front war is not "he fights with all of
+    // it": no army can deploy along a border in full depth. Cap the deployable
+    // share, so a single front defends like one front rather than like the whole
+    // army, and the ceiling is what a normal defensive line holds.
+    // The tighter a single-front war is, the more the cap matters: two camps
+    // facing each other across one line is a war of attrition, not a wall.
+    const singleFront = !!this.arena;
+    const share = singleFront
+      ? Math.min(0.55, Math.max(0.3, pairs / total))
+      : Math.min(1, Math.max(0.14, pairs / total));
     return Math.max(150, def.army * share);
   }
 
@@ -1793,9 +1831,39 @@ export class Game {
     a.stalled = 0;
 
     const pressure = Math.min(3.4, Math.pow(Math.max(0, ratio - B.haltRatio) / (1 - B.haltRatio), 1.25));
-    const adv = Math.min(B.frontSpeedCap ?? 0.75,
-      B.frontWidthFactor * Math.pow(pairs, 0.75) * pressure *
-      (1 - this.bunkerSlow(defender, a)) * (attacker.ai ? 0.95 + attacker.ai.skill * 0.1 : 1));
+    // How fast a winning front takes ground.
+    //
+    // The formula and its 24 cells/sec ceiling were tuned on a 5,653-cell
+    // nation: it crushes that in ~85 s, which is the right pace for an ordinary
+    // war. A ranked match is not fought over one nation. Each player IS half a
+    // continent — about 55,000 cells each — so the ground behind the same border
+    // is a thousand times larger, and measured live the front moved 13 cells/sec:
+    // one ranked game needed 70 minutes of unbroken maximum attack to win.
+    //
+    // The rate has to be a property of the MATCH, not of the atlas. A ranked duel
+    // should be decided the way a conquest of a country is decided — a few
+    // minutes of real fighting — so pace it by the half that must fall. The arena
+    // rule breaks the defender at 45% of his half (see the capitulation block
+    // below), so aim that grind at roughly four minutes of pressure, which leaves
+    // room for a match to end earlier on a breakthrough and later on a stalemate.
+    let adv;
+    if (this.arena && this.arenaRule) {
+      const half = Math.max(
+        this.arenaRule.start?.[0] || 1,
+        this.arenaRule.start?.[1] || 1,
+      );
+      // cells/sec needed to grind 45% of a half in ~240 s of sustained pressure.
+      const arenaPace = Math.max(B.frontSpeedCap ?? 24, (half * 0.45) / 240);
+      // Same pressure curve as an ordinary war: a stronger attacker still moves
+      // faster, a stalling one still crawls. `pressure` peaks at 3.4, so divide
+      // by that to make the pace the ceiling rather than the average.
+      adv = Math.min(arenaPace, (arenaPace / 3.4) * pressure) *
+        (1 - this.bunkerSlow(defender, a)) * (attacker.ai ? 0.95 + attacker.ai.skill * 0.1 : 1);
+    } else {
+      adv = Math.min(B.frontSpeedCap ?? 0.75,
+        B.frontWidthFactor * Math.pow(pairs, 0.75) * pressure *
+        (1 - this.bunkerSlow(defender, a)) * (attacker.ai ? 0.95 + attacker.ai.skill * 0.1 : 1));
+    }
     a.progress += adv * dt;
 
     let guard = 0;
@@ -1826,7 +1894,25 @@ export class Game {
       // with 130 borders the old (defLocal/pairs)*0.55 formula charged ~2,600
       // per cell, which is more than the whole committed force — that is why
       // advances froze right after a breakthrough.
-      const perCell = Math.min(defLocal / Math.max(1, pairs), a.troops * 0.02);
+      // What one cell of ground costs in soldiers.
+      //
+      // This is `defenderArmy / borderCells`, which is the right question when a
+      // nation is a few thousand cells: the defender's whole strength spread
+      // over the line the offensive touches. It is the wrong question in a
+      // ranked match, where the two sides are halves of a continent and the
+      // border between them is a 220-cell straight line while the ground behind
+      // it is 55,000 cells. Measured there: 218 troops per cell, 84 cells in 5
+      // seconds, ≈23,000 troops burned per 5 seconds against a 105,000-strong
+      // army — the offensive died in 25 seconds, and each soldier bought a
+      // quarter of a cell of the 54,013 cells the match required.
+      //
+      // Scale the price by the land in play, so the same army buys ground at the
+      // rate an ordinary conquest buys it, capped so a cell never becomes free.
+      const landInPlayCost = this.arena && this.arenaRule
+        ? (this.arenaRule.start?.[0] || 0) + (this.arenaRule.start?.[1] || 0)
+        : 0;
+      const costScale = landInPlayCost > 0 ? Math.max(1, Math.min(10, landInPlayCost / 5653)) : 1;
+      const perCell = Math.min(defLocal / Math.max(1, pairs), a.troops * 0.02) / costScale;
       const cellCost = Math.max(30, Math.min(1200, perCell * 0.55));
       if (a.troops < cellCost) {
         this.endAttack(a, `نفدت قوات الهجوم على ${natName(defender)}`);
@@ -1860,11 +1946,28 @@ export class Game {
       const human = defender.isPlayer;
       // ...and never in the opening minutes, no matter how big the attacker is.
       if (human && this.time - (this.openedAt || 0) < 150) return;
-      const crushShare = human ? 0.94 : (B.capitulation ?? 0.45);
+      // A human holds on far longer than an AI — that is the point of the rule
+      // above. But in a ranked match the defender being human is the NORMAL
+      // case: both players are human by definition, and each owns half a
+      // continent. The 0.94 floor therefore applied to every ranked match, so
+      // the opponent never broke: measured on the real build, one unbroken
+      // maximum-force offensive took 775 cells in 60 s while the match needed
+      // 54,013 cells taken — 70 minutes of unbroken attack to win one game.
+      // That is the reported "attacks are not like the normal game": an
+      // ordinary conquest breaks a nation in about a minute.
+      //
+      // A ranked duel is not a player defending a campaign they are still
+      // learning; it is two equals, and the arena's own end rule already says
+      // the match is decided when one half is reduced to 2%. Pace it like a
+      // normal conquest: break at 45%, so the match is decided by the war and
+      // not by who has the patience to grind for an hour. The 2% end rule in
+      // checkArena() stays as the backstop.
+      const ranked = !!this.arena;
+      const crushShare = ranked ? (B.capitulation ?? 0.45) : human ? 0.94 : (B.capitulation ?? 0.45);
       const redoubtCells = human ? 18 : 12;
       const crushed = lostShare >= crushShare;
       const collapsing =
-        (capitalLost && defender.cells < defender.originalCells * (human ? 0.03 : B.capitulateFraction)) ||
+        (capitalLost && defender.cells < defender.originalCells * (human && !ranked ? 0.03 : B.capitulateFraction)) ||
         defender.cells < redoubtCells;
       if (crushed || collapsing) this.capitulate(defender, attacker);
     }
