@@ -38,6 +38,7 @@ const MODULES = [
   "js/audio.js",
   "js/net.js",
   "js/p2p.js",
+  "js/wire.js",
   "js/hostroom.js",
   "js/p2pnet.js",
   "js/arena.js",

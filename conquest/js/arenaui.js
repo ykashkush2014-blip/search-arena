@@ -21,6 +21,7 @@ import {
   arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START,
 } from "./arena.js";
 import { Peer, p2pSupported } from "./p2p.js";
+import { Wire, wireSupported } from "./wire.js";
 import { ArenaRoom } from "./arenaroom.js";
 import { t, getLang } from "./i18n.js";
 
@@ -239,6 +240,10 @@ export function closeArena() {
     arena.peer.close();
     arena.peer = null;
   }
+  if (arena.wire && arena.wire !== arena.peer) {
+    arena.wire.close();
+    arena.wire = null;
+  }
   if (arena.room) {
     arena.room.destroy();
     arena.room = null;
@@ -398,16 +403,80 @@ async function connectMatch(row, setup, profile, store) {
   setPhaseUI("connecting");
   setLog(lang("أوصّل الخط بينكما…", "connecting you both…"));
   const host = arena.role === "host";
-  arena.peer = new Peer({
-    onOpen: () => {
-      setLog(lang("متصل. بدء المعركة…", "connected. starting…"));
-      startMatch(row, setup, profile);
-    },
+
+  // Two transports, one match.
+  //
+  // The direct link (js/p2p.js) is the better one: two browsers talking to each
+  // other with no server in the middle. It needs a network path between the two
+  // phones, and on 2026-12-14 a real ranked match proved that path often does
+  // not exist — the SDP in the database carried host (mDNS, unresolvable),
+  // srflx (both phones behind the SAME public IP) and NO relay candidate at
+  // all, because the "free TURN relay" in ICE had been dead for months. The
+  // countdown finished and the link never opened, so the player saw the match
+  // start and then vanish.
+  //
+  // The wire (js/wire.js) is the message layer over an ordinary WSS connection
+  // on port 443, which every network allows. It is slower than a direct link
+  // and it costs a Supabase message, so the direct link gets a head start and
+  // wins when it works. When it does not, the match runs on the wire instead of
+  // not running at all.
+  let begun = false;
+  let t0 = Date.now();
+  let wireTimer = null;
+  const begin = (how) => {
+    if (begun) return;
+    begun = true;
+    clearTimeout(wireTimer);
+    arena.transport = how;
+    setLog(lang("متصل. بدء المعركة…", "connected. starting…"));
+    startMatch(row, setup, profile);
+  };
+
+  const direct = new Peer({
+    onOpen: () => { if (arena.peer === direct) begin("direct"); },
     onMessage: (msg) => routeIncoming(host, msg),
     onClose: () => {
       if (arena.phase === "playing") setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
+      // A direct link that dies mid-match must not end the match: hand the rest
+      // of it to the wire.
+      if (begun && arena.peer === direct) promoteWire();
     },
   });
+  arena.peer = direct;
+
+  // How long the direct link gets to open before the wire takes over. Long
+  // enough for a normal direct connection (usually well under a second), short
+  // enough that a player on a network with no working path is not left staring
+  // at "connecting you both…".
+  const WIRE_HEADSTART_MS = 3500;
+
+  const wire = wireSupported()
+    ? new Wire({
+      pairId: row.id,
+      seat: host ? "host" : "guest",
+      onOpen: () => {
+        if (begun) return;
+        const wait = WIRE_HEADSTART_MS - (Date.now() - t0);
+        if (wait <= 0) promoteWire();
+        else wireTimer = setTimeout(promoteWire, wait);
+      },
+      onMessage: (msg) => routeIncoming(host, msg),
+      onClose: (why) => {
+        if (arena.phase === "playing" && arena.peer === wire) {
+          setLog(lang("انقطع الاتصال بالخصم.", "the opponent disconnected."));
+        }
+      },
+    })
+    : null;
+  if (wire) { arena.wire = wire; wire.start(); }
+
+  function promoteWire() {
+    if (begun || !wire || !wire.open) return;
+    try { direct.close(); } catch { /* ignore */ }
+    arena.peer = wire;
+    begin("wire");
+  }
+
   try {
     if (host) {
       const offer = await arena.peer.offer();
@@ -438,6 +507,11 @@ async function connectMatch(row, setup, profile, store) {
       await waitForOpen(OPEN_TIMEOUT_MS);
     }
   } catch (err) {
+    // The direct link failed, but the wire may already be carrying the match.
+    // Tearing it down here is how a fallback would turn into "it counted three
+    // seconds and then exited".
+    if (begun) return;
+    if (wire && wire.open) { promoteWire(); return; }
     setLog(lang("تعذر إتمام الاتصال. أعد المحاولة.", "could not finish the handshake. Try again."));
     resetFoundPanel();
     setPhaseUI("idle");
@@ -577,6 +651,10 @@ export async function finishArena(row, setup, profile, payload) {
   if (arena.peer) {
     arena.peer.close();
     arena.peer = null;
+  }
+  if (arena.wire && arena.wire !== arena.peer) {
+    arena.wire.close();
+    arena.wire = null;
   }
 }
 
