@@ -2704,6 +2704,7 @@ const EN = {
   "تعذر إتمام الاتصال. أعد المحاولة.": "could not finish the handshake. Try again.",
   "تعذر تجهيز خريطة المباراة.": "could not prepare the match map.",
   "تعذر الوصول إلى طابور الساحة. حاول بعد قليل.": "could not reach the arena queue. Try again shortly.",
+  "لا يوجد اتصال بالإنترنت. افتح الشبكة ثم اضغط مرة أخرى.": "No internet connection. Turn the network on and press again.",
   "مطلوب إعداد الاتصال بالساحة أولًا.": "the arena connection is not configured yet.",
   "متصفحك لا يدعم الاتصال المباشر (WebRTC).": "your browser does not support direct links (WebRTC).",
   "الساحة تحتاج تهيئة الخادم. اللعب الفردي يعمل كالمعتاد.": "The arena needs its server configured. Single-player works as usual.",
@@ -17177,7 +17178,12 @@ __def("js/matchmaking.js", function (__req, __exp, __reexport) {
 // unreachable, or the keys are not configured, the UI must say so plainly and
 // leave the player in single-player, never hang on a spinner forever.
 
-const TIMEOUT_MS = 8000;
+// One request, one deadline. The waiting room lives in a Sydney region, so the
+// first call from a cold phone (DNS + TLS + 4G wake-up) is the slowest request
+// of the whole session; 8 s was short enough to fail it on a good line and show
+// "could not reach the arena queue" on the very first press. 15 s covers a bad
+// cold connection while still ending well inside a player's patience.
+const TIMEOUT_MS = 15000;
 
 // Configured at build time by scripts/bundle-single.mjs from the environment.
 // Empty means "not configured": the Arena button then explains what is missing
@@ -17213,6 +17219,40 @@ async function call(path, { method = "GET", body, headers = {}, timeout = TIMEOU
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Retry a request that failed for a reason that can fix itself: no signal yet,
+// a dropped packet, a DNS lookup that timed out, a 5xx from the gateway. A 4xx
+// is a real answer about this request (bad key, RLS denial) and retrying it
+// only wastes the player's time, so those are thrown straight away.
+//
+// The first join used to be the one call in this module with no retry at all,
+// while every poll and every handshake step after it tolerated a failed attempt
+// — so a single blip at the moment of pressing the button ended the search with
+// "could not reach the arena queue" and the player had to press it again.
+function retriable(err) {
+  const m = String((err && err.message) || err || "");
+  if (/^no-config$/.test(m)) return false;
+  const status = /^(\d{3})\b/.exec(m);
+  if (status) {
+    const code = Number(status[1]);
+    return code >= 500 || code === 408 || code === 429;
+  }
+  return true; // network level: offline, DNS, TLS, abort, CORS preflight hiccup
+}
+
+async function withRetry(fn, { tries = 3, every = 900 } = {}) {
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      last = err;
+      if (!retriable(err) || i === tries - 1) throw err;
+      await new Promise((r) => setTimeout(r, every * (i + 1)));
+    }
+  }
+  throw last;
 }
 
 // --------------------------------------------------------------- the queue ---
@@ -17251,11 +17291,15 @@ async function joinQueue({ playerId, name, rating }) {
     at: new Date().toISOString(),
   };
   // Upsert our own row (a player who retried must not be in the queue twice).
-  await call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: [row],
-  });
+  // Retried: this is the one request the player is waiting on with nothing else
+  // happening, and the only one that previously had no second chance.
+  await withRetry(() =>
+    call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: [row],
+    }),
+  );
   return {
     playerId,
     async poll() {
@@ -17338,7 +17382,7 @@ async function dropMatch(matchId) {
 
 
 __exp.__done = true;
-return { SUPABASE, matchmakingReady, isOnline, tabId, joinQueue, getMatch, postOffer, postAnswer, sideOf, waitFor, dropMatch };
+return { SUPABASE, matchmakingReady, withRetry, isOnline, tabId, joinQueue, getMatch, postOffer, postAnswer, sideOf, waitFor, dropMatch };
 });
 
 __def("js/arenaroom.js", function (__req, __exp, __reexport) {
@@ -17984,7 +18028,7 @@ __def("js/arenaui.js", function (__req, __exp, __reexport) {
 // (js/p2p.js): the host offers, the guest answers, and Supabase only carries
 // those two blobs between them. After that the browsers talk to each other.
 
-const { SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch, sideOf } = __req("js/matchmaking.js");
+const { SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch, sideOf, isOnline } = __req("js/matchmaking.js");
 const { arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START } = __req("js/arena.js");
 const { Peer, p2pSupported } = __req("js/p2p.js");
 const { ArenaRoom } = __req("js/arenaroom.js");
@@ -18260,7 +18304,15 @@ async function findArenaMatch(store, profile) {
     arena.queue = await joinQueue(me);
   } catch (err) {
     setPhaseUI("idle");
-    setLog(lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly."));
+    // Two different failures used to print one sentence. A phone that is simply
+    // offline (no bars, data off, airplane mode) is not a server that is down —
+    // and telling its owner to "try again shortly" sends him back to the same
+    // button with the same dead connection.
+    setLog(
+      isOnline()
+        ? lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly.")
+        : lang("لا يوجد اتصال بالإنترنت. افتح الشبكة ثم اضغط مرة أخرى.", "No internet connection. Turn the network on and press again."),
+    );
     return;
   }
   const started = Date.now();

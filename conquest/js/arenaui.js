@@ -15,7 +15,7 @@
 // those two blobs between them. After that the browsers talk to each other.
 
 import {
-  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch, sideOf,
+  SUPABASE, matchmakingReady, joinQueue, getMatch, postOffer, postAnswer, waitFor, dropMatch, sideOf, isOnline,
 } from "./matchmaking.js";
 import {
   arenaSetup, splitFor, loadProfile, saveProfile, applyResult, rankTitle, displayName, regionForPair, RATING_START,
@@ -294,7 +294,15 @@ export async function findArenaMatch(store, profile) {
     arena.queue = await joinQueue(me);
   } catch (err) {
     setPhaseUI("idle");
-    setLog(lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly."));
+    // Two different failures used to print one sentence. A phone that is simply
+    // offline (no bars, data off, airplane mode) is not a server that is down —
+    // and telling its owner to "try again shortly" sends him back to the same
+    // button with the same dead connection.
+    setLog(
+      isOnline()
+        ? lang("تعذر الوصول إلى طابور الساحة. حاول بعد قليل.", "could not reach the arena queue. Try again shortly.")
+        : lang("لا يوجد اتصال بالإنترنت. افتح الشبكة ثم اضغط مرة أخرى.", "No internet connection. Turn the network on and press again."),
+    );
     return;
   }
   const started = Date.now();

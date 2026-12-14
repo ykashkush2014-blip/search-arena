@@ -21,7 +21,12 @@
 // unreachable, or the keys are not configured, the UI must say so plainly and
 // leave the player in single-player, never hang on a spinner forever.
 
-const TIMEOUT_MS = 8000;
+// One request, one deadline. The waiting room lives in a Sydney region, so the
+// first call from a cold phone (DNS + TLS + 4G wake-up) is the slowest request
+// of the whole session; 8 s was short enough to fail it on a good line and show
+// "could not reach the arena queue" on the very first press. 15 s covers a bad
+// cold connection while still ending well inside a player's patience.
+const TIMEOUT_MS = 15000;
 
 // Configured at build time by scripts/bundle-single.mjs from the environment.
 // Empty means "not configured": the Arena button then explains what is missing
@@ -57,6 +62,40 @@ async function call(path, { method = "GET", body, headers = {}, timeout = TIMEOU
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Retry a request that failed for a reason that can fix itself: no signal yet,
+// a dropped packet, a DNS lookup that timed out, a 5xx from the gateway. A 4xx
+// is a real answer about this request (bad key, RLS denial) and retrying it
+// only wastes the player's time, so those are thrown straight away.
+//
+// The first join used to be the one call in this module with no retry at all,
+// while every poll and every handshake step after it tolerated a failed attempt
+// — so a single blip at the moment of pressing the button ended the search with
+// "could not reach the arena queue" and the player had to press it again.
+function retriable(err) {
+  const m = String((err && err.message) || err || "");
+  if (/^no-config$/.test(m)) return false;
+  const status = /^(\d{3})\b/.exec(m);
+  if (status) {
+    const code = Number(status[1]);
+    return code >= 500 || code === 408 || code === 429;
+  }
+  return true; // network level: offline, DNS, TLS, abort, CORS preflight hiccup
+}
+
+export async function withRetry(fn, { tries = 3, every = 900 } = {}) {
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      last = err;
+      if (!retriable(err) || i === tries - 1) throw err;
+      await new Promise((r) => setTimeout(r, every * (i + 1)));
+    }
+  }
+  throw last;
 }
 
 // --------------------------------------------------------------- the queue ---
@@ -95,11 +134,15 @@ export async function joinQueue({ playerId, name, rating }) {
     at: new Date().toISOString(),
   };
   // Upsert our own row (a player who retried must not be in the queue twice).
-  await call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: [row],
-  });
+  // Retried: this is the one request the player is waiting on with nothing else
+  // happening, and the only one that previously had no second chance.
+  await withRetry(() =>
+    call("/rest/v1/arena_queue?on_conflict=player_id,tab_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: [row],
+    }),
+  );
   return {
     playerId,
     async poll() {

@@ -24,6 +24,7 @@ export const EN = {
   "تعذر إتمام الاتصال. أعد المحاولة.": "could not finish the handshake. Try again.",
   "تعذر تجهيز خريطة المباراة.": "could not prepare the match map.",
   "تعذر الوصول إلى طابور الساحة. حاول بعد قليل.": "could not reach the arena queue. Try again shortly.",
+  "لا يوجد اتصال بالإنترنت. افتح الشبكة ثم اضغط مرة أخرى.": "No internet connection. Turn the network on and press again.",
   "مطلوب إعداد الاتصال بالساحة أولًا.": "the arena connection is not configured yet.",
   "متصفحك لا يدعم الاتصال المباشر (WebRTC).": "your browser does not support direct links (WebRTC).",
   "الساحة تحتاج تهيئة الخادم. اللعب الفردي يعمل كالمعتاد.": "The arena needs its server configured. Single-player works as usual.",

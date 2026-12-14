@@ -100,9 +100,12 @@ ok(doc.getElementById("arena-title")?.textContent?.length > 0, "  with a rank ti
 ok(!doc.getElementById("btn-arena-find")?.disabled, "the search button is ready");
 // With no connection the button must say so instead of spinning forever.
 doc.getElementById("btn-arena-find")?.click();
-await sleep(500);
+// The join now retries a transient failure before giving up (a cold mobile
+// connection to the waiting room used to lose the first press outright), so
+// wait for the verdict rather than for a fixed 500 ms.
+const answered = await waitFor(() => /تعذر|حاول|اتصال/.test(doc.getElementById("arena-log")?.textContent || ""), 6000);
 const log = doc.getElementById("arena-log")?.textContent || "";
-ok(win.__arena?.phase === "idle" && /تعذر|أعد|حاول/.test(log), "an unreachable waiting room is reported, not hidden", log.slice(0, 60));
+ok(answered && win.__arena?.phase === "idle", "an unreachable waiting room is reported, not hidden", log.slice(0, 60));
 
 // ------------------------------------------------------------------ the map ---
 ok(!!H?.splitFor, "the split helper is reachable (test hook)");
