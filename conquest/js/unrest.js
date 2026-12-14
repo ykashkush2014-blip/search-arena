@@ -34,8 +34,8 @@ export function usedCityNames(game) {
 // Arabic-Indic digits for the Arabic UI, plain digits for English, so a town
 // label reads naturally in both languages.
 function numberWord(n) {
-  if (getLang() === "en") return String(n);
-  return String(n).replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+  // Western digits in both languages — see tnum() in i18n.js.
+  return String(n);
 }
 
 export function cityName(world, countryId, used) {
@@ -61,7 +61,7 @@ export function cityName(world, countryId, used) {
     }
   }
   // Every name is taken: the list restarts with the lap number appended, so the
-  // second lap is "أنقرة ٢", the third "أنقرة ٣" — never two towns with the
+  // second lap is "أنقرة 2", the third "أنقرة 3" — never two towns with the
   // same label, and never a silent duplicate.
   const lap = Math.floor(tick / pool.length) + 1;
   const name = pool[tick % pool.length];

@@ -53,9 +53,9 @@ for (const lang of ["en", "ar"]) {
   } catch (e) { err = String(e.message || e).slice(0, 200); }
 
   const pops = [...game.nations.values()].flatMap((n) => n.buildings.filter((b) => b.key === "city").map((b) => r.townPop(b, n)));
-  const wrongScript = lang === "en"
-    ? pops.filter((s) => /\u0660-\u0669/.test(s) || /ألف|مليون/.test(s))
-    : pops.filter((s) => /[0-9]/.test(s) || /k$|M$/.test(s));
+  // One numeral system everywhere: Western 0-9 and Latin k/M, in both languages.
+  // Arabic-Indic digits and Arabic units are the defect on either side.
+  const wrongScript = pops.filter((s) => /[\u0660-\u0669]/.test(s) || /ألف|مليون/.test(s));
   const overlaps = seen.filter((a, i) => seen.some((b, j) => j > i && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0));
   const ok = !err && !wrongScript.length && !overlaps.length;
   if (!ok) failed = true;

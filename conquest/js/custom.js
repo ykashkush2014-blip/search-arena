@@ -75,15 +75,17 @@ export function powerTier(n) {
   return POWER_TIERS.find((x) => v <= x.upTo) || POWER_TIERS[POWER_TIERS.length - 1];
 }
 
-// Parse what a player typed ("1,000,000", "١٠٠٠٠٠٠", "1.5m", "500k") into a
+// Parse what a player typed ("1,000,000", "1000000", "1.5m", "500k") into a
 // number. Returns null for something that is not a number at all.
 export function parsePower(raw) {
   if (raw == null) return null;
   let str = String(raw).trim().toLowerCase();
   if (!str) return null;
-  // Arabic-Indic digits, so a player typing on an Arabic keyboard is not told
-  // their number is invalid.
-  str = str.replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  // Arabic-Indic digits are still accepted even though nothing prints them any
+  // more: the HUD shows 50 in every language, but a player with an Arabic
+  // keyboard types ٥٠, and telling him that number is invalid is its own bug.
+  // The floor class is spelled with escapes so it cannot be confused with 0-9.
+  str = str.replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
   let mult = 1;
   if (/[km]$/.test(str)) {
     mult = str.endsWith("m") ? 1000000 : 1000;

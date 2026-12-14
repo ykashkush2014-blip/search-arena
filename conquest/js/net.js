@@ -216,7 +216,7 @@ export class NetClient {
         }
         resolve({ ok, why });
       };
-      const timer = setTimeout(() => finish(false, "لم يستجب خلال ٩ ثوانٍ"), timeout);
+      const timer = setTimeout(() => finish(false, "لم يستجب خلال 9 ثوانٍ"), timeout);
       try {
         ws = new WebSocket(url);
       } catch (e) {
@@ -1050,7 +1050,7 @@ export class NetMirror {
         // `hist {"1":1,"2":1}` is a *correct* map for the Arena: the two halves
         // were merged, so there is exactly one nation per side and the rest of
         // the world is neutral land. The earlier version of this comment blamed
-        // a missing side here for a ١٠٠% reading — the real cause was the HUD
+        // a missing side here for a 100% reading — the real cause was the HUD
         // summing a side that the wire never labels, so the guard lives in
         // updateObjective() now.
       }

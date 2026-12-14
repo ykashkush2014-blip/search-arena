@@ -95,7 +95,7 @@ const opened = await waitFor(() => {
 });
 ok(opened, "  and it opens the arena screen");
 const ratingTxt = doc.getElementById("arena-rating")?.textContent || "";
-ok(/[٠-٩]/.test(ratingTxt), "  the rating is printed in the game's own digits", ratingTxt);
+ok(/[0-9]/.test(ratingTxt), "  the rating is printed in the game's own digits (Western 0-9)", ratingTxt);
 ok(doc.getElementById("arena-title")?.textContent?.length > 0, "  with a rank title", doc.getElementById("arena-title")?.textContent);
 ok(!doc.getElementById("btn-arena-find")?.disabled, "the search button is ready");
 // With no connection the button must say so instead of spinning forever.
@@ -638,7 +638,7 @@ ok(!!raw && JSON.parse(raw).games === p.games, "the rating is saved separately f
       "a joining guest's objective row is painted on arrival, not one frame later",
       `${beforeObj} -> ${objText}`);
     ok(/نصف/.test(goalLabel), "  and its goal label too", goalLabel);
-    ok(/[٠-٩٠-٩]/.test(pctTxt) && pctTxt !== beforePct,
+    ok(/[0-9]/.test(pctTxt) && pctTxt !== beforePct,
       "  with a live number, not the page's default", `${beforePct} -> ${pctTxt}`);
     ok(!/^(١٠٠|100)%/.test(pctTxt),
       "  and not a full bar at kick-off, which reads as an already-won match", pctTxt);

@@ -111,7 +111,7 @@ export function makeCandidate(seed, role, countryName = "") {
   const first = FIRST_NAMES[lang][Math.floor(r() * FIRST_NAMES[lang].length) % FIRST_NAMES[lang].length];
   const family = FAMILY_NAMES[lang][Math.floor(r() * FAMILY_NAMES[lang].length) % FAMILY_NAMES[lang].length];
   // Expertise is rounded to 5 so the numbers on screen look deliberate rather
-  // than random: "٧٥٪" reads like a rating, "٧٣.٤٪" reads like noise.
+  // than random: "75٪" reads like a rating, "73.4٪" reads like noise.
   const expertise = 10 + Math.round((r() * 90) / 5) * 5;
   const salary = salaryFor(expertise);
   return {

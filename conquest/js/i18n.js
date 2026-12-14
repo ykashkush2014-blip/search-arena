@@ -101,14 +101,14 @@ export function t(ar, vars) {
     if (back) return back;
   }
   // Arabic is the source language, so in Arabic mode the string is returned as
-  // written and never passed through the fold — except for its digits, which
-  // must be Arabic-Indic whatever the caller typed.
+  // written. Its digits stay Western whatever the caller typed: numbers are not
+  // translated (see tnum).
   if (lang !== "en") {
     let out = key;
     if (vars) {
       out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
     }
-    return arabicDigits(out);
+    return foldDigits(out);
   }
   let out = translateCore(key);
   if (vars) {
@@ -118,26 +118,31 @@ export function t(ar, vars) {
   return out;
 }
 
-// Numbers are copy too: an Arabic-Indic "١٢٣" inside an English sentence is
-// the same bug as an Arabic word. Every formatter that localises digits must
-// ask here so English mode always prints 0-9.
+// Numbers are not copy: they are the same in every language.
+//
+// The game used to print Arabic-Indic digits (0123456789) on the Arabic screen.
+// The player asked for the opposite, and explicitly: "50 in every language, not
+// 50". Digits are read the same everywhere and are the one part of the HUD a
+// player can copy, compare and type back — so they stay 0-9 in Arabic and in
+// English alike. Only words are translated.
 export function tnum(n) {
-  const v = Math.round(Number(n) || 0);
-  return lang === "en" ? String(v) : String(v).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+  return String(Math.round(Number(n) || 0));
 }
 
 // Translate a value that may already be English: used for fields that come
 // from game data in both languages (nations) and for labels we get from the
 // server. Anything unknown passes straight through.
 // Arabic-Indic digits are copy: an English screen must read "1200", never
-// "١٢٠٠", and a number formatted for Arabic must not survive a switch back.
+// "1200", and a number formatted for Arabic must not survive a switch back.
 export function foldDigits(text) {
   return String(text ?? "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
 
-// 0-9 → ٠-٩. The mirror of foldDigits, for Arabic mode.
+// Kept as a public name because callers import it, but it no longer rewrites
+// anything: digits are not localised any more (see tnum above). Anything that
+// still wants Western digits out of older data should go through foldDigits().
 export function arabicDigits(text) {
-  return String(text ?? "").replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
+  return String(text ?? "");
 }
 
 export function tBack(text) {
@@ -163,7 +168,7 @@ const RULES = [
 ];
 
 const PATTERNS = [
-  // --- dates: "٣٠٠٠ ق.م" → "3000 BCE", "١٢٠٠ م" → "1200 CE" (whole node only)
+  // --- dates: "3000 ق.م" → "3000 BCE", "1200 م" → "1200 CE" (whole node only)
   [/^(.+) ق\.م$/, (m) => `${m[1]} BCE`],
   [/^(.+) م$/, (m) => `${m[1]} CE`],
   // An era label with its date in brackets: the head is translated by the
@@ -368,10 +373,10 @@ function translateCore(text) {
   if (!core) return core;
   // One exit path for the digit rule: whatever produced the English — the
   // dictionary, a sentence pattern, a run-by-run pass — an English string must
-  // not carry Arabic-Indic digits ("Your land: ١٢٠٠ cells" is the same bug as
+  // not carry Arabic-Indic digits ("Your land: 1200 cells" is the same bug as
   // an Arabic word in English mode).
   const out = translateCoreRaw(core);
-  // English copy never shows Arabic-Indic digits: "Your land: ٣٠٠ cells" is
+  // English copy never shows Arabic-Indic digits: "Your land: 300 cells" is
   // the same bug as an Arabic word in English mode, and this is the single
   // exit point where every path out of the translator can be caught.
   return lang === "en" ? foldDigits(out) : out;
@@ -391,7 +396,7 @@ function translateWhole(core) {
   const hit = EN[core]; // exact dictionary entry wins
   if (hit !== undefined) return hit;
   // The same sentence with ASCII digits may be in the table: Arabic mode
-  // formats numbers as ١٢٠٠, the English table only holds 1200.
+  // formats numbers as 1200, the English table only holds 1200.
   const folded = foldDigits(core);
   if (folded !== core && EN[folded] !== undefined) return EN[folded];
   // Trailing punctuation is copy too, and the dictionary cannot hold every
@@ -454,14 +459,14 @@ function reversePatterns(text) {
 
 // A maximal run of Arabic characters, with the punctuation those runs actually
 // carry (a label ending in a colon, a quote inside a sentence).
-// A run also swallows a bracketed date tail — "العصور القديمة (٣٠٠٠ ق.م)" is
+// A run also swallows a bracketed date tail — "العصور القديمة (3000 ق.م)" is
 // one label, and translating only the words around the brackets left the era
 // names Arabic in English mode.
 const AR = "[\\u0600-\\u06FF]";
 const RUN = new RegExp(
   AR +
     "[\\u0600-\\u06FF\\s\\u060C\\u061B\\u061F«»…:؛،!?\\-–—]*" +
-    // an optional bracketed tail, which may start with digits: "(٣٠٠٠ ق.م)"
+    // an optional bracketed tail, which may start with digits: "(3000 ق.م)"
     "(\\([\\s\\d\\u0660-\\u0669.,\\u0600-\\u06FF\\u060C\\u061B\\u061F.\\-–—]*\\))?",
   "g"
 );

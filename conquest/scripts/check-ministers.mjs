@@ -107,7 +107,7 @@ const p = game.player();
   ok(/[\u0600-\u06FF]/.test(offered.querySelector(".min-name")?.textContent || ""),
     "  with a real name", offered.querySelector(".min-name")?.textContent);
   const sub = offered.querySelector(".min-sub")?.textContent || "";
-  ok(/خبرة/.test(sub) && /[٠-٩]/.test(sub), "  his expertise is stated", sub);
+  ok(/خبرة/.test(sub) && /[0-9]/.test(sub), "  his expertise is stated", sub);
   ok(!!offered.querySelector(".min-effect"), "  and what he does for you", offered.querySelector(".min-effect")?.textContent);
   ok(/ذهب/.test(offered.querySelector(".min-pay")?.textContent || ""), "  and his salary", offered.querySelector(".min-pay")?.textContent?.replace(/\s+/g, " "));
   ok(!!offered.querySelector(".min-face")?.textContent?.trim(), "  and a portrait", offered.querySelector(".min-face")?.textContent);

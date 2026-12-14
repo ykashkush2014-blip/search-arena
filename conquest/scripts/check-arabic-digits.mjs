@@ -1,4 +1,11 @@
-// In Arabic, every number on the screen must be Arabic.
+// Numbers are 0-9 in every language — Arabic included.
+//
+// This gate was written the other way round a round ago, on the assumption that
+// an Arabic screen should print Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩). The player
+// corrected it explicitly: "I do not want ٥٠, I want 50 in every language".
+// Digits are not words; they are the one part of the HUD a player can read,
+// copy and type back. So this now asserts the OPPOSITE: no Arabic-Indic digit
+// may appear anywhere, in Arabic or English, in the raw HTML or after boot.
 //
 // Reported from a screenshot: the objective row read "الهدف: 50% من الأرض" and
 // "قوة الهجوم 50%" — Latin digits and a Latin percent sign inside Arabic copy,
@@ -62,7 +69,7 @@ async function page() {
 }
 
 const arabic = /[\u0600-\u06FF]/;
-const western = /[0-9]/;
+const western = /[\u0660-\u0669]/;   // the forbidden class now: Arabic-Indic
 // Text that legitimately keeps ASCII: key hints (R, Q/E, Shift), version stamps,
 // room codes the player types, and the "k/M/B" of the ENGLISH locale only.
 const allowed = /^(R|Q\/E|Shift|E|Ctrl)$/;
@@ -81,7 +88,7 @@ function scan(doc, label) {
       bad.push(`${el.id ? "#" + el.id : el.className || el.nodeName}: "${tx.slice(0, 70)}"`);
     }
   }
-  ok(bad.length === 0, `${label}: no Arabic text with Western digits`, bad.slice(0, 3).join(" | "));
+  ok(bad.length === 0, `${label}: no Arabic-Indic digits in any language`, bad.slice(0, 3).join(" | "));
   return bad.length;
 }
 
@@ -124,7 +131,7 @@ function scan(doc, label) {
     for (let c = node.firstChild; c; c = c.nextSibling) walk(c);
   };
   walk(doc.body);
-  ok(bad.length === 0, "the raw HTML ships Arabic digits, before any script runs", bad.slice(0, 4).join(" | "));
+  ok(bad.length === 0, "the raw HTML ships 0-9, before any script runs", bad.slice(0, 4).join(" | "));
 }
 
 // 3. the HUD formatters themselves
@@ -139,7 +146,7 @@ function scan(doc, label) {
     const tx = el.textContent || "";
     if (western.test(tx)) { bad++; console.log(`FAIL  #${id} still shows ${JSON.stringify(tx)}`); }
   }
-  ok(bad === 0, "every HUD readout uses Arabic-Indic digits");
+  ok(bad === 0, "every HUD readout uses 0-9");
 }
 
 // 3. a live ranked match, guest side
@@ -169,7 +176,7 @@ function scan(doc, label) {
   const feedBad = [...doc.querySelectorAll("#feed .fi")]
     .map((e) => e.textContent)
     .filter((tx) => arabic.test(tx) && western.test(tx));
-  ok(feedBad.length === 0, "the battle feed is fully Arabic", feedBad[0] || "");
+  ok(feedBad.length === 0, "the battle feed carries 0-9", feedBad[0] || "");
 
   // the panels a player opens mid-match
   for (const id of ["btn-research", "btn-diplo"]) {
@@ -182,5 +189,5 @@ function scan(doc, label) {
 }
 
 ok(errors.length === 0, "no uncaught errors", errors[0] || "");
-console.log(failures === 0 ? "arabic digits clean" : `${failures} FAILED`);
+console.log(failures === 0 ? "western digits clean" : `${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

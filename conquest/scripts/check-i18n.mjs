@@ -109,16 +109,14 @@ async function inMatch(from, to) {
   // shortcut, a room code — so those are named rather than pattern-matched.
   const lang2 = to || from;
   if (lang2 === "ar") {
-    const ALLOW = [/^\d{1,2}:\d{2}$/];              // clock
+    // Digits are Western 0-9 in every language, Arabic included; Arabic-Indic
+    // numerals are the defect on either side of the switch.
     for (const el of doc.querySelectorAll("body *")) {
       if (el.children.length) continue;
       let s2 = (el.textContent || "").trim();
       if (!s2 || s2.length > 40) continue;
-      if (/\.(hk|id)$/.test(el.className || "")) continue;   // key hints
-      if (ALLOW.some((re) => re.test(s2))) continue;
-      if (!/[0-9]/.test(s2)) continue;
-      if (/[٠-٩]/.test(s2)) continue;         // already Arabic-Indic
-      bad.push(`Latin digits in Arabic: ${el.id ? "#" + el.id : String(el.className).split(" ")[0] || el.tagName}=${JSON.stringify(s2)}`);
+      if (!/[\u0660-\u0669]/.test(s2)) continue;
+      bad.push(`Arabic-Indic digits in Arabic: ${el.id ? "#" + el.id : String(el.className).split(" ")[0] || el.tagName}=${JSON.stringify(s2)}`);
     }
   }
   win.close();

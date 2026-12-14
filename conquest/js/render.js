@@ -3,7 +3,7 @@
 // explosions, attack fronts and labels. Deliberately avoids per-cell fillRect
 // calls so a 1.8M-cell map stays smooth.
 import { BUILDING_BY_KEY } from "./data.js";
-import { getLang, t, arabicDigits } from "./i18n.js";
+import { getLang, t } from "./i18n.js";
 import { FLAG_SHEET, FLAG_SHEET_SIZE, FLAG_TILE, FLAG_INDEX, unpackFlags } from "./flags.js";
 
 const OCEAN_DEEP = [13, 24, 39];
@@ -1193,11 +1193,8 @@ export class Renderer {
     h = (h ^ (h >>> 15)) >>> 0;
     const vary = 0.55 + ((h % 1000) / 1000) * 0.8;
     const k = Math.round(base * vary * (1 + (lvl - 1) * 0.62));
-    // the map is bilingual: digits and the unit both follow the UI language,
-    // so an Arabic map reads "٨٦ ألف" and an English one "86k"
-    if (getLang() === "ar") {
-      return k >= 1000 ? `${arabicDigits((k / 1000).toFixed(1))} مليون` : `${arabicDigits(String(k))} ألف`;
-    }
+    // Digits and unit are identical in both languages — Western 0-9 and Latin
+    // k/M ("86k", never "86 ألف"). A mixed-script readout is the defect.
     return k >= 1000 ? (k / 1000).toFixed(1) + "M" : k + "k";
   }
 
@@ -1565,7 +1562,7 @@ export class Renderer {
         (this._badges || (this._badges = [])).push({ x, y: y + fy, half: fw / 2, h: fh, above: true });
       }
       if (rank) {
-        const num = getLang() === "ar" ? arabicDigits(String(rank)) : String(rank);
+        const num = String(rank);   // Western 0-9 in both languages
         const bs = Math.max(11, Math.min(19, zoom * 2.5));
         ctx.font = `800 ${Math.round(bs * 0.78)}px "Cairo", "Tajawal", system-ui, sans-serif`;
         ctx.textAlign = "center";

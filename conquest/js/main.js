@@ -46,7 +46,7 @@ import {
 } from "./arenaui.js";
 import { ArenaRoom } from "./arenaroom.js";
 import { makeCandidate, salaryFor, cabinetEffects, cabinetSummary } from "./ministers.js";
-import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage, arabicDigits } from "./i18n.js";
+import { t, tBack, setLang, getLang, loadLang, translateDom, watchDom, unwatchDom, registerNationNames, hasSavedLanguage } from "./i18n.js";
 import {
   initCrazyGames,
   getSettings,
@@ -73,27 +73,25 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 // Every number the HUD prints goes through here or arNum, so the interface has
 // one numeral system in each language. `fmt` used to return Latin digits and a
-// Latin "k", which is why the top bar read "+٢٢٤/ث" beside a panel reading
-// "٤٦٠٩٩ خلية" — the two-numeral-system report.
+// Latin "k", which is why the top bar read "+224/ث" beside a panel reading
+// "46099 خلية" — the two-numeral-system report.
 // Every number on the HUD, short form.
 //
-// The suffixes used to be Latin in both languages: an Arabic screen read "٧.٣ك"
-// and "١.٢M" — Arabic-Indic digits welded to an English letter, which is neither
+// The suffixes used to be Latin in both languages: an Arabic screen read "7.3ك"
+// and "1.2M" — Arabic-Indic digits welded to an English letter, which is neither
 // language. The digits were localised and the unit was not. Arabic now gets Arabic
 // units, and the decimal separator is the Arabic one (٫), so a value reads as one
 // number instead of two scripts sharing a line.
 const fmt = (n) => {
   n = Math.round(n || 0);
   const en = getLang() === "en";
-  const dec = (v, places) => {
-    const out = v.toFixed(places);
-    return en ? out : out.replace(/\./g, "٫");
-  };
-  const unit = (short, long) => (en ? short : long);
-  if (Math.abs(n) >= 1e9) return arNum(dec(n / 1e9, 2)) + unit("B", " مليار");
-  if (Math.abs(n) >= 1e6) return arNum(dec(n / 1e6, 2)) + unit("M", " مليون");
-  if (Math.abs(n) >= 1e4) return arNum(dec(n / 1e3, 0)) + unit("k", " ألف");
-  if (Math.abs(n) >= 1e3) return arNum(dec(n / 1e3, 1)) + unit("k", " ألف");
+  // Suffixes are Latin in both languages, like the digits: "6.4k", not "6٫4 ألف".
+  // A mixed string was the previous complaint; the answer the player chose is
+  // Western throughout rather than Arabic units with Western digits.
+  if (Math.abs(n) >= 1e9) return arNum((n / 1e9).toFixed(2)) + "B";
+  if (Math.abs(n) >= 1e6) return arNum((n / 1e6).toFixed(2)) + "M";
+  if (Math.abs(n) >= 1e4) return arNum((n / 1e3).toFixed(0)) + "k";
+  if (Math.abs(n) >= 1e3) return arNum((n / 1e3).toFixed(1)) + "k";
   return arNum(n);
 };
 // Percentages go through arNum like every other number on the HUD. This one
@@ -125,10 +123,14 @@ const matchName = (c, q) => {
   );
 };
 
-const ARABIC = "٠١٢٣٤٥٦٧٨٩";
+const ARABIC = "0123456789";
 // Arabic-Indic digits are an Arabic-mode nicety; English mode keeps 0-9 so the
 // numbers match the rest of the sentence.
-const arNum = (n) => (getLang() === "ar" ? String(n).replace(/\d/g, (d) => ARABIC[+d]) : String(n));
+// Digits are never localised — not even in Arabic. The player asked for "50 in
+// every language, not 50": a number is the same token in both scripts. This keeps
+// the name so every call site stays readable, and keeps the promise that every
+// HUD number passes through one place.
+const arNum = (n) => String(n);
 
 // ------------------------------------------------------------- persistence ---
 
@@ -254,13 +256,13 @@ function buildMenu() {
       id: "world",
       ar: t("فتح العالم"),
       ico: "🌍",
-      desc: t("اختر أي دولة من ٢٣٦ دولة على خريطة العالم وابدأ من حدودها الحقيقية."),
+      desc: t("اختر أي دولة من 236 دولة على خريطة العالم وابدأ من حدودها الحقيقية."),
     },
     {
       id: "history",
       ar: t("الحملات التاريخية"),
       ico: "📜",
-      desc: t("٧ حملات: الإسكندر، روما، جنكيز خان، القسطنطينية، العالم الجديد، بريطانيا، نابليون."),
+      desc: t("7 حملات: الإسكندر، روما، جنكيز خان، القسطنطينية، العالم الجديد، بريطانيا، نابليون."),
     },
     {
       id: "custom",
@@ -324,10 +326,10 @@ function buildMenu() {
 // shown on the menu so the player can change it deliberately rather than
 // stumble into one.
 const PROFESSIONS = [
-  { id: "builder", ar: t("بنّاء"), ico: "🏗️", desc: t("خصم ١٢% على كل بناء وترقية — إمبراطورية تُبنى بسرعة.") },
-  { id: "trader", ar: t("تاجر"), ico: "⚖️", desc: t("+١٥% دخل ذهب، وأجور أعلى تكلّفك أقل.") },
-  { id: "general", ar: t("قائد"), ico: "⚔️", desc: t("+١٠% قوة هجوم، وتجنيد أسرع ١٠%.") },
-  { id: "diplomat", ar: t("سياسي"), ico: "🕊️", desc: t("الهدنة أسهل، والناس أرضى: +٦ سعادة دائمة.") },
+  { id: "builder", ar: t("بنّاء"), ico: "🏗️", desc: t("خصم 12% على كل بناء وترقية — إمبراطورية تُبنى بسرعة.") },
+  { id: "trader", ar: t("تاجر"), ico: "⚖️", desc: t("+15% دخل ذهب، وأجور أعلى تكلّفك أقل.") },
+  { id: "general", ar: t("قائد"), ico: "⚔️", desc: t("+10% قوة هجوم، وتجنيد أسرع 10%.") },
+  { id: "diplomat", ar: t("سياسي"), ico: "🕊️", desc: t("الهدنة أسهل، والناس أرضى: +6 سعادة دائمة.") },
 ];
 
 function professionOf() {
@@ -442,7 +444,7 @@ function roomNet() {
 }
 
 // A generated name has to match the UI language, and it is stored, so it
-// outlives the moment it was made: an Arabic "لاعب-٩٥٢" showed up in the
+// outlives the moment it was made: an Arabic "لاعب-952" showed up in the
 // English build and stayed in the name field forever. Generated names are
 // therefore remembered separately from typed ones — a real name the player
 // typed is never replaced, but a generated one is regenerated when the
@@ -489,7 +491,7 @@ async function openOnlineHome() {
   $("#online-lobby").hidden = true;
   // Show the name the player will appear under, not an empty box: the lobby,
   // the room list and the chat all use it, and an empty field was filled with a
-  // generated name later — which is how "لاعب-٩٥٢" ended up on screen in the
+  // generated name later — which is how "لاعب-952" ended up on screen in the
   // English build. Generated here, once, in the current language.
   const savedName = profile.settings.name || "";
   if (!savedName || (looksGenerated(savedName) && !nameMatchesLanguage(savedName))) {
@@ -1165,7 +1167,7 @@ function buildingDesc(def) {
 
 function goalLabel(g) {
   const key =
-    g === 0.3 ? "الهدف: ٣٠% — حملة سريعة" : g === 0.75 ? "الهدف: ٧٥% — سيطرة كاملة" : "الهدف: ٥٠% — فتح العالم";
+    g === 0.3 ? "الهدف: 30% — حملة سريعة" : g === 0.75 ? "الهدف: 75% — سيطرة كاملة" : "الهدف: 50% — فتح العالم";
   return t(key);
 }
 
@@ -1298,17 +1300,17 @@ function renderCountryCard(id) {
   card.innerHTML = `
     <button class="card-close" id="card-close">✕</button>
     <div class="cc-head">
-      <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"><canvas width="٨٤" height="٥٦" data-flag="${escapeHtml(c.iso || "")}"></canvas></div>
-      <div><h٣>${escapeHtml(nationName(c))}</h٣><small>${c.iso || "—"} • ${t("{n} خلية", { n: arNum(c.cells.toLocaleString("en")) })}</small></div>
+      <div class="cc-flag" style="background:rgb(${col.r},${col.g},${col.b})"><canvas width="84" height="56" data-flag="${escapeHtml(c.iso || "")}"></canvas></div>
+      <div><h3>${escapeHtml(nationName(c))}</h3><small>${c.iso || "—"} • ${t("{n} خلية", { n: arNum(c.cells.toLocaleString("en")) })}</small></div>
     </div>
     <div class="diff-row"><span>${t("الصعوبة")}</span><span class="stars">${"★".repeat(c.difficulty)}${"☆".repeat(5 - c.difficulty)}</span></div>
     <div class="stat-grid">
       <div class="stat"><b>${arNum(c.cells)}</b><small>${t("مساحة (خلية)")}</small></div>
       <div class="stat"><b>${arNum(neigh.length)}</b><small>${t("عدد الجيران")}</small></div>
-      <div class="stat"><b>${(getLang() === "en" ? String(Math.round(c.area)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : arabicDigits(String(Math.round(c.area))).replace(/\B(?=(\d{3})+(?!\d))/g, "٬"))}</b><small>${t("كم² تقريبًا")}</small></div>
+      <div class="stat"><b>${String(Math.round(c.area)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}</b><small>${t("كم² تقريبًا")}</small></div>
       <div class="stat"><b>${eraLabel(app.era)}</b><small>${t("العصر")}</small></div>
     </div>
-    <div class="cc-sub" style="font-size:١١.٥px;color:var(--muted);margin-bottom:٤px">الجيران:</div>
+    <div class="cc-sub" style="font-size:11.5px;color:var(--muted);margin-bottom:4px">الجيران:</div>
     <div class="neigh-list">${
       neigh.length ? neigh.map((n) => `<span class="chip">${escapeHtml(nationName(n))}</span>`).join("") : `<span class="chip">${t("جزيرة — لا حدود برية")}</span>`
     }</div>
@@ -1442,7 +1444,7 @@ function ensureCampaignModal() {
   if (campaignModal) return campaignModal;
   campaignModal = document.createElement("div");
   campaignModal.className = "modal";
-  campaignModal.innerHTML = `<div class="modal-card"><header><h٣>الحملة</h٣><button class="icon-btn" data-close>✕</button></header><div id="camp-body"></div></div>`;
+  campaignModal.innerHTML = `<div class="modal-card"><header><h3>الحملة</h3><button class="icon-btn" data-close>✕</button></header><div id="camp-body"></div></div>`;
   $("#app").appendChild(campaignModal);
   campaignModal.querySelector("[data-close]").onclick = () => {
     campaignModal.hidden = true;
@@ -1473,9 +1475,9 @@ function chooseCampaign(id) {
   card.classList.remove("collapsed");
   card.innerHTML = `
     <button class="card-close" id="card-close">✕</button>
-    <h٣ style="margin:٠ ٠ ٤px">${campName(camp)}</h٣>
+    <h3 style="margin:0 0 4px">${campName(camp)}</h3>
     <small style="color:var(--muted)">${camp.en} • ${camp.year} • ${ERAS[camp.era].ar}</small>
-    <p style="font-size:١٢.٥px;line-height:١.٧;color:var(--muted)">${t(camp.arBlurb)}</p>
+    <p style="font-size:12.5px;line-height:1.7;color:var(--muted)">${t(camp.arBlurb)}</p>
     <div class="stat-grid">
       <div class="stat"><b>${arNum(camp.include.length)}</b><small>${t("دولة تبدأ معك")}</small></div>
       <div class="stat"><b>${camp.goal * 100}%</b><small>${t("الهدف الأرضي")}</small></div>
@@ -1892,8 +1894,8 @@ function renderCustomCard(cells) {
   const startCap = power;
   card.innerHTML = `
     <div class="cc-head">
-      <span class="cc-flag"><canvas id="custom-card-flag" width="٨٤" height="٥٦"></canvas></span>
-      <div><h٣>${escapeHtml(getLang() === "en" ? nation.name : nation.ar)}</h٣>
+      <span class="cc-flag"><canvas id="custom-card-flag" width="84" height="56"></canvas></span>
+      <div><h3>${escapeHtml(getLang() === "en" ? nation.name : nation.ar)}</h3>
         <small>${escapeHtml(nation.iso)} • ${t("{n} خلية", { n: arNum(cells.length.toLocaleString("en")) })}</small></div>
     </div>
     <div class="stat-grid">
@@ -1903,7 +1905,7 @@ function renderCustomCard(cells) {
       <div class="stat"><b>${getLang() === "en" ? tier.en : t(tier.ar)}</b><small>${t("التقييم")}</small></div>
     </div>
     <p class="cp-hint">${t("سقف الجيش عند البداية: {n}", { n: arNum(Math.round(startCap)) })}</p>
-    <div class="cc-sub" style="font-size:١١.٥px;color:var(--muted);margin-bottom:٤px">${t("الجيران:")}</div>
+    <div class="cc-sub" style="font-size:11.5px;color:var(--muted);margin-bottom:4px">${t("الجيران:")}</div>
     <div class="neigh-list">${
       neigh.length
         ? neigh.slice(0, 14).map((c) => `<span class="chip">${escapeHtml(nationName(c))}</span>`).join("")
@@ -2780,9 +2782,9 @@ function mountLessonExercise(host, page, done) {
       renderer.lessonFX.tone = mood;
       panel.innerHTML = `
         <label>${t("الضرائب")} <b>${arNum(st.tax * 10)}%</b></label>
-        <input type="range" class="range" id="lp-tax" min="٠" max="١٠" value="${st.tax}" />
+        <input type="range" class="range" id="lp-tax" min="0" max="10" value="${st.tax}" />
         <label>${t("أجور العمال")} <b>${arNum(st.wages * 10)}%</b></label>
-        <input type="range" class="range" id="lp-wages" min="٠" max="١٠" value="${st.wages}" />
+        <input type="range" class="range" id="lp-wages" min="0" max="10" value="${st.wages}" />
         <div class="lp-out">
           <span>${t("دخل النقود")}: <b>${t("×")}${goldMult().toFixed(2)}</b></span>
           <span class="${mood < 35 ? "bad" : mood > 70 ? "good" : ""}">${t("سعادة الشعب")}: <b>${arNum(mood)}%</b></span>
@@ -2816,7 +2818,7 @@ function mountLessonExercise(host, page, done) {
       const pctMood = Math.max(0, Math.min(100, Math.round(mood)));
       panel.innerHTML = `
         <label>${t("الضرائب")} <b>${arNum(tax * 10)}%</b></label>
-        <input type="range" class="range" id="lr-tax" min="٠" max="١٠" value="${tax}" />
+        <input type="range" class="range" id="lr-tax" min="0" max="10" value="${tax}" />
         <div class="lp-out">
           <span>${t("سعادة الشعب")}: <b class="${pctMood < 30 ? "bad" : ""}">${arNum(pctMood)}%</b></span>
           <span class="lp-status ${phase === "revolt" ? "bad" : phase === "fixed" ? "good" : ""}">${
@@ -3920,7 +3922,7 @@ function updateHud(force) {
   // This became reachable when the guest mirror started carrying `campGoal` (it
   // needs it for checkGoal, or its own simulation ends at "own 50% of the land"
   // on the first tick). With `campGoal` set, this branch took priority and the
-  // guest's bar read ٥٠% for a half that had not been touched, while
+  // guest's bar read 50% for a half that had not been touched, while
   // `arenaRule` said 0%. The daily mission is the one that uses the camp ratio.
   const rankedRule = !!game.arena && !!game.arenaRule;
   if (campGoal && !rankedRule) {
@@ -3961,7 +3963,7 @@ function updateHud(force) {
   }
   // Two-camp matches are won by TAKING the other half, so the bar has to measure
   // progress toward that, not how much of your own half you have left. Walking
-  // into a ranked match showed a full gold bar and ١٠٠% — true (nothing had been
+  // into a ranked match showed a full gold bar and 100% — true (nothing had been
   // taken yet) and completely misread as "already won". The number stays the
   // same quantity the rule decides on, inverted: 0% = your half untouched,
   // 100% = his half gone.
@@ -4007,13 +4009,13 @@ function updateHud(force) {
   // The two-camp rules, stated where the player is already looking.
   //
   // This block used to print the DAILY MISSION wording for every duel, so a
-  // ranked Arena match announced "مهمة اليوم" and "حد البناء: ١١" — neither of
+  // ranked Arena match announced "مهمة اليوم" and "حد البناء: 11" — neither of
   // which is true of a ranked match — directly above an objective row that said
   // "take his half". Two contradictory descriptions of the same match, on
   // screen at once.
   //
   // It also printed `camps.my.cells`, the halves as they were at kick-off, so
-  // the sentence "نصفك ٥٠% ضد نصف الخصم" never moved for the whole match while
+  // the sentence "نصفك 50% ضد نصف الخصم" never moved for the whole match while
   // the land underneath it changed hands. A frozen scoreboard beside a live
   // objective row is what made the panel look broken.
   const mission = $("#obj-mission");
@@ -4043,7 +4045,7 @@ function updateHud(force) {
       // A ranked match must not restate the objective row in different words: the
       // row above already says "take his half" and carries the live number, so
       // this line adds only what the row cannot — the continent and the fact
-      // that it is rated and has no truce. Printing "نصفك ٥٠% ضد نصف الخصم" here
+      // that it is rated and has no truce. Printing "نصفك 50% ضد نصف الخصم" here
       // as well, from kick-off values, is what put a frozen 50/50 scoreboard
       // directly under a live objective on the reported screenshot.
       if (ranked) {
@@ -4153,7 +4155,7 @@ function advisorLine(game, p, wars, allies) {
     return {
       tone: "bad",
       icon: "✊",
-      text: t("إضراب في الشوارع: الإنتاج والبناء متوقفان جزئيًا. ادفع الأجور ({c} ◈) أو ارفع سعادته فوق ٣٠%.", {
+      text: t("إضراب في الشوارع: الإنتاج والبناء متوقفان جزئيًا. ادفع الأجور ({c} ◈) أو ارفع سعادته فوق 30%.", {
         c: fmt(game.calmCost(p)),
       }),
     };
@@ -4321,9 +4323,9 @@ function updatePolicies(p, game, force) {
 }
 
 const TIPS = [
-  t("ابنِ مصنعًا ومدينة في أول ٣٠ ثانية."),
-  t("شريط قوة الهجوم ٥٠% يكفي غالبًا — لا ترسل كل جيشك."),
-  t("المخبأ يبطئ الهجوم على حدودك ٩% لكل مستوى."),
+  t("ابنِ مصنعًا ومدينة في أول 30 ثانية."),
+  t("شريط قوة الهجوم 50% يكفي غالبًا — لا ترسل كل جيشك."),
+  t("المخبأ يبطئ الهجوم على حدودك 9% لكل مستوى."),
   t("اضغط Shift على مبنى لترقيته للمستوى التالي."),
   t("ميناء يفتح الغزو البحري لأي ساحل في العالم."),
   t("أهدِ الذهب لجارك ليبقى محايدًا أطول."),
@@ -4453,7 +4455,7 @@ export function feedLine(game, f) {
   const a = label(f.nation);
   const d = label(f.defender);
   if (!a || !d) return f.text;
-  // The number is copy, so in Arabic mode it arrives as ٠-٩. Match either form —
+  // The number is copy, so in Arabic mode it arrives as 0-9. Match either form —
   // a digits-only pattern silently dropped the amount from every Arabic line.
   const lost = typeof f.text === "string" ? f.text.match(/\(\+([\d\u0660-\u0669]+) /) : null;
   const amount = lost ? lost[1] : "";
@@ -4687,7 +4689,7 @@ function updateTab() {
       .join("");
     body.insertAdjacentHTML(
       "beforeend",
-      `<div class="mil-actions" style="margin-top:٦px">${warChips || '<span class="hint">لا حروب مفتوحة حاليًا</span>'}</div>`
+      `<div class="mil-actions" style="margin-top:6px">${warChips || '<span class="hint">لا حروب مفتوحة حاليًا</span>'}</div>`
     );
     body.querySelectorAll("[data-focus]").forEach((b) => {
       b.onclick = () => {
@@ -4723,7 +4725,7 @@ function updateTab() {
         <div class="mil-box"><b>${ports}</b><small>موانئ</small></div>
         <div class="mil-box"><b>${p.stats.naval}</b><small>غزوات بحرية</small></div>
         <div class="mil-box"><b>${fmt(p.army * game.attackFraction)}</b><small>قوة الإنزال</small></div>
-        ${ports ? "" : '<div class="mil-box" style="border-color:#6a4a4a"><b style="color:#ffb4ae">مغلق</b><small>ابنِ ميناء (٤)</small></div>'}
+        ${ports ? "" : '<div class="mil-box" style="border-color:#6a4a4a"><b style="color:#ffb4ae">مغلق</b><small>ابنِ ميناء (4)</small></div>'}
       </div>
       ${
         ports
@@ -5159,7 +5161,7 @@ function updateTooltip(clientX, clientY, cell) {
   const rel = p && owner !== p.id ? game.relationLabel(p, n) : null;
   const b = n.buildings.find((bb) => bb.cell === cell);
   tt.innerHTML = `
-    <h٤><i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b});display:inline-block"></i> ${n.ar}</h٤>
+    <h4><i class="swatch" style="background:rgb(${n.def.color.r},${n.def.color.g},${n.def.color.b});display:inline-block"></i> ${n.ar}</h4>
     <div class="tt-row"><span>الجيش</span><b>${fmt(n.army)}</b></div>
     <div class="tt-row"><span>الأرض</span><b>${fmt(n.cells)}</b></div>
     ${rel ? `<div class="tt-row"><span>العلاقة</span><b>${
@@ -5214,9 +5216,9 @@ function updateResearch() {
     const cost = game.researchCost(r.key, p);
     const pips = Array.from({ length: 5 }, (_, i) => `<i class="${i < lvl ? "on" : ""}"></i>`).join("");
     return `<div class="tech">
-      <h٤>${r.icon} ${r.ar}</h٤>
+      <h4>${r.icon} ${r.ar}</h4>
       <div class="pips">${pips}</div>
-      <p>${t(r.descAr)} (${t("المستوى")} ${lvl}/٥)</p>
+      <p>${t(r.descAr)} (${t("المستوى")} ${lvl}/5)</p>
       <button data-tech="${r.key}" ${lvl >= 5 ? "disabled" : ""}>${lvl >= 5 ? t("مكتمل") : `${t("ترقية")} • ${cost} ✦`}</button>
     </div>`;
   }).join("");
@@ -5845,9 +5847,9 @@ function toast(text, kind) {
 
 function howTo() {
   $("#howto-body").innerHTML = `
-    <h٤>${t("الفكرة")}</h٤>
+    <h4>${t("الفكرة")}</h4>
     <p>${t("تبدأ بدولة حقيقية بحدودها الحقيقية. الهدف: السيطرة على نسبة من الأرض قبل أن تقوم دول أخرى بذلك.")}</p>
-    <h٤>${t("البداية")}</h٤>
+    <h4>${t("البداية")}</h4>
     <ul>
       <li>${t("أول 25 ثانية هدنة: ابنِ مدنًا ومصانع قبل أن تبدأ الحرب.")}</li>
       <li>${t("الدول الأخرى تقاتل بعضها دائمًا، وتهاجمك أحيانًا حتى دون استفزاز — لكن ليس في الدقيقة الأولى، وبقوة أكبر منك. أول هجوم تشنّه على دولة يجعلها وحلفاءها يردّون فورًا.")}</li>
@@ -5856,7 +5858,7 @@ function howTo() {
       <li><code>Shift</code> ${t("+ سحب يرسم مستطيلًا ويبني فيه كله دفعة واحدة.")}</li>
       <li>${t("كل مبنى من النوع نفسه يرفع سعر التالي: المدينة الأولى أرخص من الخامسة. البطاقة تُظهر السعر الحالي ونسبة الغلاء، فابنِ ما تحتاجه فعلًا بدل صفٍّ من عشرين.")}</li>
     </ul>
-    <h٤>${t("الهجوم")}</h٤>
+    <h4>${t("الهجوم")}</h4>
     <ul>
       <li>${t("اضغط على دولة مجاورة مرة لتحديدها، ومرتين لبدء الهجوم (أو زر الهجوم).")}</li>
       <li>${t("شريط «قوة الهجوم» يحدد كم من جيشك يشارك في كل هجوم.")}</li>
@@ -5864,40 +5866,40 @@ function howTo() {
       <li>${t("كل هجوم يفتح جبهة على طول الحدود المشتركة. إذا كانت قوتك أقل بكثير تتوقف الجبهة.")}</li>
       <li><code>${t("انسحاب")}</code> — ${t("يوقف الهجوم لكنك تخسر 25% من القوة المشاركة.")}</li>
     </ul>
-    <h٤>${t("الأسطول والغزو البحري")}</h٤>
+    <h4>${t("الأسطول والغزو البحري")}</h4>
     <ul>
             <li>${t("الميناء يُبنى على خليتك الساحلية فقط — لا موانئ داخليّة.")}</li>
       <li>${t("ثم اضغط أي دولة في العالم: الأسطول ينطلق من أقرب ميناء لك ويسير على الماء فقط، لا يطير فوق الدول، والإنزال يقع عند وصوله إلى ساحلها.")}</li>
       <li>${t("الأسطول يبحر فعلًا: ترى السفن تعبر الماء من سواحلك إلى ساحل الهدف، والإنزال يقع عند وصولها — والمسافة الأبعد تأخذ وقتًا أطول.")}</li>
     </ul>
-    <h٤>${t("البحث")}</h٤>
+    <h4>${t("البحث")}</h4>
     <ul>
       <li>${t("تاب البحث في الشريط السفلي، أو زر ✦ في الأعلى، أو مفتاح R. ضغطة واحدة على البطاقة تشتري الترقية.")}</li>
       <li>${t("نقطة صفراء صغيرة على التاب تعني أن لديك ما يكفي من نقاط البحث الآن.")}</li>
     </ul>
-    <h٤>${t("الدبلوماسية")}</h٤>
+    <h4>${t("الدبلوماسية")}</h4>
     <ul>
       <li>${t("يمين الفأرة (أو ضغطة طويلة على الجوال) على أي دولة يفتح قائمة الدبلوماسية: هدنة، تحالف، هدية.")}</li>
       <li>${t("خيانة التحالف تجعل الجميع يكرهك.")}</li>
     </ul>
-    <h٤>${t("الضربات")}</h٤>
+    <h4>${t("الضربات")}</h4>
     <ul>
       <li>${t("منصة صواريخ تفتح صاروخ كروز (يضرب أي مكان ويحوّل الأرض إلى خرائب).")}</li>
       <li>${t("الخرائب لا يمكن للجيوش عبورها — أعد استعادتها بسرعة قبل العدو.")}</li>
       <li>${t("الدفاع الجوي يعترض الصواريخ القريبة.")}</li>
     </ul>
-    <h٤>${t("لوحة المفاتيح")}</h٤>
+    <h4>${t("لوحة المفاتيح")}</h4>
     <ul>
-      <li><code>١..٨</code> ${t("اختيار مبنى")} • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> ${t("البحث")} • <code>Q/E</code> ${t("قوة الهجوم")}</li>
+      <li><code>1..8</code> ${t("اختيار مبنى")} • <code>Shift</code> ${t("وضع متعدد")} • <code>R</code> ${t("البحث")} • <code>Q/E</code> ${t("قوة الهجوم")}</li>
       <li><code>Space</code> ${t("إيقاف مؤقت")} • <code>WASD</code> ${t("تحريك")} • <code>F</code> ${t("العاصمة")} • <code>M</code> ${t("تحويل الجيش إلى ذهب")}</li>
     </ul>
-    <h٤>${t("دولتك الخاصة")}</h٤>
+    <h4>${t("دولتك الخاصة")}</h4>
     <ul>
       <li>${t("اختر «دولتك الخاصة»، ثم ارسم حدود دولتك بالفرشاة على خريطة العالم مباشرة — يمكنك المرور فوق عدة دول.")}</li>
       <li>${t("للعلم ثلاثة طرق: تصميمه، أو رفع صورة من جهازك، أو اختيار علم دولة حقيقية من القائمة.")}</li>
       <li>${t("اكتب قوّتك أي عدد تريده (مثل 1000000) — يصبح سقف جيشك بالبداية ويحدّد ذهبك وتجنيدك.")}</li>
     </ul>
-    <h٤>${t("الجوال")}</h٤>
+    <h4>${t("الجوال")}</h4>
     <ul>
       <li>${t("اضغط دولة لفتح قائمتها، ضغطة مزدوجة للهجوم، سحب للتحريك، قرص للتكبير.")}</li>
     </ul>`;
@@ -6176,7 +6178,7 @@ async function boot() {
         drawFlagPreview();
         renderCustomPreview();
       } catch (err) {
-        toast(String(err?.message) === "too large" ? t("الصورة كبيرة جدًا — اختر أصغر من ٤ ميغابايت") : t("تعذر قراءة الصورة"), "bad");
+        toast(String(err?.message) === "too large" ? t("الصورة كبيرة جدًا — اختر أصغر من 4 ميغابايت") : t("تعذر قراءة الصورة"), "bad");
       }
     };
   }

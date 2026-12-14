@@ -62,8 +62,10 @@ function lang(ar, en) {
 // The rest of the game prints Arabic-Indic digits (see arNum in main.js, and the
 // translator walks the DOM on every language switch). Anything this module
 // writes after that walk has to do the same, or the rating reads "1000" next to
-// a HUD that reads "١٠٠٠".
-const DIGITS = "٠١٢٣٤٥٦٧٨٩";
+// a HUD that reads "1000".
+// Numbers stay 0-9 in Arabic too: the player asked for Western digits in every
+// language ("50, not 50"). Kept as an identity so call sites do not change.
+const DIGITS = "0123456789";
 function num(n) {
   return getLang() === "ar" ? String(n).replace(/\d/g, (d) => DIGITS[+d]) : String(n);
 }
