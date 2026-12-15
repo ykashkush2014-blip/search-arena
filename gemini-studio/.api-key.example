@@ -1,0 +1,4 @@
+# الصق مفتاح Gemini API هنا (سطر واحد فقط) ثم:
+#   npm run build:single
+# الملف الحقيقي اسمه .api-key وهو مستثنى من Git.
+AQ.YourGeminiApiKeyHere

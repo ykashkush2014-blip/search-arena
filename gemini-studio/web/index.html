@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="استوديو Gemini — واجهة محادثة عربية أنيقة تعمل بالكامل في متصفحك مع نماذج Google Gemini.">
+  <title>استوديو Gemini — محادثة ذكية</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <script>
+    // تطبيق المظهر المحفوظ قبل أول رسم للصفحة (لتجنّب وميض الألوان)
+    (function () {
+      try {
+        var t = localStorage.getItem('gemini_studio_theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="assets/vendor/hljs/github-adaptive.min.css">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- ===== الشريط الجانبي ===== -->
+    <aside class="sidebar" id="sidebar" aria-label="المحادثات">
+      <div class="sidebar-head">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <div class="brand-text">
+            <div class="brand-name">استوديو Gemini</div>
+            <div class="brand-sub">محادثة ذكية بالعربية</div>
+          </div>
+        </div>
+        <button id="sidebar-close" class="icon-btn sidebar-close" type="button" aria-label="إغلاق القائمة">✕</button>
+      </div>
+
+      <button id="new-chat" class="btn btn-primary btn-new" type="button">
+        <span aria-hidden="true">＋</span> محادثة جديدة
+      </button>
+
+      <div class="sidebar-section-title">المحادثات السابقة</div>
+      <nav id="chat-list" class="chat-list" aria-label="قائمة المحادثات"></nav>
+      <div id="chats-empty" class="chats-empty">لا توجد محادثات بعد.<br>اكتب أول سؤال لك في الأسفل.</div>
+
+      <div class="sidebar-foot">
+        <button id="clear-chat-btn" class="link-btn" type="button">🗑 مسح كل المحادثات</button>
+        <div class="sidebar-note">🔒 المفتاح والمحادثات تُحفظ في متصفحك فقط، ولا تمر عبر أي خادم وسيط.</div>
+      </div>
+    </aside>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- ===== المساحة الرئيسية ===== -->
+    <main class="main">
+      <header class="topbar">
+        <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="فتح قائمة المحادثات">☰</button>
+
+        <div class="chat-heading">
+          <h1 id="chat-title" class="chat-title">محادثة جديدة</h1>
+          <div id="chat-sub" class="chat-sub"></div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="agent-btn" class="icon-btn agent-top" type="button" title="أفضل وكيل برمجة على GitHub — التثبيت والأوامر" aria-label="وكيل البرمجة">🤖</button>
+          <button id="model-btn" class="model-chip" type="button" title="تغيير النموذج والإعدادات">
+            <span class="model-dot" aria-hidden="true"></span>
+            <span id="model-label" class="model-label">gemini-3.8-flash</span>
+            <span class="chev" aria-hidden="true">▾</span>
+          </button>
+          <button id="theme-btn" class="icon-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">🌙</button>
+          <button id="key-btn" class="key-chip" type="button" title="إدارة مفتاح Gemini API">
+            <span id="key-dot" class="key-dot" aria-hidden="true"></span>
+            <span id="key-label">أضف المفتاح</span>
+          </button>
+        </div>
+      </header>
+
+      <nav id="mode-tabs" class="mode-tabs" role="tablist" aria-label="أوضاع الاستخدام">
+        <button type="button" class="mode-tab active" data-mode="chat" role="tab" aria-selected="true">💬 محادثة</button>
+        <button type="button" class="mode-tab" data-mode="search" role="tab" aria-selected="false">🔎 بحث Google</button>
+        <button type="button" class="mode-tab" data-mode="code" role="tab" aria-selected="false">💻 برمجة</button>
+        <button type="button" class="mode-tab" data-mode="image" role="tab" aria-selected="false">🎨 صور</button>
+        <span class="mode-tab-spacer"></span>
+        <button type="button" id="mode-btn" class="mode-agent" title="أفضل وكيل برمجة على GitHub">🤖 وكيل</button>
+      </nav>
+
+      <section class="stage">
+        <!-- شاشة الترحيب -->
+        <div id="empty-state" class="empty-state">
+          <div class="empty-hero">
+            <div class="hero-orb" aria-hidden="true">✦</div>
+            <h2>كيف أقدر أساعدك اليوم؟</h2>
+            <p>بحث دقيق في Google · برمجة وتنفيذ كود · توليد صور احترافية — كل ذلك من Gemini مباشرة.</p>
+          </div>
+          <div id="suggestions" class="suggestions"></div>
+          <div class="empty-note">✨ بدّل الوضع من الأعلى: 🔎 بحث Google · 💻 برمجة · 🎨 صور — وستتغيّر الاقتراحات وأدوات النموذج تلقائيًا.</div>
+        </div>
+
+        <!-- الرسائل -->
+        <div id="messages" class="messages" hidden></div>
+        <button id="scroll-bottom" class="scroll-bottom" type="button" hidden aria-label="الانتقال إلى آخر الرسائل">↓</button>
+      </section>
+
+      <!-- حقل الإدخال -->
+      <footer class="composer-wrap">
+        <form id="composer-form" class="composer" autocomplete="off">
+          <textarea
+            id="input"
+            class="composer-input"
+            rows="1"
+            placeholder="اكتب رسالتك هنا…"
+            aria-label="نص الرسالة"
+            enterkeyhint="enter"
+          ></textarea>
+          <div class="composer-actions">
+            <button id="search-toggle" type="button" class="toggle-chip" aria-pressed="false" title="تفعيل البحث في Google ليردّ النموذج بعد البحث في الويب (حسب دعم النموذج)">
+              <span aria-hidden="true">🌐</span> بحث Google
+            </button>
+            <div id="image-opts" class="image-opts" hidden>
+              <label class="img-opt" title="نسبة العرض إلى الارتفاع">
+                <span>النسبة</span>
+                <select id="img-ratio" class="select-mini"></select>
+              </label>
+              <label class="img-opt" title="دقة الصورة (1K / 2K / 4K)">
+                <span>الدقة</span>
+                <select id="img-size" class="select-mini"></select>
+              </label>
+              <label class="img-opt" title="عدد الصور المطلوبة (تُولَّد معًا)">
+                <span>العدد</span>
+                <select id="img-count" class="select-mini"></select>
+              </label>
+            </div>
+            <div class="composer-spacer"></div>
+            <button id="stop-btn" type="button" class="btn btn-stop" hidden>◼ إيقاف</button>
+            <button id="send-btn" type="submit" class="btn btn-primary btn-send" disabled>إرسال ➤</button>
+          </div>
+        </form>
+        <div id="hint" class="hint">قد يخطئ Gemini أحيانًا؛ تحقّق من المعلومات المهمة. · Enter للإرسال · Shift+Enter لسطر جديد</div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ===== نافذة المفتاح ===== -->
+  <div class="modal" id="key-modal" hidden role="dialog" aria-modal="true" aria-labelledby="key-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="key-modal-title">🔑 مفتاح Gemini API</h2>
+        <button class="icon-btn modal-close" id="key-close" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-lead">
+          يتصل هذا التطبيق مباشرةً بخدمة Google Gemini من متصفحك. مفتاحك يُحفظ محليًا في هذا المتصفح فقط، ولا يُرسل إلى أي جهة سوى Google.
+        </p>
+        <div>
+          <label class="field-label" for="key-input">الصق المفتاح هنا</label>
+          <div class="key-row">
+            <input type="password" id="key-input" class="text-input" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr">
+            <button type="button" id="key-eye" class="btn btn-ghost btn-small">إظهار</button>
+          </div>
+        </div>
+        <div class="modal-msg" id="key-message" hidden></div>
+        <p class="modal-help">
+          ليس لديك مفتاح؟ احصل على واحد مجانًا من
+          <a id="key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
+          ثم انسخه والصقه أعلاه.
+        </p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="key-delete" class="btn btn-ghost btn-danger-text" hidden>حذف المفتاح</button>
+        <div class="modal-foot-spacer"></div>
+        <button type="button" id="key-cancel" class="btn btn-ghost">إلغاء</button>
+        <button type="button" id="key-test" class="btn btn-ghost">اختبار</button>
+        <button type="button" id="key-save" class="btn btn-primary">حفظ وتفعيل</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== نافذة الإعدادات ===== -->
+  <div class="modal" id="settings-modal" hidden role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="settings-modal-title">⚙️ إعدادات النموذج</h2>
+        <button class="icon-btn modal-close" id="settings-close" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="settings-form" class="modal-body" autocomplete="off">
+        <section class="set-section">
+          <h3 class="set-title">النموذج</h3>
+          <div>
+            <label class="field-label" for="set-model">النموذج المستخدم</label>
+            <div class="row-inline">
+              <select id="set-model" class="select-input" disabled></select>
+              <button type="button" id="refresh-models" class="btn btn-ghost btn-small">تحديث الحالة</button>
+            </div>
+            <div class="field-note" id="models-note"></div>
+            <div class="field-note">
+              🔒 النموذج الوحيد في التطبيق هو <strong>Gemini 3.8 Flash</strong> (<span dir="ltr">gemini-3.8-flash</span>) — يُستخدم للمحادثة والبحث والبرمجة وتوليد الصور معًا.
+            </div>
+          </div>
+        </section>
+
+        <section class="set-section">
+          <h3 class="set-title">توليد الصور — Gemini 3.8 Flash</h3>
+          <input type="hidden" id="set-image-model" value="gemini-3.8-flash">
+          <p class="field-note">
+            الصور تُولَّد بالنموذج نفسه <strong>Gemini 3.8 Flash</strong>. النسبة (1:1 … 21:9) والدقة (1K/2K/4K) والعدد (1–4) تُضبط من شريط الإدخال في وضع 🎨 صور.
+          </p>
+        </section>
+
+        <section class="set-section">
+          <h3 class="set-title">التعليمات الشخصية</h3>
+          <div class="field">
+            <label class="field-label" for="set-system">تعليمات النظام (اختياري)</label>
+            <textarea id="set-system" class="text-input textarea" rows="3" placeholder="مثال: أجب دائمًا بالعربية الفصحى وبأسلوب موجز، واذكر المصادر عند الإجابة عن أسئلة معلوماتية."></textarea>
+          </div>
+        </section>
+
+        <section class="set-section">
+          <h3 class="set-title">التوليد والتفكير</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="set-temp">درجة العشوائية (Temperature): <span id="set-temp-val">1.0</span></label>
+              <input type="range" id="set-temp" min="0" max="2" step="0.1" value="1">
+              <div class="range-ends"><span>دقيق 0</span><span>إبداعي 2</span></div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="set-tokens">الحد الأقصى لرموز الإخراج</label>
+              <input type="number" id="set-tokens" class="text-input" min="256" max="65536" step="1" value="16384" dir="ltr">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="set-thinking">مستوى التفكير</label>
+              <select id="set-thinking" class="select-input">
+                <option value="auto">تلقائي (افتراضي للنموذج)</option>
+                <option value="off">إيقاف (أسرع)</option>
+                <option value="low">منخفض</option>
+                <option value="medium">متوسط</option>
+                <option value="high">مرتفع (أعمق)</option>
+              </select>
+            </div>
+            <div class="field checks">
+              <label class="check-row"><input type="checkbox" id="set-thoughts"><span>إظهار ملخص أفكار النموذج</span></label>
+              <label class="check-row"><input type="checkbox" id="set-stream"><span>عرض الرد أثناء توليده (بث)</span></label>
+              <label class="check-row"><input type="checkbox" id="set-search"><span>تفعيل البحث في Google</span></label>
+            </div>
+          </div>
+          <p class="field-note">
+            خيارات التفكير والبحث تتوفر حسب النموذج؛ إذا لم يدعمها النموذج المختار فسيُعاد الطلب تلقائيًا بدونها.
+            زيادة حدّ الرموز مفيدة عند استخدام التفكير العميق لأن رموز التفكير تُحسب ضمن الحد.
+          </p>
+        </section>
+
+        <div class="modal-foot modal-foot-inline">
+          <button type="button" id="settings-reset" class="btn btn-ghost">استعادة الافتراضي</button>
+          <div class="modal-foot-spacer"></div>
+          <button type="button" id="settings-cancel" class="btn btn-ghost">إلغاء</button>
+          <button type="button" id="settings-save" class="btn btn-primary">حفظ الإعدادات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== نافذة الوكيل (OpenCode) ===== -->
+  <div class="modal" id="agent-modal" hidden role="dialog" aria-modal="true" aria-labelledby="agent-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="agent-title">🤖 أفضل وكيل برمجة على GitHub</h2>
+        <button class="icon-btn modal-close" id="agent-close" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body" id="agent-body"></div>
+      <div class="modal-foot">
+        <button type="button" id="agent-key" class="btn btn-ghost">🔑 تغيير المفتاح</button>
+        <div class="modal-foot-spacer"></div>
+        <button type="button" id="agent-copy" class="btn btn-primary">📋 نسخ الأوامر</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== نافذة التأكيد ===== -->
+  <div class="modal" id="confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <div class="modal-card modal-small">
+      <div class="modal-head">
+        <h2 id="confirm-title">تأكيد</h2>
+        <button class="icon-btn modal-close" id="confirm-close" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-body" class="modal-lead"></p>
+      </div>
+      <div class="modal-foot">
+        <div class="modal-foot-spacer"></div>
+        <button type="button" id="confirm-cancel" class="btn btn-ghost">إلغاء</button>
+        <button type="button" id="confirm-ok" class="btn btn-primary">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- التنبيهات -->
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- ===== المكتبات (محلية بالكامل — لا CDN) ===== -->
+  <script defer src="assets/vendor/hljs/highlight.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/dockerfile.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/powershell.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/dart.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/scala.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/haskell.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/elixir.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/erlang.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/clojure.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/groovy.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/matlab.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/latex.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/nginx.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/http.min.js"></script>
+  <script defer src="assets/vendor/hljs/languages/protobuf.min.js"></script>
+  <script defer src="assets/vendor/marked.umd.js"></script>
+  <script defer src="assets/vendor/purify.min.js"></script>
+
+  <!-- ===== تطبيقنا ===== -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/dom.js"></script>
+  <script defer src="js/store.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/markdown.js"></script>
+  <script defer src="js/theme.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>
