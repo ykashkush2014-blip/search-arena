@@ -1954,3 +1954,174 @@ input[type='range'] {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   أوضاع الاستخدام (تبويبات) + خيارات الصور + شبكة الصور + مخرجات الكود + الوكيل
+   ========================================================================== */
+
+.mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.mode-tabs::-webkit-scrollbar { display: none; }
+
+.mode-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.mode-tab:hover { background: var(--surface-2); color: var(--text); }
+.mode-tab.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.mode-tab-spacer { flex: 1; }
+
+.mode-agent {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mode-agent:hover { color: var(--primary); border-color: var(--primary); }
+
+.agent-top { font-size: 17px; }
+
+.image-opts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.image-opts[hidden] { display: none; }
+
+.img-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.select-mini {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: inherit;
+  direction: ltr;
+}
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.image-grid[hidden] { display: none; }
+.image-grid[data-count="1"] { grid-template-columns: minmax(0, 520px); }
+
+.image-item {
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-md, 0 10px 26px rgba(15, 23, 42, 0.12));
+}
+.image-item img.gen-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: zoom-in;
+}
+.image-item figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.code-outputs { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.code-outputs[hidden] { display: none; }
+.code-output {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.code-output summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
+.code-output pre {
+  direction: ltr;
+  text-align: left;
+  overflow-x: auto;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+}
+.code-output pre.code-output-res { background: #0b1220; border-inline-start: 3px solid var(--primary); }
+
+.agent-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.agent-badge.link:hover { color: var(--primary); border-color: var(--primary); }
+pre.agent-commands {
+  direction: ltr;
+  text-align: left;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre;
+  margin: 8px 0 10px;
+}
+
+@media (max-width: 640px) {
+  .mode-tabs { padding: 6px 10px; }
+  .mode-tab { padding: 5px 10px; font-size: 12px; }
+  .image-opts { width: 100%; order: 5; }
+}

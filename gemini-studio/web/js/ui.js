@@ -30,14 +30,48 @@
     sidebarOpen: false,
     confirmResolve: null,
     stickToBottom: true,
+    generating: false, // توليد صور جارٍ (بدون بث)
   };
 
   var SUGGESTIONS = [
-    { icon: '✍️', title: 'اكتب لي بريدًا', text: 'اكتب لي بريدًا إلكترونيًا احترافيًا وأنا أطلب إجازة لمدة ثلاثة أيام من مديري المباشر.' },
-    { icon: '🧠', title: 'اشرح ببساطة', text: 'اشرح لي كيف يعمل الذكاء الاصطناعي التوليدي بأسلوب مبسّط جدًا مع مثال واقعي.' },
-    { icon: '💻', title: 'ساعدني في البرمجة', text: 'أعطني دالة بلغة JavaScript تأخذ قائمة أرقام وتُرجع أكثر رقمين تكرارًا فيها، مع شرح مختصر.' },
-    { icon: '🗺️', title: 'خطّط لرحلة', text: 'اقترح لي برنامجًا سياحيًا ليومين في إسطنبول يشمل أهم المعالم والمأكولات الشعبية.' },
+    { icon: '💻', title: 'فكرة → كود كامل', text: 'اكتب لي تطبيق ويب كامل بملف واحد: آلة حاسبة أنيقة تعمل على الجوال، مع اختبار للكود.' },
+    { icon: '🐞', title: 'صحّح لي هذا الخطأ', text: 'لماذا تظهر رسالة TypeError: Cannot read properties of undefined في JavaScript؟ أعطني مثالًا للسبب وطريقة الإصلاح.' },
+    { icon: '🔎', title: 'ابحث لي عن آخر الأخبار', text: 'ما آخر الأخبار المهمة في عالم الذكاء الاصطناعي هذا الأسبوع؟ ابحث في Google واذكر المصادر.' },
+    { icon: '🎨', title: 'ولّد صورة احترافية', text: 'ولّد صورة لمدينة مستقبلية على البحر عند الغروب، بأسلوب سينمائي احترافي، إضاءة ذهبية، تفاصيل دقيقة.' },
   ];
+
+  var BASE_SUGGESTIONS = SUGGESTIONS.slice();
+
+  var MODE_SUGGESTIONS = {
+    chat: null,
+    search: [
+      { icon: '🔎', title: 'أحدث الأخبار', text: 'ابحث لي عن آخر أخبار الذكاء الاصطناعي اليوم واذكر المصادر.' },
+      { icon: '✅', title: 'تحقّق من معلومة', text: 'هل صحيح أن …؟ ابحث في Google وتحقق من المعلومة واذكر مصادر موثوقة.' },
+      { icon: '📊', title: 'مقارنة موثّقة', text: 'قارن بين أفضل 5 هواتف ذكية لعام 2026 اعتمادًا على مصادر حديثة.' },
+      { icon: '🧭', title: 'دليل سريع', text: 'أفضل مطاعم في نتانيا مع تقييماتها وأسعارها وفق آخر المصادر.' },
+    ],
+    code: [
+      { icon: '🧩', title: 'دالة ويب كاملة', text: 'اكتب لي تطبيق ويب بملف HTML واحد: قائمة مهام أنيقة (إضافة، حذف، حفظ في localStorage) — واستخدم أداة تنفيذ الكود للتحقق.' },
+      { icon: '🐍', title: 'سكربت Python', text: 'اكتب لي سكربت Python لتنظيف ملف CSV (إزالة التكرار، توحيد التواريخ، ملء الفراغات) مع شرح مختصر.' },
+      { icon: '🧪', title: 'اختبارات وحدة', text: 'اكتب اختبارات وحدة لمكتبة JavaScript صغيرة: دالة تحسب أطول سلسلة فرعية بدون حروف مكررة — واستخدم code execution للتجربة.' },
+      { icon: '🛠️', title: 'تصحيح خطأ', text: 'أظهرت لي هذه الرسالة: "Cannot read properties of undefined (reading \'map\')" — ما السبب وكيف أصلحه بأقل تغيير؟' },
+    ],
+    image: [
+      { icon: '🏙️', title: 'مدينة مستقبلية', text: 'مدينة مستقبلية على البحر عند الغروب، بأسلوب سينمائي، إضاءة ذهبية، انعكاسات على الماء، تفاصيل فائقة.' },
+      { icon: '🦁', title: 'صورة احترافية', text: 'صورة استوديو احترافية لأسد عربي هيب، خلفية تدرج داكن، إضاءة درامية، جودة 4K.' },
+      { icon: '🍔', title: 'تصوير طعام', text: 'صورة تصوير طعام احترافي لبرغر طازج على لوح خشبي، إضاءة دافئة، خلفية متوهجة.' },
+      { icon: '🎨', title: 'شعار أنيق', text: 'شعار حديث وبسيط لمقهى متخصص يسمى "سحابة": فنجان + سحابة، ألوان بنفسجية وكريمية، خلفية شفافة.' },
+    ],
+  };
+
+  // المفتاح الفعّال: المضمَّن (إن وُجد) يُجلب تلقائيًا عند إكمال المفاتيح؛ وإلا مفتاح المستخدم المحفوظ
+  function activeApiKey() {
+    return state.apiKey || apiKeyResolver();
+  }
+
+  var apiKeyResolver = function () {
+    return '';
+  };
 
   // ---------------------------------------------------------------------------
   // التهيئة
@@ -47,21 +81,25 @@
     cacheEls();
     state.settings = store.getSettings();
     state.apiKey = store.getApiKey();
+    apiKeyResolver = function () {
+      return store.getApiKey();
+    };
     loadChats();
     bindEvents();
     populateModelSelect();
     applySettingsToUI();
     updateKeyBadge();
+    applyModeUI();
     if (!store.available) {
       showToast('التخزين المحلي غير متاح في متصفحك؛ لن تُحفظ المحادثات عند إغلاق الصفحة.', 'warn', 6000);
     }
     renderAll();
-    if (state.apiKey) {
-      refreshModels({ silent: true });
+    if (activeApiKey()) {
+      if (!restoreModelsCache()) refreshModels({ silent: true });
     } else {
       // فتح نافذة المفتاح تلقائيًا عند أول زيارة
       window.setTimeout(function () {
-        if (!state.apiKey && !state.chats.length) openKeyModal();
+        if (!activeApiKey() && !state.chats.length) openKeyModal();
       }, 450);
     }
   }
@@ -80,9 +118,21 @@
       'set-search', 'settings-save', 'settings-reset', 'settings-close', 'settings-cancel',
       'confirm-modal', 'confirm-title', 'confirm-body', 'confirm-ok', 'confirm-cancel', 'confirm-close',
       'toasts',
+      'mode-tabs', 'mode-btn', 'mode-label', 'image-opts', 'img-ratio', 'img-size', 'img-count',
+      'agent-btn', 'agent-modal', 'agent-close', 'agent-title', 'agent-body', 'agent-copy', 'agent-key',
+      'set-image-model',
     ].forEach(function (id) {
       els[toCamel(id)] = document.getElementById(id);
     });
+  }
+
+  function activeMode() {
+    var m = state.settings && state.settings.mode;
+    return MODE_SUGGESTIONS[m] !== undefined ? m : 'chat';
+  }
+
+  function isImageMode() {
+    return activeMode() === 'image';
   }
 
   function toCamel(id) {
@@ -116,6 +166,7 @@
           title: typeof c.title === 'string' && c.title ? c.title : 'محادثة',
           createdAt: Number(c.createdAt) || Date.now(),
           updatedAt: Number(c.updatedAt) || Number(c.createdAt) || Date.now(),
+          mode: config.MODES[c.mode] ? c.mode : 'chat',
           messages: c.messages.filter(function (m) {
             return m && (m.role === 'user' || m.role === 'model');
           }),
@@ -140,7 +191,30 @@
   }
 
   function persistChats() {
-    store.saveChats(state.chats);
+    var ok = store.saveChats(state.chats);
+    if (!ok) {
+      // Maybe images are too large for localStorage: persist trimmed copies (dims without data),
+      // keeping the originals in memory for this session.
+      var trimmed = state.chats.map(function (c) {
+        return {
+          id: c.id,
+          title: c.title,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+          mode: c.mode,
+          messages: c.messages.map(function (m) {
+            if (!m.images || !m.images.length) return m;
+            var copy = Object.assign({}, m);
+            copy.images = m.images.map(function (img) {
+              return { data: '', mimeType: img.mimeType, dropped: true };
+            });
+            return copy;
+          }),
+        };
+      });
+      store.saveChats(trimmed);
+    }
+    return ok;
   }
 
   function getChat(id) {
@@ -168,6 +242,7 @@
       createdAt: Date.now(),
       updatedAt: Date.now(),
       messages: [],
+      mode: activeMode(),
     };
     state.chats.unshift(chat);
     state.activeId = chat.id;
@@ -178,6 +253,7 @@
 
   function newChat() {
     if (state.streaming) stopGeneration();
+    if (state.generating) return;
     var existing = activeChat();
     if (existing && existing.messages.length === 0) {
       closeSidebar();
@@ -266,6 +342,45 @@
   // النماذج والإعدادات
   // ---------------------------------------------------------------------------
 
+  // نموذج الصور: اختيار المستخدم ← أول نموذج صور متاح لمفتاحه ← قائمة التفضيل الثابتة
+  function effectiveImageModel() {
+    var s = state.settings;
+    if (s.imageModel && s.imageModel.trim()) return api.cleanModelId(s.imageModel);
+    var pref = config.IMAGE_MODEL_PREFERENCE || [];
+    if (state.models.length) {
+      for (var i = 0; i < pref.length; i++) {
+        for (var j = 0; j < state.models.length; j++) {
+          if (state.models[j].id === pref[i]) return pref[i];
+        }
+      }
+      // أي نموذج يحتوي "image" أو "banana" في قائمة نماذج مفتاحه
+      for (var k = 0; k < state.models.length; k++) {
+        if (/image|banana/i.test(state.models[k].id)) return state.models[k].id;
+      }
+    }
+    return pref[0] || 'gemini-3-pro-image';
+  }
+
+  function imageModelOptions() {
+    var out = [];
+    var pref = (config.IMAGE_MODEL_PREFERENCE || []).slice();
+    // إن كانت قائمة النماذج معروفة نعرض المتاح منها فقط + أي نموذج صور آخر
+    if (state.models.length) {
+      pref = pref.filter(function (id) {
+        return state.models.some(function (m) { return m.id === id; });
+      });
+      state.models.forEach(function (m) {
+        if (/image|banana/i.test(m.id) && pref.indexOf(m.id) < 0) pref.push(m.id);
+      });
+    }
+    var cur = state.settings.imageModel;
+    if (cur && pref.indexOf(cur) < 0) pref.unshift(cur);
+    pref.forEach(function (id) {
+      out.push({ id: id, name: id });
+    });
+    return out;
+  }
+
   function effectiveModel() {
     var s = state.settings;
     if (s.useCustomModel && s.customModel.trim()) return api.cleanModelId(s.customModel);
@@ -314,21 +429,70 @@
     updateHeader();
   }
 
+  function keyFingerprint(key) {
+    // بصمة غير حساسة للمقارنة فقط (لا تُخزَّن نسخة جديدة من المفتاح)
+    var k = String(key || '');
+    return k.length + ':' + k.slice(-6);
+  }
+
+  function readModelsCache(key) {
+    try {
+      var raw = window.localStorage.getItem(config.STORAGE.MODELS_CACHE);
+      if (!raw) return null;
+      var c = JSON.parse(raw);
+      if (!c || !Array.isArray(c.models) || !c.models.length) return null;
+      if (c.fp !== keyFingerprint(key)) return null;
+      if (Date.now() - Number(c.ts || 0) > config.MODELS_CACHE_TTL_MS) return null;
+      return c.models;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeModelsCache(key, models) {
+    try {
+      window.localStorage.setItem(
+        config.STORAGE.MODELS_CACHE,
+        JSON.stringify({ fp: keyFingerprint(key), ts: Date.now(), models: models.map(function (m) {
+          return { id: m.id, name: m.name, inputTokenLimit: m.inputTokenLimit || 0, outputTokenLimit: m.outputTokenLimit || 0 };
+        }) })
+      );
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function restoreModelsCache() {
+    var key = activeApiKey();
+    if (!key) return false;
+    var cached = readModelsCache(key);
+    if (!cached) return false;
+    state.models = cached;
+    state.modelsStatus = 'ok';
+    state.modelsForKey = key;
+    state.modelsError = '';
+    populateModelSelect();
+    populateImageSelects();
+    return true;
+  }
+
   async function refreshModels(opts) {
     var options = opts || {};
-    if (!state.apiKey) {
+    var key = activeApiKey();
+    if (!key) {
       if (!options.silent) showToast('أدخل مفتاح Gemini API أولًا', 'warn');
       return false;
     }
     state.modelsStatus = 'loading';
     state.modelsError = '';
-    state.modelsForKey = state.apiKey;
+    state.modelsForKey = key;
     populateModelSelect();
     try {
-      var models = await api.listModels(state.apiKey);
-      if (state.apiKey !== state.modelsForKey) return false; // تغيّر المفتاح أثناء الجلب
+      var models = await api.listModels(key);
+      if (activeApiKey() !== state.modelsForKey) return false; // تغيّر المفتاح أثناء الجلب
       state.models = models;
       state.modelsStatus = 'ok';
+      writeModelsCache(key, models);
       if (!state.settings.useCustomModel && (!state.settings.model || !models.some(function (m) { return m.id === state.settings.model; }))) {
         // اختر نموذجًا افتراضيًا مناسبًا: أول gemini flash غير معاينة، ثم أول gemini
         var pick = null;
@@ -342,10 +506,16 @@
           store.saveSettings(state.settings);
         }
       }
+      // إن كان نموذج الصور المختار غير متاح لهذا المفتاح نُلغيه ليُختار تلقائيًا
+      if (state.settings.imageModel && !models.some(function (m) { return m.id === state.settings.imageModel; })) {
+        state.settings.imageModel = '';
+        store.saveSettings(state.settings);
+      }
       populateModelSelect();
+      applyModeUI();
       return true;
     } catch (e) {
-      if (state.apiKey !== state.modelsForKey) return false;
+      if (activeApiKey() !== state.modelsForKey) return false;
       state.modelsStatus = 'error';
       state.modelsError = api.describeError(e);
       populateModelSelect();
@@ -377,8 +547,48 @@
       els.searchToggle.setAttribute('aria-pressed', s.search ? 'true' : 'false');
       els.searchToggle.classList.toggle('active', !!s.search);
     }
+    populateImageSelects();
     updateHeader();
     updateSendButtons();
+  }
+
+  function populateImageSelects() {
+    var s = state.settings;
+    if (els.imgRatio) {
+      if (!els.imgRatio.options.length) {
+        config.IMAGE_ASPECT_RATIOS.forEach(function (r) {
+          els.imgRatio.appendChild(el('option', { value: r, text: r }));
+        });
+      }
+      els.imgRatio.value = s.imageAspectRatio;
+    }
+    if (els.imgSize) {
+      if (!els.imgSize.options.length) {
+        config.IMAGE_SIZES.forEach(function (r) {
+          els.imgSize.appendChild(el('option', { value: r, text: r }));
+        });
+      }
+      els.imgSize.value = s.imageSize;
+    }
+    if (els.imgCount) {
+      if (!els.imgCount.options.length) {
+        for (var i = config.LIMITS.IMAGE_COUNT_MIN; i <= config.LIMITS.IMAGE_COUNT_MAX; i++) {
+          els.imgCount.appendChild(el('option', { value: String(i), text: String(i) }));
+        }
+      }
+      els.imgCount.value = String(s.imageCount);
+    }
+    if (els.setImageModel) {
+      dom.clear(els.setImageModel);
+      els.setImageModel.appendChild(el('option', { value: '', text: 'تلقائي (أفضل نموذج متاح لمفتاحك)' }));
+      imageModelOptions().forEach(function (m) {
+        els.setImageModel.appendChild(el('option', { value: m.id, text: m.name }));
+      });
+      if (s.imageModel && !imageModelOptions().some(function (m) { return m.id === s.imageModel; })) {
+        els.setImageModel.appendChild(el('option', { value: s.imageModel, text: s.imageModel }));
+      }
+      els.setImageModel.value = s.imageModel || '';
+    }
   }
 
   function toggleCustomRow() {
@@ -402,6 +612,7 @@
       search: !!els.setSearch.checked,
       useCustomModel: !!els.setUseCustom.checked,
       customModel: (els.setCustomModel.value || '').trim(),
+      imageModel: els.setImageModel ? els.setImageModel.value || '' : state.settings.imageModel || '',
     };
   }
 
@@ -490,6 +701,7 @@
       state.models = models;
       state.modelsStatus = 'ok';
       state.modelsForKey = key;
+      writeModelsCache(key, models);
       var saved = store.setApiKey(key);
       if (!saved) {
         setKeyMessage('المفتاح يعمل، لكن تعذّر حفظه في هذا المتصفح (التخزين ممتلئ أو معطّل). سيبقى فعّالًا في هذه الجلسة فقط.', 'warn');
@@ -516,6 +728,8 @@
       }
     } catch (e) {
       setKeyMessage(api.describeError(e), 'error');
+      // إن فشل التحقق من مفتاح المستخدم نُبقي المفتاح الحالي (المضمَّن) فعّالًا
+      if (state.apiKey) updateKeyBadge();
     } finally {
       if (els.keySave) els.keySave.disabled = false;
     }
@@ -635,12 +849,67 @@
 
   function updateHeader() {
     var chat = activeChat();
+    var mode = activeMode();
     if (els.chatTitle) els.chatTitle.textContent = chat && chat.messages.length ? chat.title : 'محادثة جديدة';
-    if (els.modelLabel) els.modelLabel.textContent = effectiveModel();
+    if (els.modelLabel) els.modelLabel.textContent = mode === 'image' ? effectiveImageModel() : effectiveModel();
     if (els.chatSub) {
-      var m = effectiveModel();
-      els.chatSub.textContent = (state.settings.search ? '🔎 بحث Google مفعّل · ' : '') + m;
+      if (mode === 'image') {
+        els.chatSub.textContent = '🎨 توليد الصور · ' + effectiveImageModel() + ' · ' + state.settings.imageSize + ' · ' + state.settings.imageAspectRatio;
+      } else if (mode === 'code') {
+        els.chatSub.textContent = '💻 برمجة · ' + effectiveModel() + ' · تنفيذ الكود مفعّل';
+      } else if (mode === 'search') {
+        els.chatSub.textContent = '🔎 بحث Google · ' + effectiveModel();
+      } else {
+        els.chatSub.textContent = (state.settings.search ? '🔎 بحث Google مفعّل · ' : '') + effectiveModel();
+      }
     }
+    // حالة الأوضاع في التبويبات
+    if (els.modeTabs) {
+      dom.$$('.mode-tab', els.modeTabs).forEach(function (btn) {
+        var on = btn.getAttribute('data-mode') === mode;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    if (els.imageOpts) els.imageOpts.hidden = mode !== 'image';
+  }
+
+  function applyModeUI() {
+    var mode = activeMode();
+    if (els.input) {
+      var placeholders = {
+        chat: 'اكتب رسالتك هنا…',
+        search: 'اسأل أي شيء وسأبحث في Google ثم أجيب…',
+        code: 'اطلب كودًا أو ألصق كودًا لتصحيحه… (سأكتب كودًا كاملًا وأجربه)',
+        image: 'صف الصورة التي تريد توليدها… (مثال: قطة ترتدي نظارة على الشاطئ عند الغروب)',
+      };
+      els.input.placeholder = placeholders[mode] || placeholders.chat;
+    }
+    if (els.searchToggle) {
+      // زر البحث يظهر في كل الأوضاع عدا وضع الصور
+      els.searchToggle.hidden = mode === 'image';
+      // في وضع «بحث Google» البحث مفعّل دائمًا؛ في الأوضاع الأخرى يعتمد على الإعداد
+      var searchOn = mode === 'search' ? true : !!state.settings.search;
+      els.searchToggle.setAttribute('aria-pressed', searchOn ? 'true' : 'false');
+      els.searchToggle.classList.toggle('active', searchOn);
+    }
+    if (els.suggestions) {
+      SUGGESTIONS = mode === 'chat' ? BASE_SUGGESTIONS.slice() : MODE_SUGGESTIONS[mode].slice();
+      var chat = activeChat();
+      if (!chat || !chat.messages.length) renderSuggestions();
+    }
+    if (els.imageOpts) els.imageOpts.hidden = mode !== 'image';
+    if (els.modeLabel) els.modeLabel.textContent = (config.MODES[mode] || config.MODES.chat).label;
+    updateHeader();
+    updateSendButtons();
+  }
+
+  function setMode(mode) {
+    if (!config.MODES[mode]) return;
+    state.settings.mode = mode;
+    store.saveSettings(state.settings);
+    applyModeUI();
+    if (els.input) els.input.focus();
   }
 
   function renderChatList() {
@@ -754,7 +1023,7 @@
           autosizeInput();
           updateSendButtons();
           els.input.focus();
-          if (state.apiKey) {
+          if (activeApiKey()) {
             submitText(s.text);
           } else {
             openKeyModal();
@@ -772,7 +1041,7 @@
   function buildMessageNode(chat, msg, index) {
     var isUser = msg.role === 'user';
     var article = el('article', {
-      class: 'msg ' + (isUser ? 'msg-user' : 'msg-model') + (msg.status === 'error' ? ' has-error' : ''),
+      class: 'msg ' + (isUser ? 'msg-user' : 'msg-model') + (msg.status === 'error' || msg.status === 'blocked' ? ' has-error' : ''),
       dataset: { msgId: msg.id },
     });
 
@@ -813,6 +1082,16 @@
     var body = el('div', { class: 'msg-body ' + (isUser ? 'plain' : 'markdown') });
     main.appendChild(body);
 
+    if (!isUser) {
+      var imageGrid = el('div', { class: 'image-grid' });
+      imageGrid.hidden = true;
+      main.appendChild(imageGrid);
+
+      var codeOut = el('div', { class: 'code-outputs' });
+      codeOut.hidden = true;
+      main.appendChild(codeOut);
+    }
+
     var sources = el('details', { class: 'sources' });
     sources.hidden = true;
     main.appendChild(sources);
@@ -840,6 +1119,8 @@
     // ملاحظة: index محجوز للتوافق مع الاستدعاءات القادمة من updateStreamingNode
     var body = article.querySelector('.msg-body');
     var details = article.querySelector('.thought');
+    var imageGrid = article.querySelector('.image-grid');
+    var codeOut = article.querySelector('.code-outputs');
     var sources = article.querySelector('.sources');
     var errorBox = article.querySelector('.error-box');
     var usage = article.querySelector('.msg-usage');
@@ -860,6 +1141,74 @@
       body.innerHTML = '';
     } else {
       body.innerHTML = '';
+    }
+
+    // الصور المولَّدة
+    if (imageGrid) {
+      var imgs = !isUser && Array.isArray(msg.images) ? msg.images : [];
+      var withData = imgs.filter(function (im) { return im && im.data; });
+      if (withData.length) {
+        imageGrid.hidden = false;
+        dom.clear(imageGrid);
+        imageGrid.dataset.count = String(withData.length);
+        withData.forEach(function (im, idx) {
+          var src = 'data:' + (im.mimeType || 'image/png') + ';base64,' + im.data;
+          var figure = el('figure', { class: 'image-item' });
+          var img = el('img', {
+            src: src,
+            alt: msg.text ? String(msg.text).slice(0, 120) : 'صورة مولَّدة ' + (idx + 1),
+            loading: 'lazy',
+            class: 'gen-image',
+          });
+          figure.appendChild(img);
+          figure.appendChild(el('figcaption', {}, [
+            el('button', {
+              type: 'button',
+              class: 'icon-btn',
+              title: 'تنزيل الصورة',
+              dataset: { action: 'download-img', msgId: msg.id, idx: String(idx) },
+              text: '⬇ تنزيل',
+            }),
+            el('button', {
+              type: 'button',
+              class: 'icon-btn',
+              title: 'تعديل هذه الصورة (اطلب التعديل في رسالتك التالية)',
+              dataset: { action: 'edit-img', msgId: msg.id, idx: String(idx) },
+              text: '✏️ تعديل',
+            }),
+          ]));
+          imageGrid.appendChild(figure);
+        });
+      } else if (imgs.length && imgs[0].dropped) {
+        imageGrid.hidden = false;
+        dom.clear(imageGrid);
+        imageGrid.appendChild(el('p', { class: 'muted', text: 'تم حذف الصور من هذه المحادثة القديمة لتوفير مساحة التخزين.' }));
+      } else {
+        imageGrid.hidden = true;
+      }
+    }
+
+    // مخرجات تنفيذ الكود (code execution)
+    if (codeOut) {
+      var outs = !isUser && Array.isArray(msg.codeOutputs) ? msg.codeOutputs : [];
+      if (outs.length) {
+        codeOut.hidden = false;
+        dom.clear(codeOut);
+        outs.forEach(function (c) {
+          var det = el('details', { class: 'code-output' });
+          var summary = '🧪 مخرجات تنفيذ الكود' + (c.outcome ? ' — ' + c.outcome : '');
+          det.appendChild(el('summary', {}, [summary]));
+          if (c.code) {
+            det.appendChild(el('pre', { class: 'code-output-src' }, [el('code', { text: c.code })]));
+          }
+          if (c.output) {
+            det.appendChild(el('pre', { class: 'code-output-res' }, [el('code', { text: c.output })]));
+          }
+          codeOut.appendChild(det);
+        });
+      } else {
+        codeOut.hidden = true;
+      }
     }
 
     // أفكار النموذج
@@ -921,9 +1270,9 @@
       }
     }
 
-    // صندوق الخطأ
+    // صندوق الخطأ (يشمل حالة الحجب مع سببها)
     if (errorBox) {
-      if (msg.status === 'error' && msg.errorText) {
+      if ((msg.status === 'error' || msg.status === 'blocked') && msg.errorText) {
         errorBox.hidden = false;
         dom.clear(errorBox);
         errorBox.appendChild(el('div', { class: 'error-text', text: msg.errorText }));
@@ -979,13 +1328,41 @@
             text: '📋 نسخ',
           }));
         }
-        if (isLastAssistantMessage(chat, msg) && msg.status !== 'streaming' && msg.status !== 'error') {
+        var imageCount = Array.isArray(msg.images) ? msg.images.filter(function (im) { return im && im.data; }).length : 0;
+        if (imageCount > 1) {
+          actions.appendChild(el('button', {
+            class: 'icon-btn',
+            type: 'button',
+            title: 'تنزيل كل الصور',
+            dataset: { action: 'download-all-imgs', msgId: msg.id },
+            text: '⬇ تنزيل الكل (' + imageCount + ')',
+          }));
+        }
+        if (isLastAssistantMessage(chat, msg) && msg.status !== 'streaming' && msg.status !== 'error' && msg.status !== 'blocked') {
           actions.appendChild(el('button', {
             class: 'icon-btn',
             type: 'button',
             title: 'إعادة توليد الرد',
             dataset: { action: 'regenerate', msgId: msg.id },
             text: '🔄 إعادة التوليد',
+          }));
+        }
+        if (isLastAssistantMessage(chat, msg) && msg.status === 'ok' && activeMode() === 'code') {
+          actions.appendChild(el('button', {
+            class: 'icon-btn',
+            type: 'button',
+            title: 'اطلب من النموذج إكمال الكود أو تحسينه',
+            dataset: { action: 'continue-code' },
+            text: '⏩ أكمل / حسّن الكود',
+          }));
+        }
+        if (isLastAssistantMessage(chat, msg) && msg.status === 'ok' && activeMode() === 'image') {
+          actions.appendChild(el('button', {
+            class: 'icon-btn',
+            type: 'button',
+            title: 'أعد الصورة بنفس الوصف',
+            dataset: { action: 'regen-image' },
+            text: '🔁 صورة أخرى',
           }));
         }
       }
@@ -1048,6 +1425,7 @@
     if (els.sendBtn) {
       els.sendBtn.disabled = streaming || !hasText;
       els.sendBtn.hidden = streaming;
+      els.sendBtn.textContent = isImageMode() ? '🎨 ولّد الصورة' : 'إرسال ➤';
     }
     if (els.stopBtn) els.stopBtn.hidden = !streaming;
     if (els.input) els.input.disabled = false;
@@ -1066,12 +1444,14 @@
   }
 
   function submitText(text) {
-    if (!state.apiKey) {
+    if (!activeApiKey()) {
       openKeyModal();
       return;
     }
+    if (state.streaming || state.generating) return;
     var chat = activeChat();
     if (!chat) chat = createChat();
+    if (!chat.mode) chat.mode = activeMode();
     if (chat.messages.length === 0) chat.title = deriveTitle(text);
     var userMsg = {
       id: uid(),
@@ -1086,7 +1466,8 @@
     state.stickToBottom = true;
     persistChats();
     renderAll();
-    generateReply(chat);
+    if (isImageMode()) generateImageReply(chat);
+    else generateReply(chat);
   }
 
   function buildHistory(chat, uptoIndex) {
@@ -1168,15 +1549,43 @@
     return Object.keys(cfg).length ? cfg : null;
   }
 
+  function systemInstructionForMode(mode) {
+    var user = (state.settings.systemPrompt || '').trim();
+    var extra = (config.MODE_PROMPTS && config.MODE_PROMPTS[mode]) || '';
+    if (user && extra) return user + '\n\n' + extra;
+    return user || extra;
+  }
+
+  function toolsForMode(mode) {
+    var tools = [];
+    if (mode === 'search') tools.push({ google_search: {} });
+    if (mode === 'code') tools.push({ code_execution: {} });
+    if (state.settings.search && mode !== 'search') tools.push({ google_search: {} });
+    // منع التكرار
+    var seen = {};
+    return tools.filter(function (t) {
+      var k = Object.keys(t)[0];
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
   async function generateReply(chat, opts) {
     var options = opts || {};
-    if (state.streaming) return;
+    if (state.streaming || state.generating) return;
     var s = state.settings;
     var model = effectiveModel();
     if (!model) {
       showToast('اختر نموذجًا من الإعدادات أولًا', 'warn');
       return;
     }
+    var key = activeApiKey();
+    if (!key) {
+      openKeyModal();
+      return;
+    }
+    var mode = activeMode();
 
     var modelIndex = chat.messages.length;
     if (options.replaceMsgId) {
@@ -1206,6 +1615,9 @@
       thoughtSignature: '',
       thinkingDowngraded: false,
       finishReason: '',
+      images: [],
+      codeOutputs: [],
+      mode: mode,
     };
     chat.messages.splice(modelIndex, 0, assistant);
     touchChat(chat);
@@ -1222,14 +1634,20 @@
     state.thoughtToggled = false;
 
     var pendingRender = false;
+    var lastRender = 0;
     var scheduleUpdate = function () {
       if (pendingRender) return;
       pendingRender = true;
-      window.requestAnimationFrame(function () {
+      var interval = (config.LIMITS && config.LIMITS.STREAM_RENDER_INTERVAL_MS) || 80;
+      var wait = Math.max(0, interval - (Date.now() - lastRender));
+      var run = function () {
         pendingRender = false;
+        lastRender = Date.now();
         if (!state.streaming || state.streaming.msgId !== assistant.id) return;
         updateStreamingNode(assistant, chat, modelIndex);
-      });
+      };
+      if (wait <= 0) window.requestAnimationFrame(run);
+      else window.setTimeout(function () { window.requestAnimationFrame(run); }, wait);
     };
 
     var generationConfig = {
@@ -1239,12 +1657,13 @@
     var thinkingConfig = buildThinkingConfig(model);
     if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
 
+    var tools = toolsForMode(mode);
     var request = {
       model: model,
       contents: contents,
-      systemInstruction: s.systemPrompt || '',
+      systemInstruction: systemInstructionForMode(mode),
       generationConfig: generationConfig,
-      tools: s.search ? [{ google_search: {} }] : undefined,
+      tools: tools.length ? tools : undefined,
       stream: !!s.stream,
       signal: controller.signal,
       onUpdate: function (acc) {
@@ -1256,6 +1675,7 @@
         assistant.thinkingDowngraded = acc.thinkingDowngraded;
         assistant.toolsDowngraded = acc.toolsDowngraded;
         assistant.finishReason = acc.finishReason || '';
+        if (acc.codeOutputs && acc.codeOutputs.length) assistant.codeOutputs = acc.codeOutputs.slice();
         scheduleUpdate();
       },
       onRetry: function (info) {
@@ -1265,7 +1685,7 @@
     };
 
     try {
-      var result = await api.generate(state.apiKey, request);
+      var result = await api.generate(key, request);
       assistant.text = result.text;
       assistant.thought = result.thoughtText;
       assistant.grounding = result.grounding && (result.grounding.sources.length || result.grounding.queries.length) ? result.grounding : null;
@@ -1274,7 +1694,11 @@
       assistant.thinkingDowngraded = result.thinkingDowngraded;
       assistant.toolsDowngraded = result.toolsDowngraded;
       assistant.finishReason = result.finishReason || '';
-      if (assistant.text || assistant.thought) {
+      if (result.codeOutputs && result.codeOutputs.length) assistant.codeOutputs = result.codeOutputs;
+      if (result.images && result.images.length) {
+        assistant.images = result.images.map(function (im) { return { data: im.data, mimeType: im.mimeType }; });
+      }
+      if (assistant.text || assistant.thought || assistant.images.length) {
         assistant.status = 'ok';
         if (result.finishReason === 'MAX_TOKENS' && assistant.text) {
           assistant.maxTokens = true;
@@ -1319,6 +1743,243 @@
       scrollToBottom();
       if (els.input) els.input.focus();
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // توليد الصور (Nano Banana) — طلب generateContent بلا بث، مع دعم تعديل صورة سابقة
+  // ---------------------------------------------------------------------------
+
+  function refImageFromChat(chat, uptoIndex) {
+    // أحدث صورة مولَّدة قبل الرسالة الحالية (لتعديلها)، بحد أقصى صورتين مرجعيتين
+    var refs = [];
+    for (var i = uptoIndex - 1; i >= 0 && refs.length < 2; i--) {
+      var m = chat.messages[i];
+      if (!m || m.role !== 'model' || !Array.isArray(m.images)) continue;
+      for (var j = 0; j < m.images.length && refs.length < 2; j++) {
+        var im = m.images[j];
+        if (im && im.data && /^image\//i.test(im.mimeType || '')) refs.push(im);
+      }
+    }
+    return refs.reverse();
+  }
+
+  function buildImageContents(chat, uptoIndex) {
+    // رسالة المستخدم الأخيرة + (اختياريًا) صور مرجعية للتعديل
+    var userMsg = null;
+    for (var i = uptoIndex - 1; i >= 0; i--) {
+      if (chat.messages[i] && chat.messages[i].role === 'user' && chat.messages[i].text) {
+        userMsg = chat.messages[i];
+        break;
+      }
+    }
+    if (!userMsg) return null;
+    var parts = [{ text: userMsg.text }];
+    var refs = refImageFromChat(chat, uptoIndex);
+    refs.forEach(function (im) {
+      parts.push({ inlineData: { mimeType: im.mimeType || 'image/png', data: im.data } });
+    });
+    return [{ role: 'user', parts: parts }];
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    var m = /^data:([^;]+);base64,(.*)$/.exec(dataUrl || '');
+    if (!m) return null;
+    return { mimeType: m[1], data: m[2] };
+  }
+
+  function triggerDownload(dataUrl, filename) {
+    try {
+      var a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 100);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function generateImageReply(chat, opts) {
+    var options = opts || {};
+    if (state.streaming || state.generating) return;
+    var s = state.settings;
+    var key = activeApiKey();
+    if (!key) {
+      openKeyModal();
+      return;
+    }
+    var model = effectiveImageModel();
+
+    var modelIndex = chat.messages.length;
+    if (options.replaceMsgId) {
+      var idx = chat.messages.findIndex(function (m) { return m.id === options.replaceMsgId; });
+      if (idx >= 0) {
+        chat.messages.splice(idx, 1);
+        modelIndex = idx;
+      }
+    }
+    var contents = buildImageContents(chat, modelIndex);
+    if (!contents) {
+      showToast('لا توجد رسالة لتحويلها إلى صورة', 'warn');
+      return;
+    }
+
+    var count = Math.max(1, Math.min(config.LIMITS.IMAGE_COUNT_MAX, parseInt(s.imageCount, 10) || 1));
+    if (options.count) count = Math.max(1, Math.min(config.LIMITS.IMAGE_COUNT_MAX, options.count));
+
+    var assistant = {
+      id: uid(),
+      role: 'model',
+      text: '',
+      thought: '',
+      model: model,
+      createdAt: Date.now(),
+      status: 'streaming',
+      grounding: null,
+      usage: null,
+      thoughtSignature: '',
+      finishReason: '',
+      images: [],
+      codeOutputs: [],
+      mode: 'image',
+    };
+    chat.messages.splice(modelIndex, 0, assistant);
+    touchChat(chat);
+    persistChats();
+    renderAll();
+
+    var controller = new AbortController();
+    state.generating = true;
+    state.streaming = { chatId: chat.id, msgId: assistant.id, controller: controller, index: modelIndex, kind: 'image' };
+    updateSendButtons();
+
+    var node = els.messages.querySelector('.msg[data-msg-id="' + cssEscape(assistant.id) + '"]');
+    if (state.streaming) state.streaming.node = node;
+    if (node) {
+      var badge = node.querySelector('.status-badge.streaming');
+      if (badge) badge.textContent = 'يرسم الصورة… (' + formatNum(count) + ')';
+      var ty = node.querySelector('.msg-body');
+      if (ty) ty.innerHTML = '<div class="typing image-typing" aria-label="جارٍ رسم الصورة"><span></span><span></span><span></span></div>';
+    }
+
+    var generationConfig = {
+      responseModalities: ['TEXT', 'IMAGE'],
+      imageConfig: {
+        aspectRatio: s.imageAspectRatio || '1:1',
+        imageSize: s.imageSize || '1K',
+      },
+    };
+    if (s.showThoughts) generationConfig.thinkingConfig = buildThinkingConfig(model) || { includeThoughts: true };
+
+    var systemInstruction = systemInstructionForMode('image');
+    var firstError = null;
+    var done = 0;
+    var usageTotal = null;
+
+    var one = async function () {
+      var request = {
+        model: model,
+        contents: contents,
+        systemInstruction: systemInstruction,
+        generationConfig: generationConfig,
+        stream: false,
+        signal: controller.signal,
+      };
+      var result = await api.generate(key, request);
+      return result;
+    };
+
+    try {
+      // طلبات متوازية (حتى 4) — أسرع من التتابع
+      var tasks = [];
+      for (var t = 0; t < count; t++) tasks.push(one());
+      var settled = await Promise.allSettled(tasks);
+      settled.forEach(function (r, i) {
+        if (r.status === 'fulfilled') {
+          var res = r.value;
+          if (res.images && res.images.length) {
+            res.images.forEach(function (im) {
+              assistant.images.push({ data: im.data, mimeType: im.mimeType, thoughtSignature: im.thoughtSignature || '' });
+            });
+          }
+          if (res.text && !assistant.text) assistant.text = res.text;
+          if (res.thoughtText) assistant.thought += (assistant.thought ? '\n\n' : '') + res.thoughtText;
+          if (res.thoughtSignature) assistant.thoughtSignature = res.thoughtSignature;
+          if (res.grounding && (res.grounding.sources.length || res.grounding.queries.length)) assistant.grounding = res.grounding;
+          if (res.usage) usageTotal = mergeUsage(usageTotal, res.usage);
+          if (res.finishReason) assistant.finishReason = res.finishReason;
+          if (res.blockReason && !assistant.images.length && !firstError) firstError = { type: 'blocked', code: res.blockReason, message: res.blockMessage };
+          if (!res.images.length && !firstError && /^(IMAGE_SAFETY|SAFETY|PROHIBITED_CONTENT|RECITATION|BLOCKLIST|SPII)$/.test(res.finishReason || '')) {
+            firstError = { type: 'blocked', code: res.finishReason === 'SAFETY' ? 'IMAGE_SAFETY' : res.finishReason };
+          }
+          done += 1;
+          assistant.usage = usageTotal;
+          // تحديث العدّاد في شارة الحالة مع كل صورة تصل
+          if (state.streaming && state.streaming.msgId === assistant.id) {
+            var liveNode = els.messages.querySelector('.msg[data-msg-id="' + cssEscape(assistant.id) + '"]');
+            var liveBadge = liveNode && liveNode.querySelector('.status-badge.streaming');
+            if (liveBadge) {
+              liveBadge.textContent = assistant.images.length
+                ? '🎨 ' + formatNum(assistant.images.length) + ' / ' + formatNum(count) + ' صورة…'
+                : 'يرسم الصورة… (' + formatNum(count) + ')';
+            }
+          }
+        } else {
+          var err = r.reason;
+          if (err && err.type === 'aborted') return;
+          if (!firstError) firstError = err;
+        }
+      });
+
+      assistant.usage = usageTotal;
+      if (assistant.images.length) {
+        assistant.status = 'ok';
+        if (firstError && firstError.type === 'blocked') assistant.errorText = blockReasonText(firstError.code, firstError.message);
+      } else if (firstError && firstError.type === 'blocked') {
+        assistant.status = 'blocked';
+        assistant.errorText = blockReasonText(firstError.code, firstError.message);
+      } else {
+        assistant.status = 'error';
+        assistant.errorText = firstError ? api.describeError(firstError) : 'لم يُرجع النموذج أي صورة. جرّب وصفًا مختلفًا أو نموذج صور آخر من الإعدادات.';
+        assistant.errorRaw = firstError && firstError.message ? firstError.message : '';
+      }
+    } catch (e) {
+      if (e && e.type === 'aborted') {
+        assistant.status = assistant.images.length ? 'stopped' : 'stopped';
+      } else if (e && e.type === 'blocked') {
+        assistant.status = 'blocked';
+        assistant.errorText = blockReasonText(e.code, e.message);
+      } else {
+        assistant.status = 'error';
+        assistant.errorText = api.describeError(e);
+      }
+    } finally {
+      state.streaming = null;
+      state.generating = false;
+      controller = null;
+      touchChat(chat);
+      persistChats();
+      updateStreamingNode(assistant, chat, modelIndex, true);
+      updateHeader();
+      renderChatList();
+      updateSendButtons();
+      scrollToBottom();
+      if (els.input) els.input.focus();
+    }
+  }
+
+  function mergeUsage(total, add) {
+    if (!add) return total;
+    var out = Object.assign({}, total || {});
+    ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'totalTokenCount'].forEach(function (k) {
+      if (typeof add[k] === 'number') out[k] = (out[k] || 0) + add[k];
+    });
+    return out;
   }
 
   function blockReasonText(reason, message) {
@@ -1429,19 +2090,28 @@
 
   function retryMessage(msgId) {
     var chat = activeChat();
-    if (!chat || state.streaming) return;
+    if (!chat || state.streaming || state.generating) return;
+    var target = chat.messages.find(function (m) { return m.id === msgId; });
+    if (target && (target.mode === 'image' || (target.images && target.images.length))) {
+      generateImageReply(chat, { replaceMsgId: msgId });
+      return;
+    }
     generateReply(chat, { replaceMsgId: msgId });
   }
 
   function regenerateLast(msgId) {
     var chat = activeChat();
-    if (!chat || state.streaming) return;
+    if (!chat || state.streaming || state.generating) return;
     var target = chat.messages.find(function (m) { return m.id === msgId; });
     if (!target) return;
     // يجب أن تكون آخر رسالة في المحادثة
     var last = chat.messages[chat.messages.length - 1];
     if (last !== target) {
       showToast('يمكن إعادة توليد آخر رد فقط', 'info');
+      return;
+    }
+    if (target.mode === 'image' || (target.images && target.images.length) || isImageMode()) {
+      generateImageReply(chat, { replaceMsgId: msgId });
       return;
     }
     generateReply(chat, { replaceMsgId: msgId });
@@ -1494,6 +2164,60 @@
   // ربط الأحداث
   // ---------------------------------------------------------------------------
 
+  // ---------------------------------------------------------------------------
+  // نافذة الوكيل (OpenCode) — أفضل وكيل برمجة مفتوح المصدر على GitHub
+  // ---------------------------------------------------------------------------
+
+  function installCommandsText(key) {
+    var k = key || 'AQ.YOUR_GEMINI_API_KEY';
+    var lines = [];
+    lines.push('# 1) تثبيت OpenCode (أفضل وكيل برمجة مفتوح المصدر على GitHub — MIT)');
+    lines.push('npm install -g @opencode/cli');
+    lines.push('#    أو على macOS / Linux:');
+    lines.push('curl -fsSL https://opencode.ai/v2/install | bash');
+    lines.push('');
+    lines.push('# 2) ربط مفتاح Gemini');
+    lines.push('export GEMINI_API_KEY="' + k + '"');
+    lines.push('');
+    lines.push('# 3) داخل مشروعك: ابدأ الوكيل (ثم /connect لاختيار Google Gemini)');
+    lines.push('cd your-project');
+    lines.push('opencode');
+    lines.push('');
+    lines.push('# اختياري: وكيل جوجل الرسمي (يحتاج مفتاح API مدفوع):');
+    lines.push('npm install -g @google/gemini-cli');
+    lines.push('export GEMINI_API_KEY="' + k + '"');
+    lines.push('gemini');
+    return lines.join('\n');
+  }
+
+  function openAgentModal() {
+    if (!els.agentModal) return;
+    var a = config.AGENT;
+    var key = activeApiKey();
+    if (els.agentTitle) els.agentTitle.textContent = '🤖 أفضل وكيل برمجة على GitHub — ' + a.name;
+    if (els.agentBody) {
+      dom.clear(els.agentBody);
+      var intro = el('p', { class: 'modal-lead' }, [
+        a.description + ' يعمل في الطرفية (Terminal) داخل مشروعك: يقرأ الملفات، يكتب الكود، ينفّذ الأوامر، ويصلح الأخطاء — ويستخدم نماذج Gemini بمفتاحك.',
+      ]);
+      els.agentBody.appendChild(intro);
+      els.agentBody.appendChild(el('div', { class: 'agent-badges' }, [
+        el('span', { class: 'agent-badge', text: '⭐ ' + a.stars + ' نجمة' }),
+        el('span', { class: 'agent-badge', text: '⚖️ ' + a.license }),
+        el('a', { class: 'agent-badge link', href: a.repo, target: '_blank', rel: 'noopener noreferrer', text: 'GitHub ↗' }),
+        el('a', { class: 'agent-badge link', href: a.site, target: '_blank', rel: 'noopener noreferrer', text: 'الموقع ↗' }),
+      ]));
+      els.agentBody.appendChild(el('h3', { class: 'set-title', text: 'أوامر التثبيت (انسخ والصق في الطرفية)' }));
+      var pre = el('pre', { class: 'agent-commands' });
+      pre.appendChild(el('code', { text: installCommandsText(key) }));
+      els.agentBody.appendChild(pre);
+      els.agentBody.appendChild(el('p', { class: 'field-note' }, [
+        'ملاحظة: OpenCode هو الأعلى نجومًا (يتجاوز 213 ألف نجمة على GitHub) ويدعم أكثر من 75 مزوّد نماذج. بديل جوجل الرسمي: Gemini CLI (مفتوح المصدر، Apache-2.0) ويعمل بمفاتيح API المدفوعة أو Code Assist.',
+      ]));
+    }
+    openModal(els.agentModal);
+  }
+
   function bindEvents() {
     // نموذج الإرسال
     if (els.composerForm) els.composerForm.addEventListener('submit', handleSubmit);
@@ -1512,11 +2236,61 @@
     }
     if (els.stopBtn) els.stopBtn.addEventListener('click', stopGeneration);
 
+    // وضع التبويبات: محادثة / بحث / برمجة / صور
+    if (els.modeTabs) {
+      els.modeTabs.addEventListener('click', function (ev) {
+        var tab = ev.target.closest ? ev.target.closest('.mode-tab') : null;
+        if (!tab || state.streaming || state.generating) return;
+        setMode(tab.getAttribute('data-mode'));
+      });
+    }
+    // خيارات الصور
+    if (els.imgRatio) {
+      els.imgRatio.addEventListener('change', function () {
+        setSetting('imageAspectRatio', els.imgRatio.value);
+        updateHeader();
+      });
+    }
+    if (els.imgSize) {
+      els.imgSize.addEventListener('change', function () {
+        setSetting('imageSize', els.imgSize.value);
+        updateHeader();
+      });
+    }
+    if (els.imgCount) {
+      els.imgCount.addEventListener('change', function () {
+        setSetting('imageCount', Math.max(1, Math.min(4, parseInt(els.imgCount.value, 10) || 1)));
+        updateHeader();
+      });
+    }
+    // نافذة الوكيل (OpenCode)
+    if (els.agentBtn) els.agentBtn.addEventListener('click', openAgentModal);
+    if (els.agentClose) els.agentClose.addEventListener('click', function () { closeModal(els.agentModal); });
+    if (els.agentCopy) {
+      els.agentCopy.addEventListener('click', function () {
+        var key = activeApiKey();
+        copyText(installCommandsText(key), 'تم نسخ أوامر التثبيت');
+      });
+    }
+    if (els.agentKey) {
+      els.agentKey.addEventListener('click', function () {
+        closeModal(els.agentModal);
+        openKeyModal();
+      });
+    }
+
     // البحث في الواجهة
     if (els.searchToggle) {
       els.searchToggle.addEventListener('click', function () {
+        if (activeMode() === 'search') {
+          // في وضع البحث: إيقافه يعيدك إلى وضع المحادثة
+          setMode('chat');
+          showToast('تم إيقاف وضع البحث — عدنا إلى المحادثة', 'info', 2200);
+          return;
+        }
         setSetting('search', !state.settings.search);
         applySettingsToUI();
+        applyModeUI();
         showToast(state.settings.search ? 'تم تفعيل البحث في Google — سيردّ Gemini بعد البحث في الويب' : 'تم إيقاف البحث في Google', 'info', 2200);
       });
     }
@@ -1558,6 +2332,52 @@
           retryMessage(msgId);
         } else if (action === 'open-key') {
           openKeyModal();
+        } else if (action === 'download-img' && chat) {
+          var dmsg = chat.messages.find(function (m) { return m.id === msgId; });
+          var di = parseInt(actionBtn.getAttribute('data-idx') || '0', 10) || 0;
+          var dim = dmsg && dmsg.images ? dmsg.images[di] : null;
+          if (dim && dim.data) {
+            var ext = /\.jpe?g/i.test(dim.mimeType || '') ? 'jpg' : /\.webp/i.test(dim.mimeType || '') ? 'webp' : 'png';
+            triggerDownload('data:' + (dim.mimeType || 'image/png') + ';base64,' + dim.data, 'gemini-image-' + (di + 1) + '.' + ext);
+          }
+        } else if (action === 'download-all-imgs' && chat) {
+          var amsg = chat.messages.find(function (m) { return m.id === msgId; });
+          if (amsg && amsg.images) {
+            amsg.images.forEach(function (im, i) {
+              if (!im || !im.data) return;
+              var ext2 = /\.jpe?g/i.test(im.mimeType || '') ? 'jpg' : /\.webp/i.test(im.mimeType || '') ? 'webp' : 'png';
+              window.setTimeout(function () {
+                triggerDownload('data:' + (im.mimeType || 'image/png') + ';base64,' + im.data, 'gemini-image-' + (i + 1) + '.' + ext2);
+              }, i * 350);
+            });
+          }
+        } else if (action === 'edit-img' && chat) {
+          var emsg = chat.messages.find(function (m) { return m.id === msgId; });
+          var ei = parseInt(actionBtn.getAttribute('data-idx') || '0', 10) || 0;
+          if (emsg && emsg.images && emsg.images[ei]) {
+            // نجعل هذه الصورة هي المرجع الوحيد: نُبقيها كأحدث صورة قبل الرسالة التالية
+            // (refImageFromChat يأخذ أحدث الصور تلقائيًا، لذا يكفي التركيز على حقل الإدخال)
+            if (els.input) {
+              els.input.value = '';
+              els.input.placeholder = 'اكتب التعديل المطلوب على الصورة (مثال: اجعل السماء ليلية وأضف نجوماً)…';
+              els.input.focus();
+            }
+            showToast('اكتب التعديل المطلوب وسيُرسل مع الصورة المرجعية', 'info', 2600);
+          }
+        } else if (action === 'regen-image') {
+          var lastU = null;
+          if (chat) {
+            for (var z = chat.messages.length - 1; z >= 0; z--) {
+              if (chat.messages[z].role === 'user') { lastU = chat.messages[z]; break; }
+            }
+          }
+          if (lastU) submitText(lastU.text);
+        } else if (action === 'continue-code') {
+          if (els.input) {
+            els.input.value = 'أكمل الكود السابق أو حسّنه: أضف معالجة الأخطاء والحالات الحدّية، مع الحفاظ على الكود كاملًا.';
+            els.input.focus();
+            updateSendButtons();
+          }
         }
       });
       // تتبّع التمرير
@@ -1639,6 +2459,7 @@
         store.saveSettings(state.settings);
         applySettingsToUI();
         populateModelSelect();
+        applyModeUI();
         updateHeader();
         closeModal(els.settingsModal);
         showToast('تم حفظ الإعدادات', 'ok');
@@ -1651,12 +2472,13 @@
         store.saveSettings(state.settings);
         applySettingsToUI();
         populateModelSelect();
+        applyModeUI();
         showToast('تمت استعادة الإعدادات الافتراضية', 'ok');
       });
     }
     if (els.refreshModels) {
       els.refreshModels.addEventListener('click', async function () {
-        if (!state.apiKey) {
+        if (!activeApiKey()) {
           closeModal(els.settingsModal);
           openKeyModal();
           return;

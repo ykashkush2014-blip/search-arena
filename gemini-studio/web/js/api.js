@@ -230,6 +230,15 @@
     if (typeof cfg.maxOutputTokens === 'number' && cfg.maxOutputTokens > 0) out.maxOutputTokens = Math.round(cfg.maxOutputTokens);
     if (cfg.thinkingConfig && Object.keys(cfg.thinkingConfig).length) out.thinkingConfig = cfg.thinkingConfig;
     if (cfg.responseMimeType) out.responseMimeType = cfg.responseMimeType;
+    if (Array.isArray(cfg.responseModalities) && cfg.responseModalities.length) {
+      out.responseModalities = cfg.responseModalities.slice();
+    }
+    if (cfg.imageConfig && Object.keys(cfg.imageConfig).length) {
+      var ic = {};
+      if (cfg.imageConfig.aspectRatio) ic.aspectRatio = String(cfg.imageConfig.aspectRatio);
+      if (cfg.imageConfig.imageSize) ic.imageSize = String(cfg.imageConfig.imageSize);
+      if (Object.keys(ic).length) out.imageConfig = ic;
+    }
     return out;
   }
 
@@ -240,8 +249,10 @@
     }
     var gcfg = normalizeGenerationConfig(req.generationConfig);
     if (state && state.omitThinking && gcfg.thinkingConfig) delete gcfg.thinkingConfig;
+    if (state && state.omitImageConfig && gcfg.imageConfig) delete gcfg.imageConfig;
     if (Object.keys(gcfg).length) body.generationConfig = gcfg;
     if (req.tools && req.tools.length && !(state && state.omitTools)) body.tools = req.tools;
+    if (req.toolConfig && Object.keys(req.toolConfig).length && !(state && state.omitTools)) body.toolConfig = req.toolConfig;
     return body;
   }
 
@@ -284,6 +295,8 @@
       text: '',
       thoughtText: '',
       toolCalls: [],
+      images: [], // [{ data (base64), mimeType, thoughtSignature }]
+      codeOutputs: [], // [{ language, code, outcome, output }]
       finishReason: '',
       blockReason: '',
       blockMessage: '',
@@ -292,9 +305,44 @@
       thoughtSignature: '',
       thinkingDowngraded: false,
       toolsDowngraded: false,
+      imageConfigDowngraded: false,
       responseId: '',
       rawChunks: 0,
     };
+  }
+
+  function extractCodeOutputs(parts) {
+    // أزواج executableCode (من النموذج) و codeExecutionResult (من الخادم) في أجزاء الاستجابة
+    var out = [];
+    var pending = null;
+    parts.forEach(function (part) {
+      if (!part) return;
+      if (part.executableCode && part.executableCode.code) {
+        pending = {
+          language: String(part.executableCode.language || ''),
+          code: String(part.executableCode.code),
+        };
+        return;
+      }
+      if (part.codeExecutionResult) {
+        var r = part.codeExecutionResult;
+        var outcome = String(r.outcome || '');
+        if (pending) {
+          pending.outcome = outcome;
+          pending.output = typeof r.output === 'string' ? r.output : '';
+          out.push(pending);
+          pending = null;
+        } else {
+          out.push({ language: '', code: '', outcome: outcome, output: typeof r.output === 'string' ? r.output : '' });
+        }
+      }
+    });
+    if (pending) {
+      pending.outcome = '';
+      pending.output = '';
+      out.push(pending);
+    }
+    return out;
   }
 
   function consumeResponse(acc, resp) {
@@ -318,15 +366,31 @@
     var cand = resp.candidates && resp.candidates[0];
     if (cand) {
       if (cand.content && Array.isArray(cand.content.parts)) {
+        var codeParts = [];
         cand.content.parts.forEach(function (part) {
           if (!part) return;
           if (typeof part.text === 'string') {
             if (part.thought === true) acc.thoughtText += part.text;
             else acc.text += part.text;
           }
-          if (part.functionCall) acc.toolCalls.push(part.functionCall);
+          if (part.inlineData && part.inlineData.data) {
+            // صورة مولَّدة (قد ترافقها فقرة نصية وصفية)
+            var mime = String(part.inlineData.mimeType || 'image/png');
+            if (/^image\//i.test(mime) && part.thought !== true) {
+              acc.images.push({ data: String(part.inlineData.data), mimeType: mime, thoughtSignature: part.thoughtSignature || '' });
+            }
+          }
           if (part.thoughtSignature) acc.thoughtSignature = part.thoughtSignature;
+          if (part.functionCall) acc.toolCalls.push(Object.assign({}, part.functionCall, {
+            _thoughtSignature: part.thoughtSignature || '',
+          }));
+          if (part.executableCode || part.codeExecutionResult) codeParts.push(part);
         });
+        if (codeParts.length) {
+          extractCodeOutputs(codeParts).forEach(function (c) {
+            acc.codeOutputs.push(c);
+          });
+        }
       }
       if (cand.finishReason) acc.finishReason = String(cand.finishReason);
       if (cand.groundingMetadata) acc.grounding = mergeGrounding(acc.grounding, cand.groundingMetadata);
@@ -348,7 +412,7 @@
 
     var userSignal = req.signal || null;
     var acc = createAccumulator(model);
-    var state = { omitThinking: false, thinkingRetryUsed: false, omitTools: false, toolsRetryUsed: false };
+    var state = { omitThinking: false, thinkingRetryUsed: false, omitTools: false, toolsRetryUsed: false, omitImageConfig: false, imageConfigRetryUsed: false };
 
     var maxAttempts = 4;
     var lastError = null;
@@ -358,6 +422,8 @@
       acc.text = '';
       acc.thoughtText = '';
       acc.toolCalls = [];
+      acc.images = [];
+      acc.codeOutputs = [];
       acc.finishReason = '';
       acc.blockReason = '';
       acc.blockMessage = '';
@@ -458,6 +524,20 @@
             attempt -= 1;
             continue;
           }
+          // معالجة خاصة: النموذج/الإصدار لا يدعم imageConfig (نسبة/دقة) — نعيد المحاولة بدونها
+          if (
+            mapped.type === 'invalid' &&
+            !state.imageConfigRetryUsed &&
+            body.generationConfig &&
+            body.generationConfig.imageConfig &&
+            /image_?config|image_?size|aspect_?ratio/i.test(mapped.message || '')
+          ) {
+            state.imageConfigRetryUsed = true;
+            state.omitImageConfig = true;
+            acc.imageConfigDowngraded = true;
+            attempt -= 1;
+            continue;
+          }
           throw mapped;
         }
 
@@ -490,7 +570,7 @@
         cleanup();
 
         // فحص الأسباب التي تمنع وجود إجابة إطلاقًا (حظر الطلب قبل التوليد)
-        if (acc.blockReason && !acc.text && !acc.toolCalls.length) {
+        if (acc.blockReason && !acc.text && !acc.toolCalls.length && !acc.images.length) {
           throw makeError({
             type: 'blocked',
             message: acc.blockMessage || acc.blockReason,
@@ -509,7 +589,7 @@
         }
         lastError = e;
 
-        var hasPartial = !!(acc.text || acc.thoughtText || acc.toolCalls.length);
+        var hasPartial = !!(acc.text || acc.thoughtText || acc.toolCalls.length || acc.images.length);
         var canRetry = e && e.retryable && attempt < maxAttempts && !hasPartial;
         if (!canRetry) throw e;
 
@@ -593,6 +673,11 @@
     cleanModelId: cleanModelId,
     sortModels: sortModels,
     mergeGrounding: mergeGrounding,
-    _internal: { buildRequestBody: buildRequestBody, consumeResponse: consumeResponse, createAccumulator: createAccumulator },
+    _internal: {
+      buildRequestBody: buildRequestBody,
+      consumeResponse: consumeResponse,
+      createAccumulator: createAccumulator,
+      extractCodeOutputs: extractCodeOutputs,
+    },
   };
 })();

@@ -62,9 +62,10 @@
         </div>
 
         <div class="topbar-actions">
+          <button id="agent-btn" class="icon-btn agent-top" type="button" title="أفضل وكيل برمجة على GitHub — التثبيت والأوامر" aria-label="وكيل البرمجة">🤖</button>
           <button id="model-btn" class="model-chip" type="button" title="تغيير النموذج والإعدادات">
             <span class="model-dot" aria-hidden="true"></span>
-            <span id="model-label" class="model-label">gemini-2.5-flash</span>
+            <span id="model-label" class="model-label">gemini-3.8-flash</span>
             <span class="chev" aria-hidden="true">▾</span>
           </button>
           <button id="theme-btn" class="icon-btn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">🌙</button>
@@ -75,16 +76,25 @@
         </div>
       </header>
 
+      <nav id="mode-tabs" class="mode-tabs" role="tablist" aria-label="أوضاع الاستخدام">
+        <button type="button" class="mode-tab active" data-mode="chat" role="tab" aria-selected="true">💬 محادثة</button>
+        <button type="button" class="mode-tab" data-mode="search" role="tab" aria-selected="false">🔎 بحث Google</button>
+        <button type="button" class="mode-tab" data-mode="code" role="tab" aria-selected="false">💻 برمجة</button>
+        <button type="button" class="mode-tab" data-mode="image" role="tab" aria-selected="false">🎨 صور</button>
+        <span class="mode-tab-spacer"></span>
+        <button type="button" id="mode-btn" class="mode-agent" title="أفضل وكيل برمجة على GitHub">🤖 وكيل</button>
+      </nav>
+
       <section class="stage">
         <!-- شاشة الترحيب -->
         <div id="empty-state" class="empty-state">
           <div class="empty-hero">
             <div class="hero-orb" aria-hidden="true">✦</div>
             <h2>كيف أقدر أساعدك اليوم؟</h2>
-            <p>اسأل عن أي شيء، أو اطلب كتابةً وبرمجةً وتحليلًا وترجمة… وستحصل على رد مباشر من Gemini.</p>
+            <p>بحث دقيق في Google · برمجة وتنفيذ كود · توليد صور احترافية — كل ذلك من Gemini مباشرة.</p>
           </div>
           <div id="suggestions" class="suggestions"></div>
-          <div class="empty-note">✨ جرّب أيضًا: «لخّص لي هذا النص»، «صحّح لغتي»، «قارن بين خيارين».</div>
+          <div class="empty-note">✨ بدّل الوضع من الأعلى: 🔎 بحث Google · 💻 برمجة · 🎨 صور — وستتغيّر الاقتراحات وأدوات النموذج تلقائيًا.</div>
         </div>
 
         <!-- الرسائل -->
@@ -107,6 +117,20 @@
             <button id="search-toggle" type="button" class="toggle-chip" aria-pressed="false" title="تفعيل البحث في Google ليردّ النموذج بعد البحث في الويب (حسب دعم النموذج)">
               <span aria-hidden="true">🌐</span> بحث Google
             </button>
+            <div id="image-opts" class="image-opts" hidden>
+              <label class="img-opt" title="نسبة العرض إلى الارتفاع">
+                <span>النسبة</span>
+                <select id="img-ratio" class="select-mini"></select>
+              </label>
+              <label class="img-opt" title="دقة الصورة (1K / 2K / 4K)">
+                <span>الدقة</span>
+                <select id="img-size" class="select-mini"></select>
+              </label>
+              <label class="img-opt" title="عدد الصور المطلوبة (تُولَّد معًا)">
+                <span>العدد</span>
+                <select id="img-count" class="select-mini"></select>
+              </label>
+            </div>
             <div class="composer-spacer"></div>
             <button id="stop-btn" type="button" class="btn btn-stop" hidden>◼ إيقاف</button>
             <button id="send-btn" type="submit" class="btn btn-primary btn-send" disabled>إرسال ➤</button>
@@ -181,6 +205,21 @@
         </section>
 
         <section class="set-section">
+          <h3 class="set-title">توليد الصور (Nano Banana)</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="set-image-model">نموذج الصور</label>
+              <select id="set-image-model" class="select-input"></select>
+            </div>
+            <div class="field">
+              <div class="field-note">
+                يُختار تلقائيًا أول نموذج صور متاح لمفتاحك (يفضّل <span dir="ltr">gemini-nano-banana-3</span> ثم <span dir="ltr">gemini-3-pro-image</span>). النسبة والدقة والعدد تُضبط من شريط الإدخال في وضع 🎨 صور.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-section">
           <h3 class="set-title">التعليمات الشخصية</h3>
           <div class="field">
             <label class="field-label" for="set-system">تعليمات النظام (اختياري)</label>
@@ -231,6 +270,22 @@
           <button type="button" id="settings-save" class="btn btn-primary">حفظ الإعدادات</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===== نافذة الوكيل (OpenCode) ===== -->
+  <div class="modal" id="agent-modal" hidden role="dialog" aria-modal="true" aria-labelledby="agent-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="agent-title">🤖 أفضل وكيل برمجة على GitHub</h2>
+        <button class="icon-btn modal-close" id="agent-close" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body" id="agent-body"></div>
+      <div class="modal-foot">
+        <button type="button" id="agent-key" class="btn btn-ghost">🔑 تغيير المفتاح</button>
+        <div class="modal-foot-spacer"></div>
+        <button type="button" id="agent-copy" class="btn btn-primary">📋 نسخ الأوامر</button>
+      </div>
     </div>
   </div>
 

@@ -128,6 +128,11 @@
       out.model = typeof out.model === 'string' ? out.model : '';
       out.customModel = typeof out.customModel === 'string' ? out.customModel : '';
       out.thinkingMode = ['auto', 'off', 'low', 'medium', 'high'].indexOf(out.thinkingMode) >= 0 ? out.thinkingMode : 'auto';
+      out.mode = ['chat', 'search', 'code', 'image'].indexOf(out.mode) >= 0 ? out.mode : 'chat';
+      out.imageModel = typeof out.imageModel === 'string' ? out.imageModel : '';
+      out.imageAspectRatio = G.config.IMAGE_ASPECT_RATIOS.indexOf(out.imageAspectRatio) >= 0 ? out.imageAspectRatio : '1:1';
+      out.imageSize = G.config.IMAGE_SIZES.indexOf(out.imageSize) >= 0 ? out.imageSize : '1K';
+      out.imageCount = Math.round(clamp(Number(out.imageCount), G.config.LIMITS.IMAGE_COUNT_MIN, G.config.LIMITS.IMAGE_COUNT_MAX, 1));
       return out;
     },
     saveSettings: function (settings) {

@@ -315,3 +315,81 @@ test('cleanModelId: يزيل بادئة models/', () => {
   assert.equal(api.cleanModelId('models/gemini-2.5-flash'), 'gemini-2.5-flash');
   assert.equal(api.cleanModelId('  gemini-2.5-flash '), 'gemini-2.5-flash');
 });
+
+test('generate: يجمع الصور (inlineData) ومخرجات تنفيذ الكود من أجزاء الاستجابة', async () => {
+  const { api } = setup(async (url, init) => {
+    assert.match(url, /models\/gemini-3-pro-image:generateContent$/);
+    return jsonResponse({
+      candidates: [
+        {
+          content: {
+            role: 'model',
+            parts: [
+              { text: 'وصف الصورة' },
+              { inlineData: { mimeType: 'image/png', data: 'QUJD' }, thoughtSignature: 'sig-1' },
+              { executableCode: { language: 'PYTHON', code: 'print(1)' } },
+              { codeExecutionResult: { outcome: 'OUTCOME_OK', output: '1\n' } },
+            ],
+          },
+          finishReason: 'STOP',
+        },
+      ],
+    });
+  });
+  const result = await api.generate(KEY, {
+    model: 'gemini-3-pro-image',
+    contents: [{ role: 'user', parts: [{ text: 'ارسم' }] }],
+    generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '16:9', imageSize: '2K' } },
+    stream: false,
+  });
+  assert.equal(result.images.length, 1);
+  assert.equal(result.images[0].data, 'QUJD');
+  assert.equal(result.images[0].mimeType, 'image/png');
+  assert.equal(result.codeOutputs.length, 1);
+  assert.equal(result.codeOutputs[0].language, 'PYTHON');
+  assert.equal(result.codeOutputs[0].outcome, 'OUTCOME_OK');
+  assert.equal(result.codeOutputs[0].output, '1\n');
+  assert.equal(result.text, 'وصف الصورة');
+});
+
+test('buildRequestBody: يمرّر responseModalities وimageConfig وtoolConfig', () => {
+  const { api } = setup(async () => jsonResponse({}));
+  const body = api._internal.buildRequestBody(
+    {
+      contents: [{ role: 'user', parts: [{ text: 'x' }] }],
+      generationConfig: {
+        temperature: 1,
+        responseModalities: ['TEXT', 'IMAGE'],
+        imageConfig: { aspectRatio: '4:3', imageSize: '1K' },
+      },
+      tools: [{ code_execution: {} }],
+      toolConfig: { includeServerSideToolInvocations: true },
+    },
+    {}
+  );
+  assert.deepEqual([...body.generationConfig.responseModalities], ['TEXT', 'IMAGE']);
+  assert.deepEqual({ ...body.generationConfig.imageConfig }, { aspectRatio: '4:3', imageSize: '1K' });
+  assert.deepEqual([...body.tools].map((t) => ({ ...t })), [{ code_execution: {} }]);
+  assert.equal(body.toolConfig.includeServerSideToolInvocations, true);
+  // omitImageConfig يحذف imageConfig فقط
+  const body2 = api._internal.buildRequestBody(
+    { contents: [], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { imageSize: '4K' } } },
+    { omitImageConfig: true }
+  );
+  assert.equal(body2.generationConfig.imageConfig, undefined);
+  assert.deepEqual([...body2.generationConfig.responseModalities], ['IMAGE']);
+});
+
+test('extractCodeOutputs: يطابق أزواج executableCode وcodeExecutionResult ويرتّبها', () => {
+  const { api } = setup(async () => jsonResponse({}));
+  const out = api._internal.extractCodeOutputs([
+    { executableCode: { language: 'JAVASCRIPT', code: 'console.log(1)' } },
+    { codeExecutionResult: { outcome: 'OUTCOME_OK', output: '1\n' } },
+    { executableCode: { language: 'PYTHON', code: '1/0' } },
+    { codeExecutionResult: { outcome: 'OUTCOME_FAILED', output: 'ZeroDivisionError' } },
+  ]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].language, 'JAVASCRIPT');
+  assert.equal(out[1].outcome, 'OUTCOME_FAILED');
+  assert.match(out[1].output, /ZeroDivisionError/);
+});
