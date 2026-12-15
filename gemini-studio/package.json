@@ -1,6 +1,6 @@
 {
   "name": "gemini-studio",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "واجهة محادثة عربية أنيقة تعمل بالكامل في المتصفح مع Gemini API (بدون خادم)",
   "license": "MIT",

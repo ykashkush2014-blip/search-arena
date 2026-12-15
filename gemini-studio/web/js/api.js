@@ -242,6 +242,26 @@
     return out;
   }
 
+  function withGenConfig(req, patch) {
+    // نسخة من الطلب مع تعديل جزء من generationConfig دون المساس بالأصل
+    var gc = {};
+    var src = req.generationConfig || {};
+    Object.keys(src).forEach(function (k) { gc[k] = src[k]; });
+    Object.keys(patch || {}).forEach(function (k) {
+      if (patch[k] === undefined || patch[k] === null) delete gc[k];
+      else gc[k] = patch[k];
+    });
+    var out = {};
+    Object.keys(req).forEach(function (k) { if (k !== 'generationConfig') out[k] = req[k]; });
+    out.generationConfig = gc;
+    return out;
+  }
+
+  function hasConfigKeys(obj, keys) {
+    if (!obj) return false;
+    return keys.some(function (k) { return obj[k] !== undefined && obj[k] !== null; });
+  }
+
   function buildRequestBody(req, state) {
     var body = { contents: req.contents || [] };
     if (req.systemInstruction && String(req.systemInstruction).trim()) {
@@ -314,6 +334,7 @@
       toolsDowngraded: false,
       imageConfigDowngraded: false,
       modalitiesDowngraded: false,
+      genErr: null,
       responseId: '',
       rawChunks: 0,
     };
@@ -429,6 +450,9 @@
       imageConfigRetryUsed: false,
       omitModalities: false,
       modalitiesRetryUsed: false,
+      // تدرّج إعدادات الصور في نماذج لا تدعمها: النسبة والدقة ← الدقة فقط ← بدون أي منهما (مع إبقاء responseModalities)
+      imageStage: 0, // 0: كامل · 1: بلا aspectRatio · 2: بلا aspectRatio/imageSize (بلا imageConfig)
+      imageRetryCount: 0,
     };
 
     var maxAttempts = 4;
@@ -541,19 +565,32 @@
             attempt -= 1;
             continue;
           }
-          // معالجة خاصة: النموذج/الإصدار لا يدعم imageConfig (نسبة/دقة) — نعيد المحاولة بدونها
-          if (
-            mapped.type === 'invalid' &&
-            !state.imageConfigRetryUsed &&
-            body.generationConfig &&
-            body.generationConfig.imageConfig &&
-            /image_?config|image_?size|aspect_?ratio/i.test(mapped.message || '')
-          ) {
-            state.imageConfigRetryUsed = true;
-            state.omitImageConfig = true;
-            acc.imageConfigDowngraded = true;
-            attempt -= 1;
-            continue;
+          // معالجة خاصة: بعض النماذج ترفض aspectRatio (أو الدقة) — تدرّج: بلا نسبة ← بلا imageConfig إطلاقًا
+          // (مع إبقاء responseModalities حتى نحصل على صورة فعلية إن أمكن)
+          var noAspect = /aspect[_ ]?ratio/i.test(mapped.message || '');
+          var noImageCfg = /image_?config|image_?size/i.test(mapped.message || '');
+          var imgCfg = req.generationConfig ? req.generationConfig.imageConfig : null;
+          if (mapped.type === 'invalid' && imgCfg && (noAspect || noImageCfg)) {
+            // المرحلة 1: إزالة aspectRatio فقط (نُبقي imageSize إن وُجد)
+            if (state.imageStage < 1 && hasConfigKeys(imgCfg, ['aspectRatio']) && (noAspect || hasConfigKeys(imgCfg, ['imageSize']))) {
+              state.imageStage = 1;
+              state.imageRetryCount += 1;
+              acc.imageConfigDowngraded = true;
+              var onlySize = {};
+              if (imgCfg.imageSize) onlySize.imageSize = imgCfg.imageSize;
+              req = withGenConfig(req, { imageConfig: Object.keys(onlySize).length ? onlySize : null });
+              attempt -= 1;
+              continue;
+            }
+            // المرحلة 2: إزالة imageConfig بالكامل
+            if (state.imageStage < 2 && hasConfigKeys(imgCfg, ['aspectRatio', 'imageSize'])) {
+              state.imageStage = 2;
+              state.imageRetryCount += 1;
+              acc.imageConfigDowngraded = true;
+              state.omitImageConfig = true;
+              attempt -= 1;
+              continue;
+            }
           }
           // معالجة خاصة: النموذج لا يدعم responseModalities / توليد الصور — نعيد المحاولة نصيًا فقط
           if (
@@ -569,6 +606,7 @@
             attempt -= 1;
             continue;
           }
+          acc.genErr = mapped;
           throw mapped;
         }
 

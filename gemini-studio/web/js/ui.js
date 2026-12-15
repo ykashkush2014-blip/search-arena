@@ -1848,7 +1848,7 @@
         assistant.errorText = blockReasonText(firstError.code, firstError.message);
       } else {
         assistant.status = 'error';
-        assistant.errorText = firstError ? api.describeError(firstError) : 'لم يُرجع النموذج أي صورة. جرّب وصفًا مختلفًا أو إعادة المحاولة.';
+        assistant.errorText = firstError ? imageErrorText(firstError) : 'لم يُرجع النموذج أي صورة. جرّب وصفًا مختلفًا أو إعادة المحاولة.';
         assistant.errorRaw = firstError && firstError.message ? firstError.message : '';
       }
     } catch (e) {
@@ -1874,6 +1874,17 @@
       scrollToBottom();
       if (els.input) els.input.focus();
     }
+  }
+
+  function imageErrorText(err) {
+    var msg = (err && err.message) || '';
+    if (/aspect[_ ]?ratio|image[_ ]?config|image[_ ]?size/i.test(msg)) {
+      return 'النموذج gemini-3.8-flash لا يدعم تخصيص نسبة الصورة أو دقتها. جرّب مرة أخرى وسيعيد التطبيق المحاولة تلقائيًا بدون هذه الإعدادات، أو بدّل النسبة إلى «افتراضي».';
+    }
+    if (/response[_ ]?modalit|modalit|not supported for this model|not enabled for this model/i.test(msg)) {
+      return 'النموذج gemini-3.8-flash لا يوفّر توليد الصور عبر هذا المفتاح — سيعرض التطبيق ردّه النصي بدل الصورة. التفاصيل: ' + msg;
+    }
+    return api.describeError(err);
   }
 
   function mergeUsage(total, add) {

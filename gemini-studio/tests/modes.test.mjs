@@ -289,16 +289,20 @@ test('وضع الصور: تعديل صورة سابقة يرسل الصورة ا
   assert.equal(parts[1].inlineData.data, FAKE_PNG);
 });
 
-test('وضع الصور: عند رفض النموذج imageConfig يعيد المحاولة مرة واحدة بدونه', async () => {
-  let n = 0;
+test('وضع الصور: عند رفض النموذج aspectRatio يزيل النسبة ثم imageConfig كاملًا حتى ينجح', async () => {
+  const bodies = [];
   const env = await boot({
-    storage: { gemini_studio_settings: JSON.stringify({ mode: 'image', imageCount: 1, imageSize: '4K' }) },
+    storage: { gemini_studio_settings: JSON.stringify({ mode: 'image', imageCount: 1, imageSize: '4K', imageAspectRatio: '1:1' }) },
     fetchImpl: async (url, init = {}) => {
       const u = String(url);
       if (init.method === 'GET' && u.includes('/v1beta/models')) return jsonResponse(MODELS);
-      n += 1;
       const body = JSON.parse(init.body);
-      if (body.generationConfig.imageConfig) {
+      bodies.push(body);
+      const ic = body.generationConfig.imageConfig;
+      if (ic && ic.aspectRatio) {
+        return jsonResponse({ error: { code: 400, message: 'Aspect ratio is not enabled for this model.', status: 'INVALID_ARGUMENT' } }, { status: 400 });
+      }
+      if (ic && ic.imageSize) {
         return jsonResponse({ error: { code: 400, message: 'imageConfig.imageSize is not supported for this model.', status: 'INVALID_ARGUMENT' } }, { status: 400 });
       }
       return jsonResponse({
@@ -308,7 +312,11 @@ test('وضع الصور: عند رفض النموذج imageConfig يعيد ال�
   });
   const { d } = env;
   await send(env, 'صورة كبيرة');
-  assert.equal(n, 2, 'محاولتان: مع imageConfig ثم بدونه');
+  assert.equal(bodies.length, 3, '٣ مراحل: كامل ← بلا نسبة ← بلا imageConfig');
+  assert.deepEqual({ ...bodies[0].generationConfig.imageConfig }, { aspectRatio: '1:1', imageSize: '4K' });
+  assert.deepEqual({ ...bodies[1].generationConfig.imageConfig }, { imageSize: '4K' }, 'المرحلة 1: أزيل aspectRatio فقط');
+  assert.equal(bodies[2].generationConfig.imageConfig, undefined, 'المرحلة 2: أزيل imageConfig بالكامل');
+  assert.ok(bodies.every((b) => Array.isArray(b.generationConfig.responseModalities)), 'responseModalities باقٍ في كل المحاولات');
   assert.equal(d.querySelectorAll('#messages .image-grid img.gen-image').length, 1);
   assert.equal($(d, '#messages .msg-model .error-box').hidden, true);
 });
