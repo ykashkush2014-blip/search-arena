@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Gogle — بحث عربي مستقل في الويب والصور والأخبار من ملف HTML واحد">
+<title>Gogle — بحث عربي بسيط وسريع</title>
+<style>
+:root{--bg:#fff;--panel:#fff;--soft:#f8f9fa;--hover:#f1f3f4;--text:#202124;--muted:#5f6368;--faint:#80868b;--border:#dfe1e5;--link:#1a0dab;--blue:#1a73e8;--shadow:0 3px 14px #3c404329}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Segoe UI",Tahoma,sans-serif}
+body.dark{--bg:#202124;--panel:#202124;--soft:#28292c;--hover:#303134;--text:#e8eaed;--muted:#bdc1c6;--faint:#9aa0a6;--border:#3c4043;--link:#8ab4f8;--blue:#8ab4f8;--shadow:0 3px 16px #0006}
+button,input,select{font:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #4285f466;outline-offset:3px}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.logo{display:inline-flex;font-weight:500;letter-spacing:-.065em;direction:ltr}
+.logo span:nth-child(1),.logo span:nth-child(4){color:#4285f4}
+.logo span:nth-child(2){color:#ea4335}
+.logo span:nth-child(3){color:#fbbc05}
+.logo span:nth-child(5){color:#34a853}
+.topbar{height:68px;display:flex;align-items:center;justify-content:space-between;padding:10px 22px;position:relative;z-index:30}
+.brand{font-size:30px}
+.topnav{display:flex;align-items:center;gap:5px}
+.textbtn,.iconbtn,.btn{border:0;background:transparent;color:var(--muted)}
+.textbtn{padding:10px;border-radius:8px}
+.textbtn:hover{background:var(--hover);color:var(--text)}
+.iconbtn{width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.iconbtn:hover{background:var(--hover);color:var(--text)}
+.avatar{width:34px;height:34px;border:0;border-radius:50%;background:#6d4c41;color:#fff;margin-right:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--soft);color:var(--text);border:1px solid transparent;border-radius:7px;padding:11px 18px;min-height:42px;transition:.16s}
+.btn:hover{border-color:var(--border);box-shadow:0 1px 3px #0001}
+.btn.primary{background:#1a73e8;color:#fff}
+.btn.primary:hover{background:#1765cc}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.view{min-height:calc(100vh - 128px)}
+.home-center{min-height:calc(100vh - 150px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 20px 100px;position:relative}
+.home-logo{font-size:clamp(78px,13vw,126px);line-height:1;animation:enter .75s cubic-bezier(.16,1,.3,1) both}
+.tagline{color:var(--muted);margin:16px 0 14px;animation:enter .75s .08s cubic-bezier(.16,1,.3,1) both}
+.standalone{font-size:11px;color:#188038;background:#34a85312;border-radius:20px;padding:6px 12px;margin-bottom:28px;animation:enter .75s .12s cubic-bezier(.16,1,.3,1) both}
+.dark .standalone{color:#81c995}
+.search-wrap{width:min(100%,650px);position:relative}
+.searchbox{height:56px;border:1px solid var(--border);border-radius:28px;background:var(--panel);display:flex;align-items:center;padding:0 15px;box-shadow:0 1px 6px #20212412;transition:.18s}
+.searchbox:focus-within,.searchbox:hover{box-shadow:var(--shadow);border-color:transparent}
+.searchbox input{height:100%;min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--text);padding:0 12px;font-size:17px}
+.searchbox input::placeholder{color:var(--faint)}
+.searchbox .iconbtn{width:36px;height:36px;flex-shrink:0}
+.search-actions{display:flex;gap:12px;margin-top:28px;animation:enter .75s .18s cubic-bezier(.16,1,.3,1) both}
+.quick{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:28px;color:var(--faint);font-size:12px;animation:enter .75s .26s cubic-bezier(.16,1,.3,1) both}
+.chip{border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:20px;padding:7px 12px}
+.chip:hover{border-color:#4285f4;color:var(--text)}
+.hint{font-size:11px;color:var(--faint);margin-top:24px;text-align:center;line-height:1.9}
+.hint kbd{border:1px solid var(--border);border-radius:3px;padding:1px 5px}
+.suggestions{position:absolute;top:64px;right:0;left:0;background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:7px 0;z-index:50;overflow:hidden}
+.suggestion{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px;border:0;background:transparent;color:var(--text);text-align:right}
+.suggestion:hover,.suggestion.active{background:var(--hover)}
+.suggestion span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.results-head{position:sticky;top:0;background:color-mix(in srgb,var(--panel) 95%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);z-index:25;padding:12px 24px 0}
+.results-head .search-wrap{max-width:680px}
+.results-head .searchbox{height:48px}
+.tabs{display:flex;gap:24px;margin-top:12px;max-width:680px}
+.tab{display:flex;align-items:center;gap:7px;padding:8px 2px 12px;border:0;background:transparent;color:var(--muted);position:relative}
+.tab.active{color:var(--blue)}
+.tab.active:after{content:"";height:3px;background:var(--blue);position:absolute;right:0;left:0;bottom:0;border-radius:3px 3px 0 0}
+.filters{display:flex;align-items:center;gap:16px;padding:7px 24px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
+.filters select{border:0;background:transparent;color:var(--muted);outline:0}
+.filters option{background:var(--panel);color:var(--text)}
+.results-main{padding:22px 24px 50px;max-width:1250px}
+.search-meta{font-size:12px;color:var(--faint);margin-bottom:18px}
+.results-layout{display:grid;grid-template-columns:minmax(0,680px) minmax(250px,330px);gap:42px;align-items:start}
+.result{padding:0 0 25px;margin-bottom:22px}
+.source{display:flex;align-items:center;gap:10px}
+.source-mark{width:30px;height:30px;border-radius:50%;background:var(--soft);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.source-info{min-width:0;flex:1}
+.source-name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.source-url{font-size:11px;color:var(--muted);direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.result-actions{display:flex}
+.result-actions .iconbtn{width:34px;height:34px}
+.result h2{font-size:21px;font-weight:400;line-height:1.45;margin:6px 0 5px;color:var(--link)}
+.result h2:hover{text-decoration:underline}
+.snippet{font-size:14px;line-height:1.8;color:var(--muted);margin:0}
+.date{font-size:11px;color:var(--muted);margin-bottom:3px}
+.result-body{display:flex;gap:14px}
+.result-thumb{width:92px;height:72px;object-fit:cover;border-radius:10px;flex-shrink:0}
+.knowledge{border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.knowledge img{width:100%;height:180px;object-fit:cover}
+.knowledge-content{padding:18px}
+.knowledge h2{font-weight:400;margin:4px 0 12px}
+.knowledge p{font-size:13px;line-height:1.8;color:var(--muted)}
+.knowledge a,.info-link{color:var(--blue);font-size:13px}
+.direct{border:1px solid var(--border);border-radius:15px;margin-bottom:28px;overflow:hidden}
+.direct-label{padding:10px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
+.direct-value{font-size:42px;padding:20px 18px}
+.direct-value small{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
+.images-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.image-card{border:0;background:var(--soft);border-radius:13px;overflow:hidden;padding:0;text-align:right;color:var(--text)}
+.image-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;transition:.35s}
+.image-card:hover img{transform:scale(1.035)}
+.image-card div{padding:10px}
+.image-card strong{font-size:12px;font-weight:400;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.image-card small{display:block;color:var(--muted);font-size:10px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pager{display:flex;justify-content:center;align-items:center;gap:16px;border-top:1px solid var(--border);padding-top:28px;margin-top:30px}
+.empty{text-align:center;max-width:580px;margin:65px auto}
+.empty h1{font-weight:400}
+.empty p{color:var(--muted);line-height:1.8}
+.empty-icon{width:70px;height:70px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;margin:auto;color:var(--faint)}
+.empty-icon .icon{width:34px;height:34px}
+.retry{margin-top:18px}
+.skeleton{background:var(--hover);border-radius:5px;position:relative;overflow:hidden}
+.skeleton:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#fff6,transparent);animation:shimmer 1.4s infinite;transform:translateX(-100%)}
+.dark .skeleton:after{background:linear-gradient(90deg,transparent,#ffffff12,transparent)}
+.sk-result{max-width:680px;margin-bottom:32px}
+.sk-circle{width:30px;height:30px;border-radius:50%}
+.sk-title{height:20px;width:70%;margin:14px 0 10px}
+.sk-line{height:11px;width:100%;margin-top:8px}
+.saved-page{max-width:1050px;margin:auto;padding:42px 24px}
+.saved-title{display:flex;justify-content:space-between;align-items:end;gap:20px}
+.saved-title h1{font-size:36px;font-weight:400;margin:0}
+.saved-title p{color:var(--muted)}
+.saved-tools{display:flex;gap:10px;flex-wrap:wrap;margin:30px 0 20px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+.saved-tools .search-wrap{max-width:380px}
+.saved-tools .searchbox{height:42px}
+.saved-tools select{border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);padding:8px}
+.saved-item{display:flex;gap:16px;padding:22px 0;border-bottom:1px solid var(--border)}
+.saved-item-image{width:120px;height:88px;object-fit:cover;border-radius:10px}
+.saved-item-content{flex:1;min-width:0}
+.saved-item h2{font-size:20px;font-weight:400;color:var(--link);margin:6px 0}
+.saved-query{display:inline-block;background:var(--soft);border-radius:15px;padding:4px 10px;font-size:11px;color:var(--muted);margin-top:10px}
+.footer{border-top:1px solid var(--border);background:var(--soft);display:flex;justify-content:space-between;gap:12px;padding:12px 25px;color:var(--muted);font-size:12px}
+.footer div{display:flex;gap:20px;flex-wrap:wrap}
+.footer button{border:0;background:transparent;color:inherit;padding:4px}
+.footer button:hover{color:var(--text)}
+.overlay{position:fixed;inset:0;background:#0006;backdrop-filter:blur(2px);z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;animation:fade .18s}
+.modal{background:var(--panel);border-radius:18px;width:min(100%,580px);max-height:90vh;box-shadow:0 20px 60px #0004;display:flex;flex-direction:column;animation:pop .25s cubic-bezier(.16,1,.3,1)}
+.modal.wide{width:min(100%,900px)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.modal-head h2{font-size:19px;font-weight:400;margin:0}
+.modal-body{padding:20px;overflow:auto}
+.setting{display:flex;align-items:center;gap:15px;padding:17px 0;border-bottom:1px solid var(--border)}
+.setting:last-child{border:0}
+.setting>div{flex:1}
+.setting h3{font-size:14px;margin:0 0 6px}
+.setting p{font-size:12px;color:var(--muted);margin:0;line-height:1.6}
+.setting select{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:8px;max-width:170px}
+.switch{width:42px;height:24px;border:0;border-radius:15px;background:#9aa0a6;position:relative;flex-shrink:0}
+.switch:after{content:"";position:absolute;width:16px;height:16px;background:white;border-radius:50%;top:4px;right:4px;transition:.18s}
+.switch.on{background:#1a73e8}
+.switch.on:after{right:22px}
+.history-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:7px 0}
+.history-query{flex:1;min-width:0;border:0;background:transparent;color:var(--text);text-align:right;padding:10px}
+.history-query span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-query small{color:var(--faint)}
+.info-content{color:var(--muted);font-size:14px;line-height:2}
+.info-content h3{color:var(--text);font-weight:400;font-size:20px;margin-top:26px}
+.info-content h3:first-child{margin-top:0}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#202124;color:#fff;padding:13px 18px;border-radius:10px;box-shadow:0 5px 25px #0004;z-index:120;max-width:calc(100% - 32px);font-size:13px;animation:pop .2s}
+.dark .toast{background:#e8eaed;color:#202124}
+.image-preview{background:#111;display:flex;align-items:center;justify-content:center;height:50vh;position:relative}
+.image-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.preview-nav{position:absolute;top:50%;transform:translateY(-50%);background:#0008;color:#fff;border:0;border-radius:50%;width:44px;height:44px}
+.preview-nav.prev{right:12px}
+.preview-nav.next{left:12px}
+.preview-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:15px}
+.apps{position:absolute;top:56px;left:18px;width:260px;background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:10px;display:grid;grid-template-columns:1fr 1fr;z-index:60}
+.app-link{padding:14px;border-radius:10px;color:var(--muted);font-size:12px}
+.app-link:hover{background:var(--hover);color:var(--text)}
+.app-link .icon{display:block;margin-bottom:8px;color:#4285f4}
+@keyframes enter{from{opacity:0;transform:translateY(28px) scale(.97);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes shimmer{to{transform:translateX(100%)}}
+@media(max-width:900px){.results-layout{grid-template-columns:1fr}.knowledge{max-width:680px}.images-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.topbar{padding:8px 10px}.brand{font-size:25px}.topnav .textbtn{display:none}.home-center{padding-bottom:75px}.home-logo{font-size:78px}.results-head{padding:9px 10px 0}.results-head .brand{display:none}.filters{padding:6px 12px}.results-main{padding:18px 14px 40px}.images-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.result h2{font-size:19px}.result-thumb{display:none}.footer{flex-direction:column;align-items:center}.saved-title{display:block}.saved-title .btn{margin-top:15px}.saved-tools .search-wrap{max-width:none}.saved-item-image{display:none}.setting{align-items:flex-start;flex-wrap:wrap}.modal-body{padding:16px}.direct-value{font-size:34px}}
+.listening{color:#ea4335!important;animation:listening-pulse 1.2s infinite}
+@keyframes listening-pulse{0%,100%{box-shadow:0 0 0 0 rgba(234,67,53,.35)}50%{box-shadow:0 0 0 9px rgba(234,67,53,0)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="logo brand" href="#/" aria-label="Gogle"><span>G</span><span>o</span><span>g</span><span>l</span><span>e</span></a><nav class="topnav"><a class="textbtn" href="#/saved">المحفوظات</a><button class="iconbtn" data-action="history" title="سجل البحث" aria-label="سجل البحث"><svg class="icon"><use href="#i-history"/></svg></button><button class="iconbtn" data-action="settings" title="الإعدادات" aria-label="الإعدادات"><svg class="icon"><use href="#i-settings"/></svg></button><button class="iconbtn" data-action="apps" title="التطبيقات" aria-label="التطبيقات"><svg class="icon"><use href="#i-grid"/></svg></button><button class="avatar" data-action="settings" title="إعدادات الضيف">ض</button></nav><div id="apps" class="apps" hidden><a class="app-link" href="#/search?q=الذكاء الاصطناعي&type=web"><svg class="icon"><use href="#i-globe"/></svg>بحث الويب</a><a class="app-link" href="#/search?q=الفضاء&type=images"><svg class="icon"><use href="#i-image"/></svg>الصور</a><a class="app-link" href="#/search?q=التكنولوجيا&type=news"><svg class="icon"><use href="#i-news"/></svg>الأخبار</a><a class="app-link" href="#/saved"><svg class="icon"><use href="#i-bookmark"/></svg>المحفوظات</a></div></header>
+<main><section id="home" class="view"><div class="home-center"><div class="logo home-logo"><span>G</span><span>o</span><span>g</span><span>l</span><span>e</span></div><p class="tagline">الويب أقرب، والإجابة أوضح.</p><div class="standalone">ملف HTML واحد مستقل · التصميم والواجهة والبحث والتخزين المحلي معًا</div><div class="search-wrap"><form id="home-form" class="searchbox" data-form="home"><svg class="icon" style="color:var(--faint)"><use href="#i-search"/></svg><input id="home-input" class="search-input" aria-label="بحث" placeholder="ابحث في Gogle أو اكتب عنوانًا" autocomplete="off" dir="auto"><button type="button" class="iconbtn clear-btn" data-clear="home-input" hidden aria-label="مسح"><svg class="icon"><use href="#i-close"/></svg></button><button type="button" class="iconbtn voice-btn" data-voice="home-input" title="البحث الصوتي" aria-label="البحث الصوتي" style="color:#4285f4"><svg class="icon"><use href="#i-mic"/></svg></button></form><div id="home-suggestions" class="suggestions" hidden></div></div><div class="search-actions"><button class="btn" id="home-search"><svg class="icon"><use href="#i-search"/></svg>بحث Gogle</button><button class="btn" id="lucky"><svg class="icon"><use href="#i-spark"/></svg>ضربة حظ</button></div><div class="quick"><span>جرّب:</span><button class="chip" data-query="الفضاء" data-type="images">صور الفضاء</button><button class="chip" data-query="التكنولوجيا" data-type="news">أخبار التقنية</button><button class="chip" data-query="25% من 840" data-type="web">حاسبة فورية</button></div><div class="hint">اضغط <kbd>/</kbd> للبحث من أي مكان · لا تحتاج إلى حساب · السجل والمحفوظات على جهازك فقط</div></div></section>
+<section id="results" class="view" hidden><div class="results-head"><div class="search-wrap"><form id="result-form" class="searchbox" data-form="result"><svg class="icon" style="color:var(--faint)"><use href="#i-search"/></svg><input id="result-input" class="search-input" aria-label="بحث" autocomplete="off" dir="auto"><button type="button" class="iconbtn clear-btn" data-clear="result-input" hidden aria-label="مسح"><svg class="icon"><use href="#i-close"/></svg></button><button type="button" class="iconbtn voice-btn" data-voice="result-input" title="البحث الصوتي" style="color:#4285f4"><svg class="icon"><use href="#i-mic"/></svg></button><button class="iconbtn" aria-label="تنفيذ البحث" style="color:var(--blue)"><svg class="icon"><use href="#i-search"/></svg></button></form><div id="result-suggestions" class="suggestions" hidden></div></div><div class="tabs"><button class="tab" data-tab="web"><svg class="icon"><use href="#i-globe"/></svg>الكل</button><button class="tab" data-tab="images"><svg class="icon"><use href="#i-image"/></svg>الصور</button><button class="tab" data-tab="news"><svg class="icon"><use href="#i-news"/></svg>الأخبار</button></div></div><div class="filters"><label id="time-filter">الفترة: <select id="time"><option value="any">في أي وقت</option><option value="day">آخر 24 ساعة</option><option value="week">الأسبوع الماضي</option><option value="month">الشهر الماضي</option><option value="year">السنة الماضية</option></select></label><button class="textbtn" id="safe-toggle" style="padding:4px">البحث الآمن</button><span id="provider" style="margin-right:auto"></span></div><div class="results-main"><div id="search-meta" class="search-meta"></div><div id="search-content"></div></div></section>
+<section id="saved" class="view" hidden><div class="saved-page"><div class="saved-title"><div><h1>النتائج المحفوظة</h1><p>مصادرك المهمة، في مكان واحد.</p></div><div><button class="btn" id="export-json">تصدير JSON</button> <button class="btn" id="export-csv">تصدير CSV</button></div></div><div class="saved-tools"><div class="search-wrap"><div class="searchbox"><svg class="icon"><use href="#i-search"/></svg><input id="saved-filter" placeholder="ابحث في المحفوظات…" style="border:0;background:transparent;outline:0;color:var(--text);flex:1;min-width:0;padding:0 10px"></div></div><select id="saved-type"><option value="all">كل الأنواع</option><option value="web">الويب</option><option value="images">الصور</option><option value="news">الأخبار</option></select><select id="saved-sort"><option value="newest">الأحدث أولًا</option><option value="oldest">الأقدم أولًا</option><option value="title">حسب العنوان</option></select><button class="btn" id="clear-saved">مسح الكل</button></div><div id="saved-list"></div></div></section></main>
+<footer class="footer"><div><button data-info="about">حول Gogle</button><button data-info="how">كيف يعمل البحث</button></div><div><button data-info="privacy">الخصوصية</button><button data-info="terms">الشروط</button><button data-action="settings">الإعدادات</button></div></footer>
+<div id="overlay" class="overlay" hidden><div id="modal" class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2 id="modal-title"></h2><button class="iconbtn" data-action="close-modal" aria-label="إغلاق"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="modal-body" class="modal-body"></div></div></div><div id="toast" class="toast" hidden role="status"></div>
+<svg width="0" height="0" style="position:absolute"><defs><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5"/><rect x="10" y="3" width="5" height="5"/><rect x="17" y="3" width="4" height="5"/><rect x="3" y="10" width="5" height="5"/><rect x="10" y="10" width="5" height="5"/><rect x="17" y="10" width="4" height="5"/><rect x="3" y="17" width="5" height="4"/><rect x="10" y="17" width="5" height="4"/><rect x="17" y="17" width="4" height="4"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 7h7M8 11h7M8 15h4"/></symbol><symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7Z"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol></defs></svg>
+<script>
+/* Gogle — نسخة HTML واحدة مستقلة: التصميم والواجهة والبحث والتخزين المحلي في ملف واحد. */
+(function () {
+  "use strict";
+
+  var SETTINGS_KEY = "gogle-html-settings";
+  var SAVED_KEY = "gogle-html-saved";
+  var HISTORY_KEY = "gogle-html-history";
+  var REGIONS = ["auto", "EG", "SA", "AE", "MA", "DZ", "JO", "US", "GB"];
+  var PROXIES = [
+    function (target) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(target); },
+    function (target) { return "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(target); },
+    function (target) { return "https://corsproxy.io/?url=" + encodeURIComponent(target); }
+  ];
+
+  function defaultSettings() {
+    return { safeSearch: true, resultsPerPage: 10, region: "auto", theme: "light", openNewTab: false };
+  }
+
+  var state = {
+    settings: defaultSettings(),
+    saved: [],
+    history: [],
+    data: null,
+    request: 0,
+    controller: null,
+    imageIndex: -1,
+    toastTimer: null,
+    recognition: null
+  };
+
+  /* ---------------------------------------------------------------- helpers */
+
+  function $(selector) { return document.querySelector(selector); }
+  function $$(selector) { return Array.from(document.querySelectorAll(selector)); }
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function url(value) { var s = String(value || ""); return /^https?:\/\//i.test(s) ? s : "#"; }
+  function ico(name) { return '<svg class="icon"><use href="#i-' + name + '"/></svg>'; }
+  function read(key, fallback) {
+    try { var value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
+    catch (error) { return fallback; }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (error) { toast("تعذر الحفظ المحلي في هذا المتصفح."); return false; }
+  }
+  function toast(message) {
+    var el = $("#toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { el.hidden = true; }, 3300);
+  }
+  function formatDate(value, withTime) {
+    try {
+      var date = new Date(value);
+      if (isNaN(date.getTime())) return "";
+      return new Intl.DateTimeFormat("ar", withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(date);
+    } catch (error) { return ""; }
+  }
+
+  /* ---------------------------------------------------------- routing/theme */
+
+  function route() {
+    var raw = location.hash.slice(1) || "/";
+    var parts = raw.split("?");
+    return { path: parts[0], params: new URLSearchParams(parts[1] || "") };
+  }
+  function go(path) {
+    if (location.hash === "#" + path) renderRoute(); else location.hash = path;
+  }
+  function searchUrl(q, type, page, time) {
+    var params = new URLSearchParams();
+    params.set("q", q);
+    params.set("type", type || "web");
+    if (page > 1) params.set("page", page);
+    if (time && time !== "any" && type !== "images") params.set("time", time);
+    return "/search?" + params.toString();
+  }
+  function applyTheme() {
+    var dark = state.settings.theme === "dark" ||
+      (state.settings.theme === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.body.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  }
+  function saveSettings() {
+    applyTheme();
+    write(SETTINGS_KEY, state.settings);
+  }
+  function sanitizeSettings(raw) {
+    var defaults = defaultSettings();
+    if (!raw || typeof raw !== "object") return defaults;
+    var perPage = Number(raw.resultsPerPage);
+    return {
+      safeSearch: typeof raw.safeSearch === "boolean" ? raw.safeSearch : defaults.safeSearch,
+      resultsPerPage: [10, 20, 30].indexOf(perPage) >= 0 ? perPage : defaults.resultsPerPage,
+      region: REGIONS.indexOf(String(raw.region)) >= 0 ? String(raw.region) : defaults.region,
+      theme: raw.theme === "dark" || raw.theme === "system" ? raw.theme : "light",
+      openNewTab: typeof raw.openNewTab === "boolean" ? raw.openNewTab : defaults.openNewTab
+    };
+  }
+  function updateSafeToggle() {
+    var el = $("#safe-toggle");
+    if (el) el.textContent = "البحث الآمن: " + (state.settings.safeSearch ? "مفعّل" : "متوقف");
+  }
+
+  /* --------------------------------------------- local storage (no server!) */
+
+  function normalizeSaved(item) {
+    var source = item && typeof item === "object" ? item : {};
+    return {
+      id: String(source.id != null ? source.id : (source.localId != null ? source.localId : Date.now())),
+      title: String(source.title || ""),
+      url: String(source.url || ""),
+      display_url: String(source.display_url || source.displayUrl || ""),
+      snippet: String(source.snippet || ""),
+      thumbnail: source.thumbnail || null,
+      kind: source.kind || source.type || "web",
+      query: String(source.query || ""),
+      created_at: String(source.created_at || source.savedAt || new Date().toISOString())
+    };
+  }
+  function normalizeHistory(item) {
+    var source = item && typeof item === "object" ? item : {};
+    return {
+      id: source.id != null ? source.id : Date.now(),
+      query: String(source.query || ""),
+      tab: source.tab || source.type || "web",
+      created_at: String(source.created_at || new Date().toISOString())
+    };
+  }
+  function loadState() {
+    state.settings = sanitizeSettings(read(SETTINGS_KEY, null));
+    var saved = read(SAVED_KEY, []);
+    state.saved = Array.isArray(saved)
+      ? saved.map(normalizeSaved).filter(function (item) { return item.url && item.title; })
+      : [];
+    var history = read(HISTORY_KEY, []);
+    state.history = Array.isArray(history)
+      ? history.map(normalizeHistory).filter(function (item) { return item.query; })
+      : [];
+    applyTheme();
+    updateSafeToggle();
+  }
+  function recordSearch(query, type) {
+    state.history = state.history.filter(function (item) { return !(item.query === query && item.tab === type); });
+    state.history.unshift({ id: Date.now(), query: query, tab: type, created_at: new Date().toISOString() });
+    state.history = state.history.slice(0, 60);
+    write(HISTORY_KEY, state.history);
+  }
+
+  /* ------------------------------------------------------------ networking */
+
+  async function fetchResponse(target, timeout, signal) {
+    var controller = new AbortController();
+    var timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; controller.abort(); }, timeout || 9000);
+    function forward() { controller.abort(); }
+    if (signal) {
+      if (signal.aborted) forward();
+      else signal.addEventListener("abort", forward, { once: true });
+    }
+    try {
+      var response = await fetch(target, { signal: controller.signal, cache: "no-store" });
+      if (!response.ok) throw new Error("تعذر الاتصال بالمصدر");
+      return response;
+    } catch (error) {
+      if (timedOut) throw new Error("انتهت مهلة الاتصال بالمصدر");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", forward);
+    }
+  }
+  async function proxied(target, signal) {
+    var lastError;
+    for (var i = 0; i < PROXIES.length; i++) {
+      try {
+        var response = await fetchResponse(PROXIES[i](target), 10000, signal);
+        return await response.text();
+      } catch (error) {
+        if (error && error.name === "AbortError") throw error;
+        lastError = error;
+      }
+    }
+    throw lastError || new Error("تعذر الاتصال بالمصدر");
+  }
+  async function json(target, signal) {
+    var response = await fetchResponse(target, 9000, signal);
+    return response.json();
+  }
+
+  /* --------------------------------------------------------- search helpers */
+
+  function clean(value) {
+    return String(value == null ? "" : value)
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+      .replace(/&quot;|&#34;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/\s+/g, " ").trim();
+  }
+  function host(value) {
+    try { return new URL(value).hostname.replace(/^www\./, ""); } catch (error) { return value; }
+  }
+  function clip(value, length) {
+    var text = clean(value);
+    var limit = length || 320;
+    return text.length > limit ? text.slice(0, limit).trim() + "…" : text;
+  }
+  function afterDate(time) {
+    var days = { day: 1, week: 7, month: 30, year: 365 }[time];
+    return days ? " after:" + new Date(Date.now() - days * 86400000).toISOString().slice(0, 10) : "";
+  }
+  function xmlItems(text) {
+    var doc = new DOMParser().parseFromString(text, "text/xml");
+    return Array.from(doc.getElementsByTagName("item"));
+  }
+  function nodeText(item, tag) {
+    var el = item.getElementsByTagName(tag)[0];
+    return el ? el.textContent : "";
+  }
+  function makeResult(input, type) {
+    return {
+      id: type + "-" + input.url,
+      title: clean(input.title),
+      url: input.url,
+      displayUrl: input.displayUrl || host(input.url),
+      snippet: clip(input.snippet),
+      thumbnail: input.thumbnail,
+      source: input.source ? clean(input.source) : undefined,
+      publishedAt: input.publishedAt,
+      type: type
+    };
+  }
+
+  async function bing(query, page, time, signal) {
+    var params = new URLSearchParams({
+      q: query + afterDate(time),
+      format: "rss",
+      count: String(state.settings.resultsPerPage),
+      first: String((page - 1) * state.settings.resultsPerPage + 1),
+      setlang: "ar",
+      cc: state.settings.region === "auto" ? "EG" : state.settings.region,
+      safeSearch: state.settings.safeSearch ? "Strict" : "Off"
+    });
+    var text = await proxied("https://www.bing.com/search?" + params.toString(), signal);
+    return xmlItems(text).map(function (item) {
+      return makeResult({
+        title: nodeText(item, "title"),
+        url: nodeText(item, "link"),
+        snippet: nodeText(item, "description"),
+        publishedAt: nodeText(item, "pubDate")
+      }, "web");
+    }).filter(function (item) { return item.title && item.url; });
+  }
+
+  async function wikiPages(query, limit, offset, namespace, signal) {
+    var params = new URLSearchParams({
+      action: "query", generator: "search", gsrsearch: query,
+      gsrnamespace: String(namespace), gsrlimit: String(limit), gsroffset: String(offset),
+      prop: namespace === 6 ? "imageinfo|info" : "extracts|pageimages|info",
+      inprop: "url", format: "json", origin: "*"
+    });
+    if (namespace === 0) {
+      params.set("exintro", "1"); params.set("explaintext", "1");
+      params.set("piprop", "thumbnail"); params.set("pithumbsize", "520");
+    } else {
+      params.set("iiprop", "url|extmetadata"); params.set("iiurlwidth", "900");
+    }
+    var domain = namespace === 6 ? "commons.wikimedia.org" : "ar.wikipedia.org";
+    var data = await json("https://" + domain + "/w/api.php?" + params.toString(), signal);
+    return Object.values((data && data.query && data.query.pages) || {}).sort(function (a, b) { return a.pageid - b.pageid; });
+  }
+
+  async function wikipedia(query, page, time, signal) {
+    var pages = await wikiPages(query + afterDate(time), state.settings.resultsPerPage, (page - 1) * state.settings.resultsPerPage, 0, signal);
+    return pages.map(function (item) {
+      return makeResult({
+        title: item.title,
+        url: item.fullurl || "https://ar.wikipedia.org/wiki/" + encodeURIComponent(String(item.title).replace(/ /g, "_")),
+        displayUrl: "ar.wikipedia.org",
+        snippet: item.extract,
+        thumbnail: item.thumbnail && item.thumbnail.source,
+        source: "Wikipedia"
+      }, "web");
+    });
+  }
+
+  async function commons(query, page, signal) {
+    var pages = await wikiPages(query + " filetype:bitmap", state.settings.resultsPerPage, (page - 1) * state.settings.resultsPerPage, 6, signal);
+    return pages.filter(function (item) { return item.imageinfo && item.imageinfo[0]; }).map(function (item) {
+      var image = item.imageinfo[0];
+      var meta = image.extmetadata || {};
+      return makeResult({
+        title: String(item.title).replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " "),
+        url: image.descriptionurl || item.fullurl || image.url || "",
+        displayUrl: "commons.wikimedia.org",
+        snippet: clean((meta.ImageDescription && meta.ImageDescription.value) || (meta.Credit && meta.Credit.value) || "صورة من Wikimedia Commons"),
+        thumbnail: image.thumburl || image.url,
+        source: clean((meta.Artist && meta.Artist.value) || "Wikimedia Commons")
+      }, "images");
+    }).filter(function (item) { return item.url; });
+  }
+
+  async function googleNews(query, page, time, signal) {
+    var region = state.settings.region === "auto" ? "EG" : state.settings.region;
+    var language = ["US", "GB"].indexOf(region) >= 0 ? "en" : "ar";
+    var params = new URLSearchParams({ q: query + afterDate(time), hl: language, gl: region, ceid: region + ":" + language });
+    var text = await proxied("https://news.google.com/rss/search?" + params.toString(), signal);
+    var items = xmlItems(text);
+    var start = (page - 1) * state.settings.resultsPerPage;
+    return items.slice(start, start + state.settings.resultsPerPage).map(function (item) {
+      var source = nodeText(item, "source");
+      var title = nodeText(item, "title");
+      return makeResult({
+        title: title.replace(/\s+-\s+[^-]+$/, "") || title,
+        url: nodeText(item, "link"),
+        displayUrl: source || "Google News",
+        snippet: nodeText(item, "description"),
+        source: source || "Google News",
+        publishedAt: nodeText(item, "pubDate")
+      }, "news");
+    }).filter(function (item) { return item.title && item.url; });
+  }
+
+  async function knowledge(query, signal) {
+    try {
+      var item = (await wikiPages(query, 1, 0, 0, signal))[0];
+      if (!item || !item.extract) return null;
+      return { title: item.title, extract: clip(item.extract, 650), url: item.fullurl, thumbnail: item.thumbnail && item.thumbnail.source };
+    } catch (error) { return null; }
+  }
+
+  function mathAnswer(raw) {
+    var eastern = "٠١٢٣٤٥٦٧٨٩", persian = "۰۱۲۳۴۵۶۷۸۹";
+    var formatter = function (value, digits) { return new Intl.NumberFormat("ar", { maximumFractionDigits: digits }).format(value); };
+    var query = String(raw == null ? "" : raw)
+      .replace(/[٠-٩۰-۹]/g, function (digit) { var i = eastern.indexOf(digit); return String(i >= 0 ? i : persian.indexOf(digit)); })
+      .replace(/[×x]/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-").replace(/٫/g, ".").replace(/[?؟]/g, "").trim();
+    var percent = query.match(/^(?:كم\s+)?(-?\d+(?:\.\d+)?)\s*%\s*(?:من|of)\s*(-?\d+(?:\.\d+)?)$/i);
+    if (percent) return { label: "الناتج", value: formatter(Number(percent[1]) / 100 * Number(percent[2]), 8), detail: String(raw) };
+    query = query.replace(/^(?:احسب|كم يساوي|كم هو|ما هو)\s*/i, "").replace(/=$/, "").trim();
+    if (!/^[\d\s().+\-*/^]+$/.test(query) || !/\d/.test(query) || !/[+\-*/^]/.test(query)) return null;
+    var tokens = query.match(/\d+(?:\.\d+)?|[()+\-*/^]/g) || [], position = 0;
+    var peek = function () { return tokens[position]; };
+    var take = function () { return tokens[position++]; };
+    function primary() {
+      var token = peek();
+      if (token === "(") { take(); var value = additive(); if (take() !== ")") throw new Error(); return value; }
+      if (token === "+" || token === "-") { take(); var inner = primary(); return token === "-" ? -inner : inner; }
+      if (!token || !/^\d/.test(token)) throw new Error();
+      return Number(take());
+    }
+    function power() { var left = primary(); if (peek() === "^") { take(); return Math.pow(left, power()); } return left; }
+    function multiply() {
+      var value = power();
+      while (peek() === "*" || peek() === "/") {
+        var op = take(), right = power();
+        if (op === "/" && right === 0) throw new Error();
+        value = op === "*" ? value * right : value / right;
+      }
+      return value;
+    }
+    function additive() {
+      var value = multiply();
+      while (peek() === "+" || peek() === "-") {
+        var op = take(), right = multiply();
+        value = op === "+" ? value + right : value - right;
+      }
+      return value;
+    }
+    try {
+      var answer = additive();
+      if (position !== tokens.length || !isFinite(answer)) return null;
+      return { label: "الناتج", value: formatter(answer, 12), detail: String(raw) };
+    } catch (error) { return null; }
+  }
+
+  async function performSearch(query, type, page, time, signal) {
+    var started = Date.now(), results = [], provider = "", label = "";
+    if (type === "web") {
+      try {
+        results = await bing(query, page, time, signal);
+        if (results.length) { provider = "bing"; label = "Bing عبر وسيط CORS"; }
+      } catch (error) {
+        if (error && error.name === "AbortError") throw error;
+      }
+      if (!provider) {
+        try {
+          results = await wikipedia(query, page, time, signal);
+          provider = "wikipedia"; label = "Wikipedia";
+        } catch (error) {
+          if (error && error.name === "AbortError") throw error;
+          throw new Error("تعذر الوصول إلى خدمات البحث الآن. تحقق من اتصالك ثم أعد المحاولة.");
+        }
+      }
+    } else if (type === "images") {
+      results = await commons(query, page, signal);
+      provider = "commons"; label = "Wikimedia Commons";
+    } else {
+      results = await googleNews(query, page, time, signal);
+      provider = "google-news"; label = "Google News عبر وسيط CORS";
+    }
+    return {
+      query: query, type: type, results: results,
+      knowledge: type === "web" && page === 1 ? await knowledge(query, signal) : null,
+      directAnswer: type === "web" && page === 1 ? mathAnswer(query) : null,
+      provider: provider, providerLabel: label,
+      elapsedMs: Date.now() - started, page: page,
+      hasMore: results.length >= state.settings.resultsPerPage
+    };
+  }
+
+  async function suggest(query) {
+    var local = state.history
+      .filter(function (item) { return item.query.toLowerCase().indexOf(query.toLowerCase()) >= 0; })
+      .map(function (item) { return item.query; });
+    var remote = [];
+    try {
+      var data = await json("https://ar.wikipedia.org/w/api.php?action=opensearch&search=" + encodeURIComponent(query) + "&limit=8&namespace=0&format=json&origin=*");
+      remote = Array.isArray(data && data[1]) ? data[1] : [];
+    } catch (error) { /* الاقتراحات المحلية تكفي */ }
+    var seen = {}, merged = [];
+    local.concat(remote).forEach(function (item) {
+      var text = String(item);
+      var key = text.toLowerCase();
+      if (!seen[key] && key !== query.toLowerCase()) { seen[key] = true; merged.push(text); }
+    });
+    return merged.slice(0, 8);
+  }
+
+  /* ------------------------------------------------------------- rendering */
+
+  function showView(id) {
+    ["home", "results", "saved"].forEach(function (name) { $("#" + name).hidden = name !== id; });
+    $("#apps").hidden = true;
+    window.scrollTo(0, 0);
+  }
+  function closeSuggestions() {
+    $("#home-suggestions").hidden = true;
+    $("#result-suggestions").hidden = true;
+  }
+  function renderRoute() {
+    closeSuggestions();
+    var r = route();
+    if (r.path === "/search") {
+      showView("results");
+      var q = (r.params.get("q") || "").trim();
+      $("#result-input").value = q;
+      updateClear($("#result-input"));
+      var type = r.params.get("type") || "web";
+      $$("[data-tab]").forEach(function (button) { button.classList.toggle("active", button.dataset.tab === type); });
+      $("#time").value = r.params.get("time") || "any";
+      $("#time-filter").hidden = type === "images";
+      document.title = q ? q + " - بحث Gogle" : "Gogle";
+      if (q) {
+        runSearch();
+      } else {
+        state.data = null;
+        $("#search-meta").textContent = "";
+        $("#provider").textContent = "";
+        $("#search-content").innerHTML = emptyState("ما الذي تريد أن تعرفه؟", "اكتب عبارة في مربع البحث للبدء.");
+      }
+    } else if (r.path === "/saved") {
+      showView("saved");
+      document.title = "المحفوظات - Gogle";
+      renderSavedList();
+    } else {
+      showView("home");
+      document.title = "Gogle — بحث عربي بسيط وسريع";
+    }
+  }
+  function skeleton(type) {
+    if (type === "images") {
+      return '<div class="images-grid">' + Array(12).fill('<div class="skeleton" style="aspect-ratio:4/3"></div>').join("") + "</div>";
+    }
+    return Array(6).fill('<div class="sk-result"><div class="skeleton sk-circle"></div><div class="skeleton sk-title"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line" style="width:80%"></div></div>').join("");
+  }
+  async function runSearch() {
+    var r = route(), q = (r.params.get("q") || "").trim();
+    if (!q) return;
+    var type = r.params.get("type") || "web";
+    var page = Math.max(1, Math.min(20, Number(r.params.get("page")) || 1));
+    var time = r.params.get("time") || "any";
+    var id = ++state.request;
+    if (state.controller) state.controller.abort();
+    state.controller = new AbortController();
+    state.data = null;
+    $("#search-meta").textContent = "جارٍ البحث…";
+    $("#provider").textContent = "";
+    $("#search-content").innerHTML = skeleton(type);
+    try {
+      var data = await performSearch(q, type, page, time, state.controller.signal);
+      if (id !== state.request) return;
+      state.data = data;
+      recordSearch(q, type);
+      renderResults();
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      var external = type === "news"
+        ? ' <a class="btn retry" href="https://news.google.com/search?q=' + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer">فتح البحث في Google News</a>'
+        : "";
+      $("#search-meta").textContent = "";
+      $("#provider").textContent = "";
+      $("#search-content").innerHTML = emptyState(
+        "لم نتمكن من إكمال البحث",
+        esc((error && error.message) || "تعذر الوصول إلى المصدر. تحقق من اتصالك، أو جرّب نوع بحث آخر."),
+        '<button class="btn primary retry" data-action="retry">إعادة المحاولة</button>' + external
+      );
+    }
+  }
+  function emptyState(title, text, actions) {
+    return '<div class="empty"><div class="empty-icon">' + ico("search") + "</div><h1>" + esc(title) + "</h1><p>" + text + "</p>" + (actions || "") + "</div>";
+  }
+  function isSaved(result) { return state.saved.some(function (item) { return item.url === result.url; }); }
+  function relative(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value).length < 40 ? String(value) : "";
+    var minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+    var format = new Intl.RelativeTimeFormat("ar", { numeric: "auto" });
+    if (minutes < 60) return format.format(-minutes, "minute");
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) return format.format(-hours, "hour");
+    var days = Math.floor(hours / 24);
+    if (days < 30) return format.format(-days, "day");
+    return new Intl.DateTimeFormat("ar", { dateStyle: "medium" }).format(date);
+  }
+  function resultCard(r, index) {
+    var target = state.settings.openNewTab ? ' target="_blank"' : "";
+    var date = relative(r.publishedAt);
+    var saved = isSaved(r);
+    return '<article class="result"><div class="source"><div class="source-mark">' + esc((r.displayUrl || "W").charAt(0).toUpperCase()) +
+      '</div><div class="source-info"><div class="source-name">' + esc(r.source || r.displayUrl) + '</div><div class="source-url">' + esc(r.displayUrl) +
+      '</div></div><div class="result-actions"><button class="iconbtn" data-save-result="' + index + '" title="' + (saved ? "إزالة من المحفوظات" : "حفظ") +
+      '" aria-label="' + (saved ? "إزالة من المحفوظات" : "حفظ") + '" style="' + (saved ? "color:var(--blue)" : "") + '">' + ico("bookmark") +
+      '</button><button class="iconbtn" data-share-result="' + index + '" title="مشاركة" aria-label="مشاركة">' + ico("share") +
+      '</button></div></div><a href="' + esc(url(r.url)) + '"' + target + ' rel="noopener noreferrer"><h2 dir="auto">' + esc(r.title) + '</h2></a><div class="result-body"><div>' +
+      (date ? '<div class="date">' + esc(date) + "</div>" : "") + '<p class="snippet" dir="auto">' + esc(r.snippet) + "</p></div>" +
+      (r.thumbnail && r.type !== "images" ? '<img class="result-thumb" src="' + esc(url(r.thumbnail)) + '" alt="" loading="lazy">' : "") + "</div></article>";
+  }
+  function knowledgeCard(k) {
+    if (!k) return "";
+    return '<aside class="knowledge">' + (k.thumbnail ? '<img src="' + esc(url(k.thumbnail)) + '" alt="' + esc(k.title) + '">' : "") +
+      '<div class="knowledge-content"><small style="color:var(--muted)">مقال من Wikipedia</small><h2>' + esc(k.title) + "</h2><p>" + esc(k.extract) +
+      '</p><a href="' + esc(url(k.url)) + '" target="_blank" rel="noopener noreferrer">اقرأ في Wikipedia</a></div></aside>';
+  }
+  function renderResults() {
+    var data = state.data;
+    if (!data) return;
+    var seconds = new Intl.NumberFormat("ar", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(data.elapsedMs / 1000);
+    $("#search-meta").textContent = data.results.length ? data.results.length + " نتيجة في هذه الصفحة · " + seconds + " ثانية" : "لا توجد نتائج · " + seconds + " ثانية";
+    $("#provider").textContent = data.providerLabel ? "المصدر: " + data.providerLabel : "";
+    var html = "";
+    if (!data.results.length) {
+      var r = route(), q = r.params.get("q") || "", actions = "";
+      if ((r.params.get("time") || "any") !== "any" && data.type !== "images") actions += '<button class="btn" data-action="remove-time">إزالة الفترة الزمنية</button> ';
+      if (data.type !== "web") actions += '<button class="btn" data-action="web-results">البحث في الويب</button> ';
+      if (q.split(/\s+/).length > 2) actions += '<button class="btn" data-action="shorter-query">استخدام كلمات أقل</button>';
+      html = emptyState("لا نتائج مطابقة لـ «" + q + "»", "جرّب كلمات أقل أو أكثر عمومية، وتأكد من الإملاء.", actions);
+    } else if (data.type === "images") {
+      html = '<div class="images-grid">' + data.results.map(function (r, i) {
+        return '<button class="image-card" data-image="' + i + '"><img src="' + esc(url(r.thumbnail)) + '" alt="' + esc(r.title) + '" loading="lazy"><div><strong dir="auto">' +
+          esc(r.title) + "</strong><small>" + esc(r.source || r.displayUrl) + "</small></div></button>";
+      }).join("") + "</div>";
+    } else {
+      var list = "";
+      if (data.directAnswer) {
+        list += '<section class="direct"><div class="direct-label">حاسبة Gogle · ' + esc(data.directAnswer.label) + '</div><div class="direct-value"><small>' +
+          esc(data.directAnswer.detail) + "</small>" + esc(data.directAnswer.value) + "</div></section>";
+      }
+      list += data.results.map(resultCard).join("");
+      html = '<div class="results-layout"><div>' + list + "</div>" + knowledgeCard(data.knowledge) + "</div>";
+    }
+    if (data.results.length) {
+      html += '<nav class="pager"><button class="btn" data-page="prev" ' + (data.page <= 1 ? "disabled" : "") + '>السابق</button><span>صفحة ' + data.page +
+        '</span><button class="btn" data-page="next" ' + (!data.hasMore || data.page >= 20 ? "disabled" : "") + ">التالي</button></nav>";
+    }
+    $("#search-content").innerHTML = html;
+  }
+  function changePage(direction) {
+    var r = route(), page = Number(r.params.get("page")) || 1;
+    go(searchUrl(r.params.get("q") || "", r.params.get("type") || "web", page + direction, r.params.get("time") || "any"));
+  }
+
+  /* -------------------------------------------------------- saved / history */
+
+  function toggleSave(result) {
+    if (!result || !result.url) return;
+    var existing = state.saved.find(function (item) { return item.url === result.url; });
+    if (existing) {
+      state.saved = state.saved.filter(function (item) { return item.url !== result.url; });
+      toast("تمت إزالة النتيجة من المحفوظات.");
+    } else {
+      state.saved.unshift(normalizeSaved({
+        id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
+        title: result.title, url: result.url,
+        display_url: result.displayUrl || "", snippet: result.snippet || "",
+        thumbnail: result.thumbnail || null, kind: result.type || "web",
+        query: route().params.get("q") || "",
+        created_at: new Date().toISOString()
+      }));
+      state.saved = state.saved.slice(0, 200);
+      toast("تم حفظ النتيجة على جهازك.");
+    }
+    write(SAVED_KEY, state.saved);
+    if (state.data) renderResults();
+    if (!$("#saved").hidden) renderSavedList();
+    if (!$("#overlay").hidden && state.imageIndex >= 0) renderImageModal();
+  }
+  async function shareResult(result) {
+    if (!result) return;
+    if (navigator.share) {
+      try { await navigator.share({ title: result.title, text: result.snippet, url: result.url }); return; }
+      catch (error) { if (error && error.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(result.url); toast("تم نسخ رابط النتيجة."); }
+    catch (error) { toast("تعذر نسخ الرابط؛ افتح المصدر وانسخه من المتصفح."); }
+  }
+  function savedVisible() {
+    var needle = $("#saved-filter").value.trim().toLowerCase();
+    var type = $("#saved-type").value;
+    var sort = $("#saved-sort").value;
+    return state.saved.filter(function (item) {
+      return (type === "all" || item.kind === type) &&
+        (!needle || (item.title + " " + item.snippet + " " + item.display_url + " " + item.query).toLowerCase().indexOf(needle) >= 0);
+    }).sort(function (a, b) {
+      if (sort === "title") return a.title.localeCompare(b.title, "ar");
+      return (new Date(a.created_at) - new Date(b.created_at)) * (sort === "oldest" ? 1 : -1);
+    });
+  }
+  function renderSavedList() {
+    var items = savedVisible(), list = $("#saved-list");
+    if (!state.saved.length) {
+      list.innerHTML = emptyState("احتفظ بما يستحق العودة إليه", "اضغط أيقونة الحفظ بجوار أي نتيجة لتظهر هنا.", '<a class="btn primary retry" href="#/">ابدأ البحث</a>');
+      return;
+    }
+    if (!items.length) {
+      list.innerHTML = emptyState("لا توجد محفوظات مطابقة", "غيّر عبارة البحث أو نوع النتائج.");
+      return;
+    }
+    list.innerHTML = items.map(function (item) {
+      return '<article class="saved-item">' +
+        (item.thumbnail ? '<img class="saved-item-image" src="' + esc(url(item.thumbnail)) + '" alt="" loading="lazy">' : "") +
+        '<div class="saved-item-content"><small style="color:var(--muted)">' + esc(item.display_url) + " · " + esc(item.kind) + "</small>" +
+        '<a href="' + esc(url(item.url)) + '" ' + (state.settings.openNewTab ? 'target="_blank"' : "") + ' rel="noopener noreferrer"><h2 dir="auto">' + esc(item.title) + "</h2></a>" +
+        '<p class="snippet" dir="auto">' + esc(item.snippet) + "</p>" +
+        (item.query ? '<a class="saved-query" href="#' + esc(searchUrl(item.query, item.kind, 1, "any")) + '">من بحث: ' + esc(item.query) + "</a>" : "") +
+        '<div><button class="iconbtn" data-share-saved="' + esc(item.id) + '" title="مشاركة" aria-label="مشاركة">' + ico("share") +
+        '</button><button class="iconbtn" data-delete-saved="' + esc(item.id) + '" title="حذف" aria-label="حذف">' + ico("trash") + "</button></div></div></article>";
+    }).join("");
+  }
+  function download(format) {
+    var items = savedVisible();
+    if (!items.length) { toast("لا توجد نتائج معروضة للتصدير."); return; }
+    var blob;
+    if (format === "json") {
+      blob = new Blob([JSON.stringify(items, null, 2)], { type: "application/json;charset=utf-8" });
+    } else {
+      var quote = function (value) {
+        var s = String(value == null ? "" : value);
+        if (/^[=+\-@]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      };
+      var rows = [["العنوان", "الرابط", "المصدر", "المقتطف", "النوع", "البحث", "تاريخ الحفظ"]].concat(items.map(function (item) {
+        return [item.title, item.url, item.display_url, item.snippet, item.kind, item.query, item.created_at];
+      }));
+      blob = new Blob(["\ufeff" + rows.map(function (row) { return row.map(quote).join(","); }).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    }
+    var link = document.createElement("a"), object = URL.createObjectURL(blob);
+    link.href = object;
+    link.download = "gogle-saved." + format;
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(object); }, 500);
+    toast("تم تصدير النتائج المعروضة.");
+  }
+
+  /* ---------------------------------------------------------------- modals */
+
+  function openModal(title, body, wide) {
+    $("#modal-title").textContent = title;
+    $("#modal-body").innerHTML = body;
+    $("#modal").classList.toggle("wide", !!wide);
+    $("#overlay").hidden = false;
+    document.body.style.overflow = "hidden";
+    setTimeout(function () { var close = $('[data-action="close-modal"]'); if (close) close.focus(); }, 30);
+  }
+  function closeModal() {
+    $("#overlay").hidden = true;
+    document.body.style.overflow = "";
+    state.imageIndex = -1;
+  }
+  function switchHtml(key) {
+    return '<button class="switch ' + (state.settings[key] ? "on" : "") + '" data-setting="' + key + '" role="switch" aria-checked="' + !!state.settings[key] + '"></button>';
+  }
+  function openSettings() {
+    openModal("إعدادات البحث",
+      '<div class="setting"><div><h3>البحث الآمن</h3><p>تصفية النتائج الصريحة حيثما يدعم مزود البحث ذلك.</p></div>' + switchHtml("safeSearch") + "</div>" +
+      '<div class="setting"><div><h3>فتح النتائج في علامة تبويب جديدة</h3><p>إبقاء صفحة Gogle مفتوحة عند زيارة المصدر.</p></div>' + switchHtml("openNewTab") + "</div>" +
+      '<div class="setting"><div><h3>منطقة النتائج</h3><p>تؤثر في نتائج الويب والأخبار.</p></div><select data-setting="region">' +
+      [["auto", "تلقائي"], ["EG", "مصر"], ["SA", "السعودية"], ["AE", "الإمارات"], ["MA", "المغرب"], ["DZ", "الجزائر"], ["JO", "الأردن"], ["US", "الولايات المتحدة"], ["GB", "المملكة المتحدة"]]
+        .map(function (option) { return '<option value="' + option[0] + '" ' + (state.settings.region === option[0] ? "selected" : "") + ">" + option[1] + "</option>"; }).join("") +
+      "</select></div>" +
+      '<div class="setting"><div><h3>عدد النتائج</h3><p>عدد النتائج المطلوبة في كل صفحة.</p></div><select data-setting="resultsPerPage">' +
+      [10, 20, 30].map(function (count) { return "<option " + (state.settings.resultsPerPage === count ? "selected" : "") + ">" + count + "</option>"; }).join("") +
+      "</select></div>" +
+      '<div class="setting"><div><h3>المظهر</h3><p>يُحفظ على هذا الجهاز.</p></div><select data-setting="theme">' +
+      '<option value="light" ' + (state.settings.theme === "light" ? "selected" : "") + ">فاتح</option>" +
+      '<option value="dark" ' + (state.settings.theme === "dark" ? "selected" : "") + ">داكن</option>" +
+      '<option value="system" ' + (state.settings.theme === "system" ? "selected" : "") + ">تلقائي</option></select></div>" +
+      '<button class="btn" data-action="reset-settings">استعادة الإعدادات الافتراضية</button>');
+  }
+  function updateSetting(key, value) {
+    state.settings[key] = value;
+    saveSettings();
+    var control = document.querySelector('.switch[data-setting="' + key + '"]');
+    if (control) {
+      control.classList.toggle("on", !!value);
+      control.setAttribute("aria-checked", String(!!value));
+    }
+    updateSafeToggle();
+    if (["safeSearch", "region", "resultsPerPage"].indexOf(key) >= 0 && route().path === "/search") runSearch();
+  }
+  function openHistory() {
+    var items = state.history;
+    var body = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><small style="color:var(--muted)">سجل خاص بهذا المتصفح</small>' +
+      (items.length ? '<button class="textbtn" data-clear-history>مسح السجل</button>' : "") + "</div>";
+    body += items.length
+      ? items.map(function (item) {
+          return '<div class="history-row">' + ico("history") +
+            '<button class="history-query" data-history-query="' + esc(item.query) + '" data-type="' + esc(item.tab) + '"><span>' + esc(item.query) + "</span><small>" +
+            esc(item.tab) + " · " + esc(formatDate(item.created_at, true)) + '</small></button><button class="iconbtn" data-delete-history="' + esc(item.id) +
+            '" aria-label="حذف">' + ico("trash") + "</button></div>";
+        }).join("")
+      : emptyState("لا يوجد سجل بحث بعد", "ستظهر هنا عمليات البحث التي تجريها.");
+    openModal("سجل البحث", body);
+  }
+  var info = {
+    about: '<div class="info-content"><h3>ما هو Gogle؟</h3><p>محرك بحث تجميعي مستقل بواجهة عربية، وليس منتجًا تابعًا لشركة Google. يجمع نتائج الويب والصور والأخبار في تجربة واحدة دون طلب اسم أو بريد إلكتروني.</p><h3>ملف واحد مستقل</h3><p>كل شيء — التصميم والواجهة والبحث والمحفوظات والإعدادات — داخل ملف HTML واحد. احفظه وافتحه في أي متصفح دون خادم أو قاعدة بيانات. البحث يحتاج إلى الإنترنت، بينما تعمل الواجهة والمحفوظات والإعدادات محليًا.</p><h3>نتائج يمكن تتبّعها</h3><p>نعرض رابط المصدر واسمه مع كل نتيجة، ولا ننشئ روابط أو عناوين لملء الصفحة. إذا تعذر المصدر تظهر رسالة خطأ صريحة مع إمكانية إعادة المحاولة.</p></div>',
+    how: '<div class="info-content"><h3>الويب والمعرفة</h3><p>تُجلب نتائج الويب من Bing عبر وسيط CORS عام (لأن المتصفح لا يسمح عادة بقراءة Bing مباشرة من ملف محلي)، مع Wikipedia كبديل معرفي مباشر. تُقاس مدة الاستجابة فعليًا ويظهر اسم المصدر أعلى النتائج.</p><h3>الصور والأخبار</h3><p>الصور من Wikimedia Commons مع رابط صفحة الملف لمراجعة الترخيص، والأخبار من Google News عبر الوسيط نفسه؛ وإذا تعذر يظهر رابط مباشر لبحث Google News بدل نتائج مختلقة.</p><h3>معاملات وحاسبة</h3><p>يمكن استخدام علامات الاقتباس وsite: وعلامة الاستبعاد. كما تُحسب العمليات الأساسية والنسب محليًا؛ جرّب 25% من 840.</p></div>',
+    privacy: '<div class="info-content"><h3>بيانات محلية</h3><p>السجل والمحفوظات والإعدادات مخزنة في localStorage داخل متصفحك فقط، ولا تُرسل إلى أي خادم. يمكنك حذفها متى شئت من أدوات التحكم.</p><h3>مصادر خارجية</h3><p>عبارة البحث تصل إلى المصدر المستخدم (Bing أو Wikipedia أو Wikimedia Commons أو Google News)، وقد تمر عبر وسيط CORS في بحث Bing والأخبار. زيارة أي نتيجة تخضع لسياسة موقعها.</p><h3>الصوت</h3><p>البحث الصوتي يستخدم قدرة المتصفح إن وجدت، وقد يخضع لسياسة خدمة التعرف على الكلام فيه.</p></div>',
+    terms: '<div class="info-content"><h3>المحتوى الخارجي</h3><p>العناوين والصور والمقتطفات مملوكة لأصحابها. راجع المصدر والترخيص قبل إعادة الاستخدام، وقيّم المعلومات المهمة من مصادر موثوقة.</p><h3>الخدمة كما هي</h3><p>قد تتغير النتائج أو الروابط لدى مزوديها. لا نضمن دقة كل محتوى خارجي أو استمرار توفره.</p><h3>الاستخدام المقبول</h3><p>لا تستخدم الخدمة لتعطيل المصادر أو انتهاك القانون أو حقوق الآخرين أو إرسال طلبات آلية مفرطة.</p></div>'
+  };
+  function renderImageModal() {
+    var data = state.data, r = data && data.results[state.imageIndex];
+    if (!r) return;
+    openModal(r.title,
+      '<div class="image-preview"><img src="' + esc(url(r.thumbnail)) + '" alt="' + esc(r.title) + '">' +
+      '<button class="preview-nav prev" data-image-nav="-1" ' + (state.imageIndex <= 0 ? "disabled" : "") + ">‹</button>" +
+      '<button class="preview-nav next" data-image-nav="1" ' + (state.imageIndex >= data.results.length - 1 ? "disabled" : "") + ">›</button></div>" +
+      '<div style="padding-top:16px"><p class="snippet">' + esc(r.snippet) + '</p><small style="color:var(--muted)">' + esc(r.source || r.displayUrl) +
+      '</small><div class="preview-actions"><a class="btn primary" href="' + esc(url(r.url)) + '" target="_blank" rel="noopener noreferrer">زيارة المصدر</a>' +
+      '<button class="btn" data-save-image>' + (isSaved(r) ? "إزالة من المحفوظات" : "حفظ") + "</button>" +
+      '<button class="btn" data-share-image>مشاركة</button><small style="color:var(--faint)">راجع الترخيص في المصدر قبل إعادة الاستخدام.</small></div></div>', true);
+  }
+  function updateClear(input) {
+    var button = document.querySelector('[data-clear="' + input.id + '"]');
+    if (button) button.hidden = !input.value;
+  }
+
+  /* ------------------------------------------------------------ suggestions */
+
+  function setupSuggestions(form) {
+    var input = form.querySelector("input"), kind = form.dataset.form, box = $("#" + kind + "-suggestions");
+    var timer, items = [], active = -1;
+    input.addEventListener("input", function () {
+      updateClear(input);
+      clearTimeout(timer);
+      var query = input.value.trim();
+      if (!query) { box.hidden = true; return; }
+      timer = setTimeout(async function () {
+        try {
+          items = await suggest(query);
+          active = -1;
+          box._items = items;
+          box.innerHTML = items.map(function (suggestion, index) {
+            return '<button class="suggestion" data-suggestion="' + index + '" data-kind="' + kind + '">' + ico("search") + '<span dir="auto">' + esc(suggestion) + "</span></button>";
+          }).join("");
+          box.hidden = !items.length;
+        } catch (error) { box.hidden = true; }
+      }, 240);
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" && items.length) { e.preventDefault(); active = (active + 1) % items.length; }
+      else if (e.key === "ArrowUp" && items.length) { e.preventDefault(); active = active <= 0 ? items.length - 1 : active - 1; }
+      else if (e.key === "Enter" && active >= 0) { e.preventDefault(); input.value = items[active]; box.hidden = true; form.requestSubmit(); return; }
+      else if (e.key === "Escape") { box.hidden = true; input.blur(); return; }
+      else return;
+      Array.from(box.children).forEach(function (el, index) { el.classList.toggle("active", index === active); });
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var query = input.value.trim();
+      if (!query) { input.focus(); return; }
+      box.hidden = true;
+      var current = route();
+      var type = kind === "result" ? (current.params.get("type") || "web") : "web";
+      var time = kind === "result" ? (current.params.get("time") || "any") : "any";
+      go(searchUrl(query, type, 1, time));
+    });
+  }
+
+  function startVoice(input) {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { toast("البحث الصوتي غير مدعوم في هذا المتصفح."); return; }
+    if (state.recognition) { state.recognition.stop(); state.recognition = null; return; }
+    var recognition = new Recognition(), previousPlaceholder = input.placeholder;
+    var button = document.querySelector('[data-voice="' + input.id + '"]');
+    function stopListening() {
+      state.recognition = null;
+      input.placeholder = previousPlaceholder;
+      if (button) button.classList.remove("listening");
+    }
+    state.recognition = recognition;
+    recognition.lang = "ar-SA";
+    recognition.interimResults = true;
+    recognition.onresult = function (e) {
+      var finalText = "", interim = "";
+      for (var i = 0; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
+      }
+      input.value = finalText || interim;
+      updateClear(input);
+      if (finalText) { input.form.requestSubmit(); state.recognition = null; }
+    };
+    recognition.onerror = function (e) {
+      toast(e.error === "not-allowed" ? "اسمح بالوصول إلى الميكروفون من إعدادات المتصفح." : "لم نتمكن من سماعك بوضوح.");
+      stopListening();
+    };
+    recognition.onend = stopListening;
+    try {
+      recognition.start();
+      input.placeholder = "جارٍ الاستماع… تحدث الآن";
+      if (button) button.classList.add("listening");
+      input.focus();
+    } catch (error) {
+      toast("تعذر تشغيل الميكروفون.");
+      stopListening();
+    }
+  }
+
+  /* ---------------------------------------------------------------- events */
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button,a");
+    if (!t) return;
+    if (t.dataset.action === "settings") openSettings();
+    else if (t.dataset.action === "history") openHistory();
+    else if (t.dataset.action === "apps") { e.stopPropagation(); $("#apps").hidden = !$("#apps").hidden; }
+    else if (t.dataset.action === "close-modal") closeModal();
+    else if (t.dataset.action === "retry") runSearch();
+    else if (t.dataset.action === "remove-time") { var r = route(); go(searchUrl(r.params.get("q"), r.params.get("type"), 1, "any")); }
+    else if (t.dataset.action === "web-results") { var r2 = route(); go(searchUrl(r2.params.get("q"), "web", 1, r2.params.get("time") || "any")); }
+    else if (t.dataset.action === "shorter-query") {
+      var r3 = route(), shorter = (r3.params.get("q") || "").split(/\s+/).slice(0, 2).join(" ");
+      go(searchUrl(shorter, r3.params.get("type"), 1, r3.params.get("time") || "any"));
+    } else if (t.dataset.action === "reset-settings") {
+      state.settings = defaultSettings();
+      saveSettings();
+      updateSafeToggle();
+      openSettings();
+      toast("تمت استعادة الإعدادات.");
+      if (route().path === "/search") runSearch();
+    } else if (t.dataset.clear) {
+      var input = $("#" + t.dataset.clear);
+      input.value = "";
+      updateClear(input);
+      input.focus();
+      closeSuggestions();
+    } else if (t.dataset.voice) startVoice($("#" + t.dataset.voice));
+    else if (t.dataset.query) go(searchUrl(t.dataset.query, t.dataset.type || "web", 1, "any"));
+    else if (t.dataset.tab) {
+      var r4 = route();
+      go(searchUrl(r4.params.get("q") || "", t.dataset.tab, 1, t.dataset.tab === "images" ? "any" : (r4.params.get("time") || "any")));
+    } else if (t.dataset.page) changePage(t.dataset.page === "next" ? 1 : -1);
+    else if (t.dataset.suggestion != null) {
+      var kind = t.dataset.kind, box = $("#" + kind + "-suggestions"), targetInput = $("#" + kind + "-input");
+      targetInput.value = box._items[Number(t.dataset.suggestion)];
+      box.hidden = true;
+      targetInput.form.requestSubmit();
+    } else if (t.dataset.saveResult != null && state.data) toggleSave(state.data.results[Number(t.dataset.saveResult)]);
+    else if (t.dataset.shareResult != null && state.data) shareResult(state.data.results[Number(t.dataset.shareResult)]);
+    else if (t.dataset.image != null && state.data) { state.imageIndex = Number(t.dataset.image); renderImageModal(); }
+    else if (t.dataset.imageNav) {
+      if (state.data) {
+        state.imageIndex = Math.max(0, Math.min(state.data.results.length - 1, state.imageIndex + Number(t.dataset.imageNav)));
+        renderImageModal();
+      }
+    } else if (t.hasAttribute("data-save-image") && state.data) toggleSave(state.data.results[state.imageIndex]);
+    else if (t.hasAttribute("data-share-image") && state.data) shareResult(state.data.results[state.imageIndex]);
+    else if (t.dataset.deleteSaved != null) {
+      state.saved = state.saved.filter(function (item) { return String(item.id) !== t.dataset.deleteSaved; });
+      write(SAVED_KEY, state.saved);
+      renderSavedList();
+      if (state.data) renderResults();
+      toast("تم حذف النتيجة.");
+    } else if (t.dataset.shareSaved != null) {
+      var shared = state.saved.find(function (item) { return String(item.id) === t.dataset.shareSaved; });
+      if (shared) shareResult(shared);
+    } else if (t.dataset.historyQuery) { closeModal(); go(searchUrl(t.dataset.historyQuery, t.dataset.type || "web", 1, "any")); }
+    else if (t.dataset.deleteHistory != null) {
+      state.history = state.history.filter(function (item) { return String(item.id) !== t.dataset.deleteHistory; });
+      write(HISTORY_KEY, state.history);
+      openHistory();
+    } else if (t.hasAttribute("data-clear-history")) {
+      if (confirm("هل تريد مسح سجل البحث كاملًا؟")) {
+        state.history = [];
+        write(HISTORY_KEY, state.history);
+        openHistory();
+        toast("تم مسح السجل.");
+      }
+    } else if (t.dataset.info) {
+      openModal({ about: "حول Gogle", how: "كيف يعمل البحث", privacy: "الخصوصية", terms: "الشروط" }[t.dataset.info], info[t.dataset.info]);
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-setting]");
+    if (t && t.classList.contains("switch")) updateSetting(t.dataset.setting, !state.settings[t.dataset.setting]);
+  });
+
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest("#apps") && !e.target.closest('[data-action="apps"]')) $("#apps").hidden = true;
+    if (!e.target.closest(".search-wrap")) closeSuggestions();
+  });
+
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.dataset.setting) {
+      var key = t.dataset.setting;
+      var value = t.type === "checkbox" ? t.checked : t.value;
+      if (key === "resultsPerPage") value = Number(value);
+      updateSetting(key, value);
+    } else if (t.id === "time") {
+      var r = route();
+      go(searchUrl(r.params.get("q") || "", r.params.get("type") || "web", 1, t.value));
+    } else if (["saved-type", "saved-sort"].indexOf(t.id) >= 0) renderSavedList();
+  });
+
+  $("#overlay").addEventListener("mousedown", function (e) { if (e.target === $("#overlay")) closeModal(); });
+
+  $("#home-search").addEventListener("click", function () { $("#home-form").requestSubmit(); });
+
+  $("#lucky").addEventListener("click", async function () {
+    var query = $("#home-input").value.trim();
+    if (!query) { toast("اكتب عبارة أولًا، ثم جرّب ضربة حظ."); return; }
+    var button = $("#lucky"), original = button.innerHTML;
+    button.disabled = true;
+    button.textContent = "جارٍ البحث…";
+    try {
+      var data = await performSearch(query, "web", 1, "any");
+      if (!data.results[0]) throw new Error("لم نعثر على نتيجة مناسبة.");
+      recordSearch(query, "web");
+      window.location.href = data.results[0].url;
+    } catch (error) {
+      toast((error && error.message) || "تعذر تنفيذ ضربة حظ");
+    } finally {
+      button.disabled = false;
+      button.innerHTML = original;
+    }
+  });
+
+  $("#safe-toggle").addEventListener("click", function () { updateSetting("safeSearch", !state.settings.safeSearch); });
+  $("#saved-filter").addEventListener("input", renderSavedList);
+  $("#export-json").addEventListener("click", function () { download("json"); });
+  $("#export-csv").addEventListener("click", function () { download("csv"); });
+  $("#clear-saved").addEventListener("click", function () {
+    if (!state.saved.length) return;
+    if (confirm("هل تريد مسح جميع النتائج المحفوظة؟")) {
+      state.saved = [];
+      write(SAVED_KEY, state.saved);
+      renderSavedList();
+      if (state.data) renderResults();
+      toast("تم مسح المحفوظات.");
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeModal(); closeSuggestions(); }
+    var editing = ["INPUT", "TEXTAREA"].indexOf(e.target.tagName) >= 0;
+    if ((e.key === "/" && !editing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
+      e.preventDefault();
+      var input = !$("#results").hidden ? $("#result-input") : $("#home-input");
+      input.focus();
+    }
+    if (state.imageIndex >= 0 && state.data) {
+      if (e.key === "ArrowLeft" && state.imageIndex < state.data.results.length - 1) { state.imageIndex++; renderImageModal(); }
+      if (e.key === "ArrowRight" && state.imageIndex > 0) { state.imageIndex--; renderImageModal(); }
+    }
+  });
+
+  if (window.matchMedia) {
+    var scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    var onSchemeChange = function () { if (state.settings.theme === "system") applyTheme(); };
+    if (scheme.addEventListener) scheme.addEventListener("change", onSchemeChange);
+    else if (scheme.addListener) scheme.addListener(onSchemeChange);
+  }
+
+  window.addEventListener("hashchange", renderRoute);
+
+  setupSuggestions($("#home-form"));
+  setupSuggestions($("#result-form"));
+  loadState();
+  renderRoute();
+})();
+</script>
+</body>
+</html>
