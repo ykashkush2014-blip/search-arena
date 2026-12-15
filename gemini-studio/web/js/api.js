@@ -79,7 +79,22 @@
       type = 'timeout';
       retryable = true;
     }
-    return makeError({ type: type, status: status, message: message, retryable: retryable, code: code });
+    var waitMs = 0;
+    if (type === 'quota' && retryable) {
+      // قد يرسل الخادم RetryInfo.retryDelay (مثل "37s" أو "1.5s")
+      try {
+        var details = (err && err.details) || [];
+        for (var di = 0; di < details.length; di++) {
+          var d = details[di] || {};
+          var delay = d.retryDelay || (d['@type'] && /RetryInfo/i.test(d['@type']) ? d.retryDelay : null);
+          if (delay) {
+            var mm = /^(\d+(?:\.\d+)?)s$/.exec(String(delay).trim());
+            if (mm) waitMs = Math.round(parseFloat(mm[1]) * 1000);
+          }
+        }
+      } catch (e0) { /* تجاهل */ }
+    }
+    return makeError({ type: type, status: status, message: message, retryable: retryable, code: code, waitMs: waitMs });
   }
 
   function describeError(e) {
@@ -89,11 +104,17 @@
       case 'auth':
         return 'مفتاح Gemini API غير صالح أو غير مفعّل. انسخه كاملًا من Google AI Studio ثم ألصقه من زر «المفتاح» في الأعلى.';
       case 'permission':
-        return 'مفتاحك لا يملك صلاحية استخدام هذا النموذج' + detail + '. جرّب نموذجًا آخر من القائمة.';
-      case 'quota':
-        return 'تم بلوغ حد الاستخدام أو السرعة المسموح به لمفتاحك. انتظر قليلًا ثم أعد المحاولة، أو جرّب نموذجًا أخف.';
+        return 'مفتاحك لا يملك صلاحية استخدام النموذج gemini-3.8-flash' + detail + '. تأكد أن المفتاح من مشروع مفعّل له Gemini API، أو أنشئ مفتاحًا جديدًا من Google AI Studio.';
+      case 'quota': {
+        if (e.daily) {
+          return 'استهلكت الحصة اليومية المجانية لهذا النموذج على مفتاحك. تتجدد الحصة عادةً منتصف الليل بتوقيت المحيط الهادئ (PT) — أي نحو الساعة 9–10 صباحًا بتوقيتك. يمكنك المتابعة بمفتاح آخر من Google AI Studio.';
+        }
+        var hint = '';
+        if (e.waitMs && e.waitMs >= 1000) hint = ' الخادم طلب الانتظار نحو ' + Math.ceil(e.waitMs / 1000) + ' ثانية.';
+        return 'تم بلوغ حد الاستخدام أو السرعة المسموح به لمفتاحك.' + hint + ' التطبيق يعيد المحاولة تلقائيًا؛ إن استمرت الرسالة انتظر دقيقة ثم أعد المحاولة.';
+      }
       case 'notfound':
-        return 'النموذج المحدد غير متاح لهذا المفتاح. افتح «إعدادات النموذج» واضغط «تحديث القائمة» ثم اختر نموذجًا آخر.';
+        return 'النموذج gemini-3.8-flash غير متاح لهذا المفتاح. اضغط «تحديث الحالة» في الإعدادات للتحقق من توفره لهذا المفتاح.';
       case 'invalid':
         return 'طلب غير صالح' + detail + '.';
       case 'network':
@@ -457,6 +478,8 @@
 
     var maxAttempts = 4;
     var lastError = null;
+    var totalAttempts = 0; // يزداد لكل إرسال فعلي (حتى مع معالجات 400 الخاصة)
+    var MAX_TOTAL_ATTEMPTS = 9;
 
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       if (userSignal && userSignal.aborted) throw makeError({ type: 'aborted' });
@@ -511,6 +534,7 @@
         }
 
         armTimer();
+        totalAttempts += 1;
         var res;
         try {
           res = await fetch(url, {
@@ -537,6 +561,19 @@
             errPayload = null;
           }
           var mapped = mapHttpError(res.status, errPayload);
+          // ترويسة Retry-After إن وُجدت (ثوانٍ) أدق من التراجع الأُسّي
+          try {
+            var ra = res.headers && res.headers.get && res.headers.get('retry-after');
+            if (ra) {
+              var raSecs = parseFloat(ra);
+              if (isFinite(raSecs) && raSecs > 0 && raSecs < 120) mapped.waitMs = Math.round(raSecs * 1000);
+            }
+          } catch (eRA) { /* تجاهل */ }
+          // حصة يومية (per day): إعادة المحاولة الفورية لا تفيد — نوضّح ذلك للمستخدم
+          if (mapped.type === 'quota' && /per[_\s-]?day|daily/i.test(mapped.message || '')) {
+            mapped.retryable = false;
+            mapped.daily = true;
+          }
           // معالجة خاصة: بعض النماذج ترفض إعدادات التفكير — نعيد المحاولة مرة واحدة بدونها
           if (
             mapped.type === 'invalid' &&
@@ -659,10 +696,15 @@
         lastError = e;
 
         var hasPartial = !!(acc.text || acc.thoughtText || acc.toolCalls.length || acc.images.length);
-        var canRetry = e && e.retryable && attempt < maxAttempts && !hasPartial;
+        // أخطاء الحصة (429) التي تحمل retryDelay صريحًا من الخادم: نمنحها محاولات إضافية (حتى 7) ونحترم المهلة
+        var quotaBoost = e && e.type === 'quota' && e.status === 429 && e.waitMs > 0 && totalAttempts < 7;
+        var canRetry = e && e.retryable && (attempt < maxAttempts || quotaBoost) && !hasPartial && totalAttempts < MAX_TOTAL_ATTEMPTS;
         if (!canRetry) throw e;
+        if (quotaBoost && maxAttempts <= attempt) maxAttempts = attempt + 1;
 
         var wait = e.waitMs || Math.min(L.RETRY_MAX_WAIT_MS, 800 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 400);
+        // لا ننتظر أطول من حد أقصى معقول (25 ثانية) مهما كان retryDelay
+        wait = Math.min(wait, 25000);
         if (req.onRetry) req.onRetry({ attempt: attempt, waitMs: wait, error: e });
         await sleep(wait, userSignal);
       }

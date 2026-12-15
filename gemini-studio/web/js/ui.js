@@ -1787,6 +1787,13 @@
         generationConfig: generationConfig,
         stream: false,
         signal: controller.signal,
+        onRetry: function (info) {
+          if (state.streaming && state.streaming.msgId === assistant.id) {
+            var liveNode = els.messages.querySelector('.msg[data-msg-id="' + cssEscape(assistant.id) + '"]');
+            var liveBadge = liveNode && liveNode.querySelector('.status-badge.streaming');
+            if (liveBadge) liveBadge.textContent = '⏳ إعادة المحاولة بعد ' + Math.ceil(info.waitMs / 1000) + ' ث… (' + formatNum(count) + ')';
+          }
+        },
       };
       var result = await api.generate(key, request);
       return result;
@@ -2394,7 +2401,7 @@
         els.refreshModels.disabled = false;
         populateModelSelect();
         if (ok) showToast('تم تحديث قائمة النماذج (' + state.models.length + ')', 'ok');
-        else showToast(state.modelsError || 'تعذّر تحديث القائمة', 'error', 5000);
+        else showToast(state.modelsError || 'تعذّر تحديث الحالة', 'error', 5000);
       });
     }
     if (els.settingsForm) els.settingsForm.addEventListener('submit', function (ev) { ev.preventDefault(); });

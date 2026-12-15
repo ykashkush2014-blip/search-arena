@@ -192,6 +192,62 @@ test('generate: يستسلم بعد 4 محاولات مع 429 ويصف الخط�
   assert.equal(attempts, 4);
 });
 
+test('generate: 429 مع retryDelay — يحترم المهلة ويمنح محاولات إضافية (7) ثم يشرح المدة', async () => {
+  let attempts = 0;
+  const waits = [];
+  const { api } = setup(async () => {
+    attempts += 1;
+    return jsonResponse(
+      {
+        error: {
+          code: 429,
+          message: 'Resource has been exhausted (e.g. check quota).',
+          status: 'RESOURCE_EXHAUSTED',
+          details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '0.02s' }],
+        },
+      },
+      { status: 429 }
+    );
+  });
+  let caught;
+  try {
+    await api.generate(KEY, {
+      model: 'gemini-3.8-flash',
+      contents: [{ role: 'user', parts: [{ text: 'x' }] }],
+      stream: false,
+      onRetry: (info) => waits.push(info.waitMs),
+    });
+  } catch (e) {
+    caught = e;
+  }
+  assert.equal(attempts, 7, 'محاولات إضافية بسبب retryDelay');
+  assert.equal(waits.length, 6);
+  assert.ok(waits.every((w) => w === 20), 'يحترم مهلة الخادم (20ms) في كل مرة');
+  assert.equal(caught.type, 'quota');
+  assert.match(api.describeError(caught), /تم بلوغ حد الاستخدام/);
+});
+
+test('generate: حصة يومية (per day) لا تُعاد أصلًا ورسالة عربية توضح التجديد', async () => {
+  let attempts = 0;
+  const { api } = setup(async () => {
+    attempts += 1;
+    return jsonResponse(
+      { error: { code: 429, message: 'Quota exceeded for metric: generate_requests_per_model_per_day', status: 'RESOURCE_EXHAUSTED' } },
+      { status: 429 }
+    );
+  });
+  let caught;
+  try {
+    await api.generate(KEY, { model: 'gemini-3.8-flash', contents: [{ role: 'user', parts: [{ text: 'x' }] }], stream: false });
+  } catch (e) {
+    caught = e;
+  }
+  assert.equal(attempts, 1, 'الحصة اليومية لا تُعاد');
+  assert.equal(caught.type, 'quota');
+  assert.equal(caught.daily, true);
+  assert.match(api.describeError(caught), /الحصة اليومية/);
+});
+
 test('generate: 404 لا يُعاد (notfound) ويعطي رسالة مفيدة', async () => {
   let attempts = 0;
   const { api } = setup(async () => {
@@ -206,7 +262,7 @@ test('generate: 404 لا يُعاد (notfound) ويعطي رسالة مفيدة'
   }
   assert.equal(attempts, 1);
   assert.equal(caught.type, 'notfound');
-  assert.match(api.describeError(caught), /تحديث القائمة/);
+  assert.match(api.describeError(caught), /تحديث الحالة/);
 });
 
 test('generate: عند رفض إعدادات التفكير يعيد المحاولة مرة واحدة بدونها', async () => {
