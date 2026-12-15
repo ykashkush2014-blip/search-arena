@@ -10,6 +10,9 @@
   G.config = {
     APP_NAME: 'استوديو Gemini',
     APP_VERSION: '1.0.0',
+    // مفتاح مضمَّن اختياري — يُملأ تلقائيًا بأمر `npm run build:single` (من ملف .api-key أو متغير البيئة GEMINI_API_KEY)
+    // ويُكتب داخل ملف واحد مستقل عند البناء. لا تضع مفتاحًا هنا يدويًا.
+    EMBEDDED_API_KEY: '',
     API_ORIGIN: 'https://generativelanguage.googleapis.com',
     API_VERSION: 'v1beta',
     MODELS_ENDPOINT: 'https://generativelanguage.googleapis.com/v1beta/models',
@@ -20,9 +23,9 @@
       ACTIVE: 'gemini_studio_active_chat',
     },
     FALLBACK_MODELS: [
-      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
-      { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite' },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+      { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' },
+      { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro' },
     ],
     DEFAULT_SETTINGS: {
       model: '',

@@ -6,6 +6,10 @@
  *
  * التشغيل:  node server.mjs   (أو npm start)
  * المنفذ الافتراضي: 4173  (يمكن تغييره عبر متغير البيئة PORT)
+ *
+ * مفتاح مضمَّن (اختياري): إن وُجد ملف .api-key (أو متغير البيئة GEMINI_API_KEY) فإن الخادم
+ * يحقن المفتاح في config.js لحظة تقديم الصفحة (EMBEDDED_API_KEY) — دون تعديل الملفات على القرص
+ * ودون كتابة المفتاح في أي مكان آخر. ملف .api-key مستثنى من Git.
  */
 import http from 'node:http';
 import { createReadStream, promises as fs } from 'node:fs';
@@ -16,6 +20,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.join(__dirname, 'web');
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '0.0.0.0';
+
+async function readEmbeddedKey() {
+  const fromEnv = String(process.env.GEMINI_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    return (await fs.readFile(path.join(__dirname, '.api-key'), 'utf8')).trim();
+  } catch {
+    return '';
+  }
+}
+
+const EMBEDDED_KEY = (await readEmbeddedKey()).replace(/[\s'"\\<>]/g, '');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -108,10 +124,32 @@ const server = http.createServer(async (req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const isHtml = ext === '.html';
+    const isConfig = pathname === '/js/config.js';
+
+    // حقن المفتاح المضمَّن لحظة تقديم config.js (إن وُجد مفتاح) — لا يُكتب على القرص
+    if (isConfig && EMBEDDED_KEY) {
+      const src = await fs.readFile(filePath, 'utf8');
+      const marker = "EMBEDDED_API_KEY: '',";
+      if (!src.includes(marker)) {
+        send(res, 500, 'Internal Server Error');
+        return;
+      }
+      const out = src.replace(marker, 'EMBEDDED_API_KEY: ' + JSON.stringify(EMBEDDED_KEY) + ',');
+      const buf = Buffer.from(out, 'utf8');
+      res.writeHead(200, {
+        'Content-Type': MIME['.js'],
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-cache',
+        ...SECURITY_HEADERS,
+      });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+      return;
+    }
+
     const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': stat.size,
-      'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=3600',
+      'Cache-Control': isHtml || isConfig ? 'no-cache' : 'public, max-age=3600',
       ...SECURITY_HEADERS,
     };
     res.writeHead(200, headers);
@@ -129,7 +167,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`✨ استوديو Gemini يعمل الآن على http://localhost:${PORT}`);
-  console.log('   (افتح الرابط في المتصفح، ثم أدخل مفتاح Gemini API من الإعدادات)');
+  if (EMBEDDED_KEY) {
+    console.log('   🔑 مفتاح Gemini API مضمَّن في الصفحة (من .api-key / GEMINI_API_KEY) — جاهز للاستخدام مباشرة');
+  } else {
+    console.log('   (افتح الرابط في المتصفح، ثم أدخل مفتاح Gemini API من الإعدادات)');
+  }
 });
 
 server.on('error', (err) => {

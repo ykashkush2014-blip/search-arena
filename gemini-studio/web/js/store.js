@@ -66,13 +66,33 @@
     }
   }
 
+  function embeddedKey() {
+    var k = G.config && G.config.EMBEDDED_API_KEY ? String(G.config.EMBEDDED_API_KEY).trim() : '';
+    return k;
+  }
+
   G.store = {
     available: available,
 
     // ---- المفتاح ----
+    // الأولوية: مفتاح المستخدم المحفوظ في المتصفح، ثم المفتاح المضمَّن في النسخة (إن وُجد).
     getApiKey: function () {
       var v = readRaw(STORAGE.KEY);
+      if (v && String(v).trim()) return String(v).trim();
+      return embeddedKey();
+    },
+    // مصدر المفتاح الفعّال: 'user' (أدخله المستخدم) أو 'embedded' (مضمَّن في الملف) أو '' (لا يوجد)
+    getKeySource: function () {
+      var v = readRaw(STORAGE.KEY);
+      if (v && String(v).trim()) return 'user';
+      return embeddedKey() ? 'embedded' : '';
+    },
+    getUserApiKey: function () {
+      var v = readRaw(STORAGE.KEY);
       return v ? String(v).trim() : '';
+    },
+    hasEmbeddedKey: function () {
+      return !!embeddedKey();
     },
     setApiKey: function (key) {
       var k = String(key || '').trim();

@@ -415,20 +415,42 @@
   // المفتاح
   // ---------------------------------------------------------------------------
 
+  function keySource() {
+    if (state.apiKey) {
+      // هل المفتاح الفعّال هو المضمَّن أم مفتاح المستخدم؟
+      if (store.getKeySource() === 'embedded') return 'embedded';
+      return 'user';
+    }
+    return '';
+  }
+
   function updateKeyBadge() {
     var has = !!state.apiKey;
+    var src = keySource();
     if (els.keyDot) els.keyDot.classList.toggle('on', has);
-    if (els.keyLabel) els.keyLabel.textContent = has ? 'المفتاح مُفعّل' : 'أضف المفتاح';
-    if (els.keyBtn) els.keyBtn.classList.toggle('has-key', has);
+    if (els.keyLabel) {
+      // عندما يكون المفتاح مضمَّنًا في النسخة نُبقي النص الافتراضي «المفتاح مُفعّل»
+      // (يُخفي حقيقة وجود المفتاح داخل الملف عن أي متصفح يفتحه أول مرة)
+      els.keyLabel.textContent = has ? 'المفتاح مُفعّل' : 'أضف المفتاح';
+    }
+    if (els.keyBtn) {
+      els.keyBtn.classList.toggle('has-key', has);
+      els.keyBtn.title = src === 'embedded' ? 'المفتاح مضمَّن في هذه النسخة — اضغط لتغييره' : 'إدارة مفتاح Gemini API';
+    }
   }
 
   function openKeyModal() {
     if (!els.keyModal) return;
-    els.keyInput.value = state.apiKey || '';
+    var src = keySource();
+    els.keyInput.value = src === 'user' ? state.apiKey || '' : '';
     els.keyInput.type = 'password';
     if (els.keyEye) els.keyEye.textContent = 'إظهار';
-    setKeyMessage('', '');
-    if (els.keyDelete) els.keyDelete.hidden = !state.apiKey;
+    if (els.keyDelete) els.keyDelete.hidden = src !== 'user';
+    if (src === 'embedded') {
+      setKeyMessage('✅ هذه النسخة تحتوي مفتاحًا جاهزًا ومفعّلًا — يمكنك الكتابة مباشرةً. إن أردت استخدام مفتاحك الخاص، الصقه هنا وسيُحفظ في متصفحك ويُقدَّم على المضمَّن.', 'ok');
+    } else {
+      setKeyMessage('', '');
+    }
     openModal(els.keyModal);
     window.setTimeout(function () {
       if (els.keyInput) els.keyInput.focus();
@@ -500,10 +522,24 @@
   }
 
   function deleteKey() {
+    store.clearApiKey();
+    var fallback = store.getApiKey(); // قد يكون هناك مفتاح مضمَّن
+    if (fallback && store.getKeySource() === 'embedded') {
+      state.apiKey = fallback;
+      state.models = [];
+      state.modelsStatus = 'idle';
+      updateKeyBadge();
+      populateModelSelect();
+      if (els.keyInput) els.keyInput.value = '';
+      if (els.keyDelete) els.keyDelete.hidden = true;
+      setKeyMessage('تم حذف مفتاحك الخاص من هذا المتصفح. سيبقى المفتاح المضمَّن في النسخة فعّالًا.', 'ok');
+      showToast('تم حذف مفتاحك الخاص — المفتاح المضمَّن فعّال', 'ok');
+      refreshModels({ silent: true });
+      return;
+    }
     state.apiKey = '';
     state.models = [];
     state.modelsStatus = 'idle';
-    store.clearApiKey();
     updateKeyBadge();
     populateModelSelect();
     if (els.keyInput) els.keyInput.value = '';
