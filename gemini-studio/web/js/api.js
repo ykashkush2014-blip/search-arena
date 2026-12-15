@@ -248,8 +248,15 @@
       body.systemInstruction = { parts: [{ text: String(req.systemInstruction) }] };
     }
     var gcfg = normalizeGenerationConfig(req.generationConfig);
-    if (state && state.omitThinking && gcfg.thinkingConfig) delete gcfg.thinkingConfig;
+    if (state && state.omitThinking && (gcfg.thinkingConfig || gcfg.thinking)) {
+      delete gcfg.thinkingConfig;
+      delete gcfg.thinking;
+    }
     if (state && state.omitImageConfig && gcfg.imageConfig) delete gcfg.imageConfig;
+    if (state && state.omitModalities) {
+      delete gcfg.responseModalities;
+      delete gcfg.imageConfig;
+    }
     if (Object.keys(gcfg).length) body.generationConfig = gcfg;
     if (req.tools && req.tools.length && !(state && state.omitTools)) body.tools = req.tools;
     if (req.toolConfig && Object.keys(req.toolConfig).length && !(state && state.omitTools)) body.toolConfig = req.toolConfig;
@@ -306,6 +313,7 @@
       thinkingDowngraded: false,
       toolsDowngraded: false,
       imageConfigDowngraded: false,
+      modalitiesDowngraded: false,
       responseId: '',
       rawChunks: 0,
     };
@@ -412,7 +420,16 @@
 
     var userSignal = req.signal || null;
     var acc = createAccumulator(model);
-    var state = { omitThinking: false, thinkingRetryUsed: false, omitTools: false, toolsRetryUsed: false, omitImageConfig: false, imageConfigRetryUsed: false };
+    var state = {
+      omitThinking: false,
+      thinkingRetryUsed: false,
+      omitTools: false,
+      toolsRetryUsed: false,
+      omitImageConfig: false,
+      imageConfigRetryUsed: false,
+      omitModalities: false,
+      modalitiesRetryUsed: false,
+    };
 
     var maxAttempts = 4;
     var lastError = null;
@@ -535,6 +552,20 @@
             state.imageConfigRetryUsed = true;
             state.omitImageConfig = true;
             acc.imageConfigDowngraded = true;
+            attempt -= 1;
+            continue;
+          }
+          // معالجة خاصة: النموذج لا يدعم responseModalities / توليد الصور — نعيد المحاولة نصيًا فقط
+          if (
+            mapped.type === 'invalid' &&
+            !state.modalitiesRetryUsed &&
+            body.generationConfig &&
+            body.generationConfig.responseModalities &&
+            /response_?modalit|modalit|image|inline_?data|not supported for this model/i.test(mapped.message || '')
+          ) {
+            state.modalitiesRetryUsed = true;
+            state.omitModalities = true;
+            acc.modalitiesDowngraded = true;
             attempt -= 1;
             continue;
           }

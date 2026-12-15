@@ -95,7 +95,7 @@
     }
     renderAll();
     if (activeApiKey()) {
-      if (!restoreModelsCache()) refreshModels({ silent: true });
+      refreshModels({ silent: true });
     } else {
       // فتح نافذة المفتاح تلقائيًا عند أول زيارة
       window.setTimeout(function () {
@@ -342,138 +342,45 @@
   // النماذج والإعدادات
   // ---------------------------------------------------------------------------
 
-  // نموذج الصور: اختيار المستخدم ← أول نموذج صور متاح لمفتاحه ← قائمة التفضيل الثابتة
-  function effectiveImageModel() {
-    var s = state.settings;
-    if (s.imageModel && s.imageModel.trim()) return api.cleanModelId(s.imageModel);
-    var pref = config.IMAGE_MODEL_PREFERENCE || [];
-    if (state.models.length) {
-      for (var i = 0; i < pref.length; i++) {
-        for (var j = 0; j < state.models.length; j++) {
-          if (state.models[j].id === pref[i]) return pref[i];
-        }
-      }
-      // أي نموذج يحتوي "image" أو "banana" في قائمة نماذج مفتاحه
-      for (var k = 0; k < state.models.length; k++) {
-        if (/image|banana/i.test(state.models[k].id)) return state.models[k].id;
-      }
-    }
-    return pref[0] || 'gemini-3-pro-image';
+  // ---------------------------------------------------------------------------
+  // النموذج: Gemini 3.8 Flash هو النموذج الوحيد في التطبيق (لكل الأوضاع بما فيها الصور)
+  // ---------------------------------------------------------------------------
+  function lockedModel() {
+    return config.LOCKED_MODEL || 'gemini-3.8-flash';
   }
 
-  function imageModelOptions() {
-    var out = [];
-    var pref = (config.IMAGE_MODEL_PREFERENCE || []).slice();
-    // إن كانت قائمة النماذج معروفة نعرض المتاح منها فقط + أي نموذج صور آخر
-    if (state.models.length) {
-      pref = pref.filter(function (id) {
-        return state.models.some(function (m) { return m.id === id; });
-      });
-      state.models.forEach(function (m) {
-        if (/image|banana/i.test(m.id) && pref.indexOf(m.id) < 0) pref.push(m.id);
-      });
-    }
-    var cur = state.settings.imageModel;
-    if (cur && pref.indexOf(cur) < 0) pref.unshift(cur);
-    pref.forEach(function (id) {
-      out.push({ id: id, name: id });
-    });
-    return out;
+  // نموذج الصور = نفس النموذج الوحيد
+  function effectiveImageModel() {
+    return lockedModel();
   }
 
   function effectiveModel() {
-    var s = state.settings;
-    if (s.useCustomModel && s.customModel.trim()) return api.cleanModelId(s.customModel);
-    if (s.model && s.model.trim()) return api.cleanModelId(s.model);
-    if (state.models.length) return state.models[0].id;
-    if (config.FALLBACK_MODELS.length) return config.FALLBACK_MODELS[0].id;
-    return 'gemini-2.5-flash';
-  }
-
-  function knownModels() {
-    var list = state.models.length ? state.models.slice() : config.FALLBACK_MODELS.slice();
-    var current = state.settings.model;
-    if (current && !list.some(function (m) { return m.id === current; })) {
-      list.unshift({ id: current, name: current + ' (محفوظ)' });
-    }
-    var custom = state.settings.customModel.trim();
-    if (custom && !list.some(function (m) { return m.id === api.cleanModelId(custom); })) {
-      list.push({ id: api.cleanModelId(custom), name: api.cleanModelId(custom) });
-    }
-    return list;
+    return lockedModel();
   }
 
   function populateModelSelect() {
+    // النموذج مثبّت: نعرضه فقط (قراءة) ونحدّث الملاحظة
     var select = els.setModel;
-    if (!select) return;
-    var current = state.settings.model;
-    var list = knownModels();
-    dom.clear(select);
-    list.forEach(function (m) {
-      var label = m.name && m.name !== m.id ? m.name + ' — ' + m.id : m.id;
-      var opt = el('option', { value: m.id, text: label });
-      if (m.id === current) opt.selected = true;
+    if (select) {
+      dom.clear(select);
+      var opt = el('option', { value: lockedModel(), text: (config.MODEL_NAME || 'Gemini 3.8 Flash') + ' — ' + lockedModel() });
+      opt.selected = true;
       select.appendChild(opt);
-    });
-    if (current && !list.some(function (m) { return m.id === current; })) {
-      var extra = el('option', { value: current, text: current });
-      extra.selected = true;
-      select.appendChild(extra);
+      select.disabled = true;
     }
     if (els.modelsNote) {
-      if (state.modelsStatus === 'loading') els.modelsNote.textContent = 'جارٍ جلب النماذج المتاحة لمفتاحك…';
-      else if (state.modelsStatus === 'ok') els.modelsNote.textContent = 'عُثر على ' + state.models.length + ' نموذجًا متاحًا لمفتاحك.';
-      else if (state.modelsStatus === 'error') els.modelsNote.textContent = state.modelsError || 'تعذّر جلب قائمة النماذج؛ تُعرض نماذج افتراضية.';
-      else els.modelsNote.textContent = 'أضف مفتاحك ثم اضغط «تحديث القائمة» لعرض كل النماذج المتاحة لك.';
+      if (state.modelsStatus === 'loading') els.modelsNote.textContent = 'جارٍ التحقق من توفر Gemini 3.8 Flash لمفتاحك…';
+      else if (state.modelsStatus === 'ok' && state.models.some(function (m) { return m.id === lockedModel(); })) {
+        els.modelsNote.textContent = '✅ Gemini 3.8 Flash متاح لمفتاحك — وهو النموذج الوحيد المستخدم في التطبيق (محادثة، بحث، برمجة، صور).';
+      } else if (state.modelsStatus === 'ok') {
+        els.modelsNote.textContent = '⚠️ لم يظهر gemini-3.8-flash في قائمة نماذج مفتاحك — سيُستخدم مع ذلك.';
+      } else if (state.modelsStatus === 'error') {
+        els.modelsNote.textContent = state.modelsError || 'تعذّر التحقق من النماذج.';
+      } else {
+        els.modelsNote.textContent = 'النموذج الوحيد المستخدم: Gemini 3.8 Flash.';
+      }
     }
     updateHeader();
-  }
-
-  function keyFingerprint(key) {
-    // بصمة غير حساسة للمقارنة فقط (لا تُخزَّن نسخة جديدة من المفتاح)
-    var k = String(key || '');
-    return k.length + ':' + k.slice(-6);
-  }
-
-  function readModelsCache(key) {
-    try {
-      var raw = window.localStorage.getItem(config.STORAGE.MODELS_CACHE);
-      if (!raw) return null;
-      var c = JSON.parse(raw);
-      if (!c || !Array.isArray(c.models) || !c.models.length) return null;
-      if (c.fp !== keyFingerprint(key)) return null;
-      if (Date.now() - Number(c.ts || 0) > config.MODELS_CACHE_TTL_MS) return null;
-      return c.models;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function writeModelsCache(key, models) {
-    try {
-      window.localStorage.setItem(
-        config.STORAGE.MODELS_CACHE,
-        JSON.stringify({ fp: keyFingerprint(key), ts: Date.now(), models: models.map(function (m) {
-          return { id: m.id, name: m.name, inputTokenLimit: m.inputTokenLimit || 0, outputTokenLimit: m.outputTokenLimit || 0 };
-        }) })
-      );
-    } catch (e) {
-      /* ignore */
-    }
-  }
-
-  function restoreModelsCache() {
-    var key = activeApiKey();
-    if (!key) return false;
-    var cached = readModelsCache(key);
-    if (!cached) return false;
-    state.models = cached;
-    state.modelsStatus = 'ok';
-    state.modelsForKey = key;
-    state.modelsError = '';
-    populateModelSelect();
-    populateImageSelects();
-    return true;
   }
 
   async function refreshModels(opts) {
@@ -490,27 +397,9 @@
     try {
       var models = await api.listModels(key);
       if (activeApiKey() !== state.modelsForKey) return false; // تغيّر المفتاح أثناء الجلب
+      // نحتفظ فقط بالنماذج التي تحتوي المفتاح؛ التطبيق يستخدم gemini-3.8-flash دائمًا
       state.models = models;
       state.modelsStatus = 'ok';
-      writeModelsCache(key, models);
-      if (!state.settings.useCustomModel && (!state.settings.model || !models.some(function (m) { return m.id === state.settings.model; }))) {
-        // اختر نموذجًا افتراضيًا مناسبًا: أول gemini flash غير معاينة، ثم أول gemini
-        var pick = null;
-        for (var i = 0; i < models.length; i++) {
-          if (/^gemini-[\d.]+-flash$/i.test(models[i].id)) { pick = models[i]; break; }
-        }
-        if (!pick) for (var j = 0; j < models.length; j++) { if (/^gemini/i.test(models[j].id)) { pick = models[j]; break; } }
-        if (!pick && models.length) pick = models[0];
-        if (pick) {
-          state.settings.model = pick.id;
-          store.saveSettings(state.settings);
-        }
-      }
-      // إن كان نموذج الصور المختار غير متاح لهذا المفتاح نُلغيه ليُختار تلقائيًا
-      if (state.settings.imageModel && !models.some(function (m) { return m.id === state.settings.imageModel; })) {
-        state.settings.imageModel = '';
-        store.saveSettings(state.settings);
-      }
       populateModelSelect();
       applyModeUI();
       return true;
@@ -531,10 +420,7 @@
 
   function applySettingsToUI() {
     var s = state.settings;
-    if (els.setModel) els.setModel.value = s.model || (knownModels()[0] ? knownModels()[0].id : '');
-    if (els.setUseCustom) els.setUseCustom.checked = !!s.useCustomModel;
-    if (els.setCustomModel) els.setCustomModel.value = s.customModel || '';
-    toggleCustomRow();
+    if (els.setModel) els.setModel.value = lockedModel();
     if (els.setSystem) els.setSystem.value = s.systemPrompt || '';
     if (els.setTemp) els.setTemp.value = String(s.temperature);
     if (els.setTempVal) els.setTempVal.textContent = formatTemp(s.temperature);
@@ -580,20 +466,11 @@
     }
     if (els.setImageModel) {
       dom.clear(els.setImageModel);
-      els.setImageModel.appendChild(el('option', { value: '', text: 'تلقائي (أفضل نموذج متاح لمفتاحك)' }));
-      imageModelOptions().forEach(function (m) {
-        els.setImageModel.appendChild(el('option', { value: m.id, text: m.name }));
-      });
-      if (s.imageModel && !imageModelOptions().some(function (m) { return m.id === s.imageModel; })) {
-        els.setImageModel.appendChild(el('option', { value: s.imageModel, text: s.imageModel }));
-      }
-      els.setImageModel.value = s.imageModel || '';
+      var opt = el('option', { value: lockedModel(), text: (config.MODEL_NAME || 'Gemini 3.8 Flash') + ' — ' + lockedModel() });
+      opt.selected = true;
+      els.setImageModel.appendChild(opt);
+      els.setImageModel.disabled = true;
     }
-  }
-
-  function toggleCustomRow() {
-    if (!els.customModelRow) return;
-    els.customModelRow.hidden = !(els.setUseCustom && els.setUseCustom.checked);
   }
 
   function collectSettingsFromForm() {
@@ -602,7 +479,7 @@
     if (!isFinite(temp)) temp = config.DEFAULT_SETTINGS.temperature;
     if (!isFinite(tokens)) tokens = config.DEFAULT_SETTINGS.maxOutputTokens;
     return {
-      model: els.setModel.value || state.settings.model,
+      model: lockedModel(),
       systemPrompt: els.setSystem.value || '',
       temperature: Math.min(config.LIMITS.TEMPERATURE_MAX, Math.max(config.LIMITS.TEMPERATURE_MIN, temp)),
       maxOutputTokens: Math.min(config.LIMITS.TOKENS_MAX, Math.max(config.LIMITS.TOKENS_MIN, Math.round(tokens))),
@@ -610,9 +487,10 @@
       showThoughts: !!els.setThoughts.checked,
       stream: !!els.setStream.checked,
       search: !!els.setSearch.checked,
-      useCustomModel: !!els.setUseCustom.checked,
-      customModel: (els.setCustomModel.value || '').trim(),
-      imageModel: els.setImageModel ? els.setImageModel.value || '' : state.settings.imageModel || '',
+      mode: state.settings.mode || 'chat',
+      imageAspectRatio: state.settings.imageAspectRatio || '1:1',
+      imageSize: state.settings.imageSize || '1K',
+      imageCount: state.settings.imageCount || 1,
     };
   }
 
@@ -701,23 +579,16 @@
       state.models = models;
       state.modelsStatus = 'ok';
       state.modelsForKey = key;
-      writeModelsCache(key, models);
       var saved = store.setApiKey(key);
+      var hasLocked = models.some(function (m) { return m.id === lockedModel(); });
       if (!saved) {
         setKeyMessage('المفتاح يعمل، لكن تعذّر حفظه في هذا المتصفح (التخزين ممتلئ أو معطّل). سيبقى فعّالًا في هذه الجلسة فقط.', 'warn');
+      } else if (hasLocked) {
+        setKeyMessage('✅ المفتاح صالح — Gemini 3.8 Flash متاح.', 'ok');
       } else {
-        setKeyMessage('✅ المفتاح صالح — عُثر على ' + models.length + ' نموذجًا متاحًا.', 'ok');
+        setKeyMessage('✅ المفتاح صالح — ملاحظة: لم يظهر gemini-3.8-flash في قائمة نماذج مفتاحك، لكن التطبيق سيستخدمه.', 'warn');
       }
       updateKeyBadge();
-      if (!state.settings.model || !models.some(function (m) { return m.id === state.settings.model; })) {
-        var pick = null;
-        for (var i = 0; i < models.length; i++) {
-          if (/^gemini-[\d.]+-flash$/i.test(models[i].id)) { pick = models[i]; break; }
-        }
-        if (!pick) for (var j = 0; j < models.length; j++) { if (/^gemini/i.test(models[j].id)) { pick = models[j]; break; } }
-        if (!pick && models.length) pick = models[0];
-        if (pick) setSetting('model', pick.id);
-      }
       populateModelSelect();
       updateHeader();
       showToast('تم تفعيل المفتاح بنجاح', 'ok');
@@ -1100,6 +971,10 @@
     errorBox.hidden = true;
     main.appendChild(errorBox);
 
+    var note = el('div', { class: 'msg-note muted' });
+    note.hidden = true;
+    main.appendChild(note);
+
     var usage = el('div', { class: 'msg-usage' });
     usage.hidden = true;
     main.appendChild(usage);
@@ -1123,6 +998,7 @@
     var codeOut = article.querySelector('.code-outputs');
     var sources = article.querySelector('.sources');
     var errorBox = article.querySelector('.error-box');
+    var note = article.querySelector('.msg-note');
     var usage = article.querySelector('.msg-usage');
     var actions = article.querySelector('.msg-actions');
 
@@ -1294,6 +1170,16 @@
         }
       } else {
         errorBox.hidden = true;
+      }
+    }
+
+    // ملاحظة توضيحية خفيفة (مثلاً: النموذج ردّ بنص بدل صورة)
+    if (note) {
+      if (!isUser && msg.note && msg.status !== 'error' && msg.status !== 'blocked') {
+        note.hidden = false;
+        note.textContent = msg.note;
+      } else {
+        note.hidden = true;
       }
     }
 
@@ -1518,9 +1404,9 @@
     return contents;
   }
 
-  function buildThinkingConfig(model) {
+  function buildThinkingConfig(model, modeOverride) {
     var s = state.settings;
-    var mode = s.thinkingMode || 'auto';
+    var mode = modeOverride || s.thinkingMode || 'auto';
     // العائلات القديمة (1.5 / 2.0) لا تدعم إعدادات التفكير
     if (/gemini-(1\.|2\.0)/i.test(model) || /^gemma/i.test(model) || /learnlm/i.test(model)) return null;
 
@@ -1654,7 +1540,10 @@
       temperature: s.temperature,
       maxOutputTokens: s.maxOutputTokens,
     };
-    var thinkingConfig = buildThinkingConfig(model);
+    // وضع البرمجة: مستوى تفكير مرتفع تلقائيًا (أفضل للكود) ما لم يختر المستخدم مستوى صريحًا
+    var thinkingMode = s.thinkingMode || 'auto';
+    if (mode === 'code' && thinkingMode === 'auto') thinkingMode = 'high';
+    var thinkingConfig = buildThinkingConfig(model, thinkingMode);
     if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
 
     var tools = toolsForMode(mode);
@@ -1746,7 +1635,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // توليد الصور (Nano Banana) — طلب generateContent بلا بث، مع دعم تعديل صورة سابقة
+  // توليد الصور (Gemini 3.8 Flash) — طلب generateContent بلا بث، مع دعم تعديل صورة سابقة
   // ---------------------------------------------------------------------------
 
   function refImageFromChat(chat, uptoIndex) {
@@ -1773,8 +1662,14 @@
       }
     }
     if (!userMsg) return null;
-    var parts = [{ text: userMsg.text }];
     var refs = refImageFromChat(chat, uptoIndex);
+    var parts = [];
+    if (refs.length) {
+      // تعديل صورة سابقة: نذكّر النموذج بأن الصورة المرفقة هي المرجع
+      parts.push({ text: 'عدّل الصورة المرفقة حسب التعليمات التالية مع الحفاظ على العناصر الأخرى: ' + userMsg.text });
+    } else {
+      parts.push({ text: userMsg.text });
+    }
     refs.forEach(function (im) {
       parts.push({ inlineData: { mimeType: im.mimeType || 'image/png', data: im.data } });
     });
@@ -1874,7 +1769,10 @@
         imageSize: s.imageSize || '1K',
       },
     };
-    if (s.showThoughts) generationConfig.thinkingConfig = buildThinkingConfig(model) || { includeThoughts: true };
+    // التفكير: نرسل thinkingConfig إذا فعّل المستخدم «إيقاف/منخفض…» أو «إظهار الأفكار»
+    var imgThinking = buildThinkingConfig(model);
+    if (s.showThoughts && !imgThinking) imgThinking = { includeThoughts: true };
+    if (imgThinking) generationConfig.thinkingConfig = imgThinking;
 
     var systemInstruction = systemInstructionForMode('image');
     var firstError = null;
@@ -1940,12 +1838,17 @@
       if (assistant.images.length) {
         assistant.status = 'ok';
         if (firstError && firstError.type === 'blocked') assistant.errorText = blockReasonText(firstError.code, firstError.message);
+      } else if (assistant.text) {
+        // النموذج ردّ بنص (مثلاً رفض توليد صورة) — نعرض رده بدل خطأ فارغ
+        assistant.status = firstError && firstError.type === 'blocked' ? 'blocked' : 'ok';
+        if (firstError && firstError.type === 'blocked') assistant.errorText = blockReasonText(firstError.code, firstError.message);
+        else assistant.note = 'لم يُرجع النموذج صورة هذه المرة (ردّ بنص فقط). جرّب إعادة الصياغة أو اطلب «ولّد صورة …» مباشرة.';
       } else if (firstError && firstError.type === 'blocked') {
         assistant.status = 'blocked';
         assistant.errorText = blockReasonText(firstError.code, firstError.message);
       } else {
         assistant.status = 'error';
-        assistant.errorText = firstError ? api.describeError(firstError) : 'لم يُرجع النموذج أي صورة. جرّب وصفًا مختلفًا أو نموذج صور آخر من الإعدادات.';
+        assistant.errorText = firstError ? api.describeError(firstError) : 'لم يُرجع النموذج أي صورة. جرّب وصفًا مختلفًا أو إعادة المحاولة.';
         assistant.errorRaw = firstError && firstError.message ? firstError.message : '';
       }
     } catch (e) {
@@ -2448,13 +2351,6 @@
     if (els.settingsSave) {
       els.settingsSave.addEventListener('click', function () {
         var next = collectSettingsFromForm();
-        if (next.useCustomModel) {
-          if (!next.customModel) {
-            showToast('اكتب معرّف النموذج المخصص أولًا', 'warn');
-            return;
-          }
-          next.model = api.cleanModelId(next.customModel);
-        }
         state.settings = next;
         store.saveSettings(state.settings);
         applySettingsToUI();
@@ -2467,8 +2363,7 @@
     }
     if (els.settingsReset) {
       els.settingsReset.addEventListener('click', function () {
-        var keepModel = state.settings.model;
-        state.settings = Object.assign({}, config.DEFAULT_SETTINGS, { model: keepModel });
+        state.settings = Object.assign({}, config.DEFAULT_SETTINGS, { model: lockedModel() });
         store.saveSettings(state.settings);
         applySettingsToUI();
         populateModelSelect();
@@ -2497,8 +2392,6 @@
         els.setTempVal.textContent = formatTemp(els.setTemp.value);
       });
     }
-    if (els.setUseCustom) els.setUseCustom.addEventListener('change', toggleCustomRow);
-    if (els.useCustomModel) els.useCustomModel.addEventListener('change', toggleCustomRow);
 
     // نافذة التأكيد
     if (els.confirmOk) els.confirmOk.addEventListener('click', function () { resolveConfirm(true); });

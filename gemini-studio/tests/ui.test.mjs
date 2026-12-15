@@ -27,8 +27,8 @@ const KEY = 'AIzaTESTKEY_1234567890abcdef';
 function modelListPayload() {
   return {
     models: [
+      { name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', supportedGenerationMethods: ['generateContent'] },
     ],
   };
 }
@@ -113,7 +113,7 @@ test('التهيئة: العناصر الأساسية موجودة، شريط ا
   assert.equal($(d, '#key-label').textContent, 'المفتاح مُفعّل');
   assert.ok(requests.some((r) => r.url.includes('/v1beta/models')), 'تم جلب النماذج عند البدء بمفتاح محفوظ');
   assert.ok(!$(d, '#key-modal').classList.contains('open'), 'نافذة المفتاح لا تُفتح عندما يوجد مفتاح');
-  assert.equal($(d, '#model-label').textContent, 'gemini-2.5-flash', 'يُختار نموذج flash افتراضيًا');
+  assert.equal($(d, '#model-label').textContent, 'gemini-3.8-flash', 'النموذج الوحيد هو Gemini 3.8 Flash');
   assert.equal($(d, '#suggestions').children.length, 4, 'بطاقات الاقتراحات');
 });
 
@@ -174,7 +174,7 @@ test('محادثة متعددة الأدوار: يُرسل السياق السا
 
 test('وضع عدم البث: يستخدم generateContent ويعرض الرد', async () => {
   const env = await boot({
-    storage: { gemini_studio_settings: JSON.stringify({ model: 'gemini-2.5-flash', stream: false, showThoughts: false }) },
+    storage: { gemini_studio_settings: JSON.stringify({ stream: false, showThoughts: false }) },
   });
   const { d, requests } = env;
   await sendMessage(env, 'اختبار');
@@ -320,23 +320,35 @@ test('إعادة المحاولة بعد الخطأ تعمل وتستبدل ال
   assert.equal(d.querySelectorAll('#messages .msg').length, 2, 'لا تتكرر الرسالة');
 });
 
-test('قائمة النماذج في الإعدادات + التبديل إلى نموذج آخر', async () => {
+test('النموذج مثبّت: قائمة النماذج في الإعدادات تعرض Gemini 3.8 Flash فقط ولا تسمح بالتغيير', async () => {
   const env = await boot();
   const { d, w, requests } = env;
   $(d, '#model-btn').click();
   assert.equal($(d, '#settings-modal').classList.contains('open'), true);
   const select = $(d, '#set-model');
-  assert.equal(select.options.length, 2);
-  assert.equal(select.value, 'gemini-2.5-flash');
-  select.value = 'gemini-2.5-pro';
+  assert.equal(select.options.length, 1, 'نموذج واحد فقط');
+  assert.equal(select.value, 'gemini-3.8-flash');
+  assert.equal(select.disabled, true, 'القائمة للعرض فقط');
+  // لا توجد خيارات نموذج مخصص
+  assert.equal($(d, '#set-use-custom'), null);
+  assert.equal($(d, '#set-custom-model'), null);
   $(d, '#settings-save').click();
   assert.equal($(d, '#settings-modal').classList.contains('open'), false);
-  assert.equal($(d, '#model-label').textContent, 'gemini-2.5-pro');
+  assert.equal($(d, '#model-label').textContent, 'gemini-3.8-flash');
   await sendMessage(env, 'بأي نموذج؟');
   const req = requests.find((r) => r.url.includes('streamGenerateContent'));
-  assert.match(req.url, /models\/gemini-2\.5-pro:streamGenerateContent/);
+  assert.match(req.url, /models\/gemini-3\.8-flash:streamGenerateContent/);
   const saved = JSON.parse(w.localStorage.getItem('gemini_studio_settings'));
-  assert.equal(saved.model, 'gemini-2.5-pro');
+  assert.equal(saved.model, 'gemini-3.8-flash');
+});
+
+test('نموذج محفوظ قديم في التخزين يُستبدل تلقائيًا بـ Gemini 3.8 Flash', async () => {
+  const env = await boot({ storage: { gemini_studio_settings: JSON.stringify({ model: 'gemini-2.5-pro', stream: false, showThoughts: false }) } });
+  const { d, requests } = env;
+  assert.equal($(d, '#model-label').textContent, 'gemini-3.8-flash');
+  await sendMessage(env, 'مرحبا');
+  const req = requests.find((r) => r.url.includes(':generateContent'));
+  assert.match(req.url, /models\/gemini-3\.8-flash:generateContent/);
 });
 
 test('إعدادات مخصصة: درجة الحرارة وحد الرموز والتعليمات ومستوى التفكير تُرسل للـ API', async () => {
@@ -355,14 +367,13 @@ test('إعدادات مخصصة: درجة الحرارة وحد الرموز و�
   assert.equal(body.systemInstruction.parts[0].text, 'أجب باختصار');
   assert.equal(body.generationConfig.temperature, 0.2);
   assert.equal(body.generationConfig.maxOutputTokens, 4096);
-  assert.equal(body.generationConfig.thinkingConfig.thinkingBudget, 24576);
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'HIGH');
 });
 
-test('نموذج غير 2.5: مستوى التفكير يُرسل كـ thinkingLevel', async () => {
+test('مستوى التفكير: يُرسل كـ thinkingLevel لنموذج Gemini 3.8', async () => {
   const env = await boot({
     storage: {
       gemini_studio_settings: JSON.stringify({
-        model: 'gemini-3-pro-preview',
         thinkingMode: 'medium',
         showThoughts: true,
         stream: false,
@@ -370,46 +381,33 @@ test('نموذج غير 2.5: مستوى التفكير يُرسل كـ thinkingL
       }),
     },
     fetchImpl: async (url, init) => {
-      if (init.method === 'GET') {
-        return jsonResponse({
-          models: [
-            { name: 'models/gemini-3-pro-preview', supportedGenerationMethods: ['generateContent'] },
-            { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
-          ],
-        });
-      }
+      if (init.method === 'GET') return jsonResponse(modelListPayload());
       return jsonResponse(makeModelResponse({ parts: [{ text: 'رد' }] }));
     },
   });
-  const { d, requests } = env;
+  const { requests } = env;
   await sendMessage(env, 'مرحبا');
   const genReq = requests.find((r) => r.url.includes(':generateContent'));
   assert.ok(genReq, 'أُرسل طلب generateContent');
-  assert.match(genReq.url, /models\/gemini-3-pro-preview:generateContent/);
+  assert.match(genReq.url, /models\/gemini-3\.8-flash:generateContent/);
   const body = JSON.parse(genReq.init.body);
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
   assert.equal(body.generationConfig.thinkingConfig.includeThoughts, true);
 });
 
-test('النموذج المخصص: يُستخدم المعرّف كما هو', async () => {
+test('وضع البرمجة يستخدم تفكيرًا مرتفعًا (HIGH) تلقائيًا ما لم يختر المستخدم مستوى آخر', async () => {
   const env = await boot({
-    storage: {
-      gemini_studio_settings: JSON.stringify({
-        model: 'gemini-2.5-flash',
-        stream: false,
-        useCustomModel: true,
-        customModel: 'gemini-experimental-x',
-      }),
-    },
+    storage: { gemini_studio_settings: JSON.stringify({ mode: 'code', stream: false, showThoughts: false }) },
     fetchImpl: async (url, init) => {
       if (init.method === 'GET') return jsonResponse(modelListPayload());
-      return jsonResponse(makeModelResponse({ parts: [{ text: 'رد مخصص' }] }));
+      return jsonResponse(makeModelResponse({ parts: [{ text: '```js\nconsole.log(1)\n```' }] }));
     },
   });
-  const { d, requests } = env;
-  assert.equal($(d, '#model-label').textContent, 'gemini-experimental-x');
-  await sendMessage(env, 'مرحبا');
-  assert.ok(requests.some((r) => r.url.includes('models/gemini-experimental-x:generateContent')));
+  const { requests } = env;
+  await sendMessage(env, 'اكتب دالة');
+  const body = JSON.parse(requests.find((r) => r.url.includes(':generateContent')).init.body);
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'HIGH');
+  assert.deepEqual(body.tools, [{ code_execution: {} }]);
 });
 
 test('إدارة المحادثات: إنشاء، تبديل، حذف مع تأكيد', async () => {

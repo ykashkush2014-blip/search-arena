@@ -187,36 +187,24 @@
         <section class="set-section">
           <h3 class="set-title">النموذج</h3>
           <div>
-            <label class="field-label" for="set-model">اختر نموذجًا متاحًا لمفتاحك</label>
+            <label class="field-label" for="set-model">النموذج المستخدم</label>
             <div class="row-inline">
-              <select id="set-model" class="select-input"></select>
-              <button type="button" id="refresh-models" class="btn btn-ghost btn-small">تحديث القائمة</button>
+              <select id="set-model" class="select-input" disabled></select>
+              <button type="button" id="refresh-models" class="btn btn-ghost btn-small">تحديث الحالة</button>
             </div>
             <div class="field-note" id="models-note"></div>
-          </div>
-          <label class="check-row">
-            <input type="checkbox" id="set-use-custom">
-            <span>استخدام معرّف نموذج مخصص</span>
-          </label>
-          <div class="field" id="custom-model-row" hidden>
-            <input type="text" id="set-custom-model" class="text-input" placeholder="مثال: gemini-3.1-pro-preview" dir="ltr" spellcheck="false">
-            <div class="field-note">اكتب معرّف النموذج كما يظهر في وثائق Gemini API أو من قائمة النماذج.</div>
+            <div class="field-note">
+              🔒 النموذج الوحيد في التطبيق هو <strong>Gemini 3.8 Flash</strong> (<span dir="ltr">gemini-3.8-flash</span>) — يُستخدم للمحادثة والبحث والبرمجة وتوليد الصور معًا.
+            </div>
           </div>
         </section>
 
         <section class="set-section">
-          <h3 class="set-title">توليد الصور (Nano Banana)</h3>
-          <div class="grid-2">
-            <div class="field">
-              <label class="field-label" for="set-image-model">نموذج الصور</label>
-              <select id="set-image-model" class="select-input"></select>
-            </div>
-            <div class="field">
-              <div class="field-note">
-                يُختار تلقائيًا أول نموذج صور متاح لمفتاحك (يفضّل <span dir="ltr">gemini-nano-banana-3</span> ثم <span dir="ltr">gemini-3-pro-image</span>). النسبة والدقة والعدد تُضبط من شريط الإدخال في وضع 🎨 صور.
-              </div>
-            </div>
-          </div>
+          <h3 class="set-title">توليد الصور — Gemini 3.8 Flash</h3>
+          <input type="hidden" id="set-image-model" value="gemini-3.8-flash">
+          <p class="field-note">
+            الصور تُولَّد بالنموذج نفسه <strong>Gemini 3.8 Flash</strong>. النسبة (1:1 … 21:9) والدقة (1K/2K/4K) والعدد (1–4) تُضبط من شريط الإدخال في وضع 🎨 صور.
+          </p>
         </section>
 
         <section class="set-section">

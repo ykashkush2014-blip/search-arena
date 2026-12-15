@@ -1,4 +1,4 @@
-// اختبارات الأوضاع المتخصصة: بحث Google · برمجة (code_execution) · صور (Nano Banana) · نافذة الوكيل
+// اختبارات الأوضاع المتخصصة: بحث Google · برمجة (code_execution) · صور (Gemini 3.8 Flash) · نافذة الوكيل
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -216,7 +216,7 @@ test('وضع الصور: يرسل responseModalities + imageConfig ويعرض ا
   assert.equal($(d, '#img-size').value, '2K');
   await send(env, 'مدينة مستقبلية على البحر');
   const req = requests.find((r) => r.url.includes(':generateContent'));
-  assert.match(req.url, /models\/gemini-nano-banana-3:generateContent$/, 'يفضّل أحدث نموذج صور متاح لمفتاحه');
+  assert.match(req.url, /models\/gemini-3\.8-flash:generateContent$/, 'النموذج الوحيد Gemini 3.8 Flash حتى للصور');
   const body = JSON.parse(req.init.body);
   assert.deepEqual(body.generationConfig.responseModalities, ['TEXT', 'IMAGE']);
   assert.deepEqual(body.generationConfig.imageConfig, { aspectRatio: '16:9', imageSize: '2K' });
@@ -283,7 +283,8 @@ test('وضع الصور: تعديل صورة سابقة يرسل الصورة ا
   assert.equal(gens.length, 2);
   const body = JSON.parse(gens[1].init.body);
   const parts = body.contents[0].parts;
-  assert.equal(parts[0].text, 'اجعل السماء ليلية');
+  assert.match(parts[0].text, /اجعل السماء ليلية/);
+  assert.match(parts[0].text, /عدّل الصورة المرفقة/, 'توجيه التعديل يوضح أن الصورة المرفقة مرجع');
   assert.equal(parts[1].inlineData.mimeType, 'image/png', 'الصورة السابقة أُرسلت كمرجع للتعديل');
   assert.equal(parts[1].inlineData.data, FAKE_PNG);
 });
@@ -310,6 +311,32 @@ test('وضع الصور: عند رفض النموذج imageConfig يعيد ال�
   assert.equal(n, 2, 'محاولتان: مع imageConfig ثم بدونه');
   assert.equal(d.querySelectorAll('#messages .image-grid img.gen-image').length, 1);
   assert.equal($(d, '#messages .msg-model .error-box').hidden, true);
+});
+
+test('وضع الصور: إذا رفض النموذج الوحيد responseModalities يعيد المحاولة نصيًا ويعرض الرد بدل خطأ فارغ', async () => {
+  const calls = [];
+  const env = await boot({
+    storage: { gemini_studio_settings: JSON.stringify({ mode: 'image', imageCount: 1 }) },
+    fetchImpl: async (url, init = {}) => {
+      const u = String(url);
+      if (init.method === 'GET' && u.includes('/v1beta/models')) return jsonResponse(MODELS);
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      if (body.generationConfig.responseModalities) {
+        return jsonResponse({ error: { code: 400, message: 'responseModalities IMAGE is not supported for this model.', status: 'INVALID_ARGUMENT' } }, { status: 400 });
+      }
+      return jsonResponse({ candidates: [{ content: { role: 'model', parts: [{ text: 'لا أستطيع توليد الصور مباشرة، لكن هذا وصف تفصيلي للمشهد.' }] }, finishReason: 'STOP' }] });
+    },
+  });
+  const { d } = env;
+  await send(env, 'لوحة زيتية لجبل');
+  assert.equal(calls.length, 2, 'محاولتان: مع الصور ثم نصية');
+  assert.equal(calls[1].generationConfig.responseModalities, undefined);
+  assert.equal(calls[1].generationConfig.imageConfig, undefined);
+  const msg = $(d, '#messages .msg-model');
+  assert.equal(msg.querySelector('.error-box').hidden, true, 'لا خطأ أحمر');
+  assert.match(msg.textContent, /وصف تفصيلي للمشهد/);
+  assert.match(msg.textContent, /ردّ بنص فقط/);
 });
 
 test('وضع الصور: رد بلا صورة (حجب) يظهر رسالة خطأ عربية واضحة', async () => {
