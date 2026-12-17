@@ -1,0 +1,2419 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>اختباري ⭐ | منصة اختبارات المرحلة الإعدادية</title>
+<meta name="description" content="منصة اختبارات محوسبة للمرحلة الإعدادية: امتحانات مختلفة في كل مرة، شرح مفصّل للأخطاء، وملفات شرح لكل المواد.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
+<style>
+/* ===== اختباري — تصميم المنصة ===== */
+:root {
+  --primary: #4f46e5;
+  --primary-dark: #4338ca;
+  --primary-soft: #eef2ff;
+  --accent: #06b6d4;
+  --ok: #16a34a;
+  --ok-soft: #dcfce7;
+  --bad: #dc2626;
+  --bad-soft: #fee2e2;
+  --star: #f59e0b;
+  --star-soft: #fef3c7;
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --radius: 18px;
+  --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 14px 40px rgba(15, 23, 42, 0.14);
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.8;
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+b { font-weight: 700; }
+
+.muted { color: var(--muted); }
+
+/* ===== الترويسة ===== */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 22px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand:hover { text-decoration: none; }
+.brand-star { filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.5)); }
+
+.main-nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.main-nav a {
+  padding: 8px 14px;
+  border-radius: 12px;
+  color: var(--text);
+  font-weight: 500;
+  transition: background 0.2s, color 0.2s;
+}
+.main-nav a:hover { background: var(--primary-soft); text-decoration: none; color: var(--primary-dark); }
+.main-nav a.active { background: var(--primary); color: #fff; }
+
+/* ===== المحتوى الرئيسي ===== */
+.app-main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 26px 18px 60px;
+  min-height: 70vh;
+}
+
+.loading-screen {
+  text-align: center;
+  padding: 80px 0;
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+
+/* ===== البطل (الرئيسية) ===== */
+.hero {
+  background: linear-gradient(135deg, #4f46e5 0%, #6d28d9 45%, #06b6d4 100%);
+  color: #fff;
+  border-radius: 26px;
+  padding: 44px 34px;
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  overflow: hidden;
+}
+.hero::after {
+  content: "⭐";
+  position: absolute;
+  inset-inline-end: -30px;
+  bottom: -45px;
+  font-size: 11rem;
+  opacity: 0.14;
+  transform: rotate(-15deg);
+  pointer-events: none;
+}
+.hero h1 {
+  margin: 0 0 10px;
+  font-size: clamp(1.7rem, 4vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.5;
+}
+.hero p {
+  margin: 0 0 22px;
+  font-size: clamp(1rem, 2.2vw, 1.25rem);
+  opacity: 0.95;
+  max-width: 640px;
+}
+.hero-badges { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+.hero-badge {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* ===== الأزرار ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 14px;
+  border: none;
+  font-family: inherit;
+  font-size: 1.02rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+  text-align: center;
+}
+.btn:hover { text-decoration: none; transform: translateY(-2px); }
+.btn:active { transform: translateY(0); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+.btn-primary { background: var(--primary); color: #fff; box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35); }
+.btn-primary:hover { background: var(--primary-dark); }
+
+.btn-white { background: #fff; color: var(--primary-dark); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.btn-ghost-light {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+.btn-ghost {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-ok { background: var(--ok); color: #fff; }
+.btn-star { background: var(--star); color: #fff; box-shadow: 0 6px 18px rgba(245, 158, 11, 0.35); }
+.btn-danger { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+.btn-sm { padding: 8px 16px; font-size: 0.92rem; border-radius: 11px; }
+.btn-block { width: 100%; }
+
+/* ===== البطاقات والشبكات ===== */
+.section-title {
+  font-size: 1.45rem;
+  font-weight: 800;
+  margin: 38px 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+}
+.grid-2 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.grid-3 { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+.card.hoverable { cursor: pointer; }
+.card.hoverable:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+
+.subject-card { display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+.subject-card .icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.85rem;
+}
+.subject-card h3 { margin: 0; font-size: 1.22rem; }
+.subject-card p { margin: 0; color: var(--muted); font-size: 0.95rem; flex: 1; }
+.subject-card .tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.tag {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+/* ===== إحصائيات ===== */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.stat-box {
+  background: var(--card);
+  border-radius: 16px;
+  padding: 18px;
+  text-align: center;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.stat-box .num { font-size: 1.9rem; font-weight: 800; color: var(--primary); line-height: 1.3; }
+.stat-box .lbl { color: var(--muted); font-size: 0.92rem; }
+
+/* ===== الصفحة: الرؤوس والمسارات ===== */
+.page-head { margin-bottom: 20px; }
+.page-head h2 { margin: 0 0 6px; font-size: 1.7rem; }
+.page-head p { margin: 0; color: var(--muted); }
+
+.breadcrumbs { font-size: 0.92rem; color: var(--muted); margin-bottom: 12px; }
+.breadcrumbs a { font-weight: 500; }
+
+/* ===== صفحة الشرح ===== */
+.lesson-content {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 28px 30px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.lesson-content h3 {
+  margin: 26px 0 10px;
+  color: var(--primary-dark);
+  font-size: 1.25rem;
+  border-inline-start: 5px solid var(--accent);
+  padding-inline-start: 12px;
+}
+.lesson-content h3:first-child { margin-top: 0; }
+.lesson-content p { margin: 8px 0; }
+.lesson-content ul, .lesson-content ol { margin: 8px 0; padding-inline-start: 24px; }
+.lesson-content li { margin: 5px 0; }
+.lesson-content .example {
+  background: var(--primary-soft);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 10px 0;
+  border-inline-start: 4px solid var(--primary);
+}
+.lesson-content .tip {
+  background: var(--star-soft);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 10px 0;
+  border-inline-start: 4px solid var(--star);
+}
+
+/* ===== إعداد الامتحان ===== */
+.setup-panel {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 26px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.form-row { margin: 18px 0; }
+.form-row label { display: block; font-weight: 700; margin-bottom: 8px; }
+.form-row select, .form-row input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  font-family: inherit;
+  font-size: 1.02rem;
+  background: #fff;
+  color: var(--text);
+}
+.form-row select:focus, .form-row input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+
+.choice-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.97rem;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+.chip:hover { border-color: var(--primary); color: var(--primary); }
+.chip.selected { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* ===== الامتحان ===== */
+.exam-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.exam-timer {
+  background: var(--text);
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: 1px;
+}
+.exam-timer.warn { background: var(--bad); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: 0.65; } }
+
+.progress-wrap {
+  flex: 1;
+  min-width: 180px;
+  background: var(--border);
+  border-radius: 999px;
+  height: 12px;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  border-radius: 999px;
+  transition: width 0.35s;
+}
+
+.question-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 30px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.question-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.q-number {
+  background: var(--primary);
+  color: #fff;
+  border-radius: 10px;
+  padding: 5px 14px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.star-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--star-soft);
+  color: #92400e;
+  border: 1px solid var(--star);
+  border-radius: 999px;
+  padding: 4px 13px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.question-text { font-size: 1.32rem; font-weight: 700; margin: 0 0 20px; line-height: 2; }
+
+.options-list { display: grid; gap: 11px; }
+
+.option-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: right;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: #fff;
+  font-family: inherit;
+  font-size: 1.08rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  color: var(--text);
+}
+.option-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+.option-btn.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+.option-letter {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+}
+.option-btn.selected .option-letter { background: var(--primary); color: #fff; }
+
+.exam-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.question-grid {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.q-dot {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s;
+}
+.q-dot.answered { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-dark); }
+.q-dot.current { background: var(--primary); border-color: var(--primary); color: #fff; }
+.q-dot.starred::after {
+  content: "⭐";
+  position: absolute;
+  top: -8px;
+  inset-inline-end: -8px;
+  font-size: 0.85rem;
+}
+
+/* ===== النتائج ===== */
+.result-hero {
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  color: #fff;
+  border-radius: 26px;
+  padding: 36px 30px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+}
+.score-ring-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
+.score-ring {
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: conic-gradient(#fff var(--pct, 0%), rgba(255, 255, 255, 0.25) 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.score-ring .inner {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: #5b4ee0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.score-ring .pct { font-size: 2.15rem; font-weight: 800; line-height: 1.2; }
+.score-ring .lbl { font-size: 0.88rem; opacity: 0.9; }
+.result-hero h2 { margin: 10px 0 4px; font-size: 1.65rem; }
+.result-hero p { margin: 4px 0 18px; opacity: 0.95; }
+.result-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+.review-item {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-inline-start: 6px solid var(--ok);
+}
+.review-item.wrong { border-inline-start-color: var(--bad); }
+.review-item.starred-q { background: linear-gradient(0deg, var(--star-soft), var(--star-soft)), var(--card); }
+.review-item .q-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.review-item .q-text { font-weight: 700; font-size: 1.12rem; flex: 1; min-width: 200px; }
+.answer-line { margin: 7px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.answer-chip {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.93rem;
+}
+.answer-chip.good { background: var(--ok-soft); color: var(--ok); }
+.answer-chip.bad { background: var(--bad-soft); color: var(--bad); }
+.answer-chip.neutral { background: var(--bg); color: var(--text); }
+
+.explain-box {
+  background: var(--primary-soft);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-top: 12px;
+  border-inline-start: 5px solid var(--primary);
+}
+.explain-box .exp-title {
+  font-weight: 800;
+  color: var(--primary-dark);
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ===== دفتر الأخطاء ===== */
+.mistake-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-inline-start: 6px solid var(--bad);
+}
+.mistake-card .topic-tag { color: var(--muted); font-size: 0.88rem; }
+
+/* ===== التذييل ===== */
+.site-footer {
+  text-align: center;
+  padding: 30px 18px 40px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  margin-top: 40px;
+}
+.site-footer p { margin: 5px 0; }
+
+/* ===== تنبيهات ===== */
+.notice {
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin: 16px 0;
+  font-weight: 500;
+}
+.notice.info { background: var(--primary-soft); color: var(--primary-dark); border: 1px solid #c7d2fe; }
+.notice.success { background: var(--ok-soft); color: var(--ok); border: 1px solid #bbf7d0; }
+.notice.warn { background: var(--star-soft); color: #92400e; border: 1px solid #fde68a; }
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--muted);
+}
+.empty-state .big { font-size: 3.4rem; margin-bottom: 8px; }
+
+/* ===== استجابة الجوال ===== */
+@media (max-width: 640px) {
+  .app-main { padding: 18px 12px 50px; }
+  .hero { padding: 30px 20px; }
+  .question-card, .lesson-content { padding: 20px 16px; }
+  .site-header { padding: 10px 14px; }
+  .main-nav a { padding: 7px 10px; font-size: 0.92rem; }
+  .brand { font-size: 1.3rem; }
+  .question-text { font-size: 1.13rem; }
+}
+
+</style>
+</head>
+<body>
+
+  <header class="site-header">
+    <a class="brand" href="#/"><span class="brand-star">⭐</span> اختباري</a>
+    <nav class="main-nav">
+      <a href="#/" data-nav="home">الرئيسية</a>
+      <a href="#/study" data-nav="study">📚 ملفات الشرح</a>
+      <a href="#/mistakes" data-nav="mistakes">📕 دفتر الأخطاء</a>
+      <a href="#/history" data-nav="history">📊 نتائجي</a>
+    </nav>
+  </header>
+
+  <main id="app" class="app-main">
+    <div class="loading-screen">جارٍ التحميل…</div>
+  </main>
+
+  <footer class="site-footer">
+    <p>⭐ <b>اختباري</b> — منصة اختبارات محوسبة لطلاب المرحلة الإعدادية (الصفوف السابع – التاسع)</p>
+    <p class="muted">كل امتحان جديد مختلف عن الآخر • شرح مفصّل لكل خطأ • نجمة على الأسئلة المشابهة لأخطائك</p>
+  </footer>
+
+<script>
+/* ===== js/data/arabic.js ===== */
+/* ===== بنك أسئلة ومادة شرح: اللغة العربية ===== */
+window.QZ_DATA = window.QZ_DATA || [];
+window.QZ_DATA.push({
+  id: "arabic",
+  name: "اللغة العربية",
+  icon: "📖",
+  color: "#4f46e5",
+  desc: "الإعراب • النحو • الصرف • فهم المقروء • البلاغة • الإملاء",
+  topics: [
+    {
+      id: "irab",
+      name: "الإعراب",
+      grades: [7, 8, 9],
+      summary: "علامات الرفع والنصب والجر، وإعراب الكلمة في الجملة.",
+      lesson: [
+        {
+          t: "ما هو الإعراب؟",
+          h: "<p>الإعراب هو بيانُ موقعِ الكلمةِ من الجملةِ وحالتِها الإعرابية (مرفوعة، منصوبة، مجرورة، مجزومة).</p><p>الجملة نوعان:</p><ul><li><b>جملة اسمية</b>: تبدأ باسم، مثل: «الطالبُ مجتهدٌ» (مبتدأ + خبر).</li><li><b>جملة فعلية</b>: تبدأ بفعل، مثل: «كتبَ محمدٌ الدرسَ» (فعل + فاعل + مفعول به).</li></ul>"
+        },
+        {
+          t: "علامات الإعراب الأصلية",
+          h: "<ul><li><b>الرفع</b>: الضمة (الطالبُ)، أو الكسرة فرعًا في جمع المؤنث السالم (المعلماتُ).</li><li><b>النصب</b>: الفتحة (الطالبَ)، أو الكسرة فرعًا في جمع المؤنث السالم (المعلماتِ).</li><li><b>الجر</b>: الكسرة (الطالبِ).</li></ul><div class='example'><b>فرعيّة:</b> المثنى وجمع المذكر السالم يُرفعان بالألف/الواو، ويُنصبان ويُجرّان بالياء.</div>"
+        },
+        {
+          t: "أمثلة محلولة",
+          h: "<div class='example'>«حضرَ المعلمونَ» — المعلمونَ: <b>فاعل مرفوع</b> وعلامة رفعه الواو لأنه جمع مذكر سالم.</div><div class='example'>«رأيتُ الطالبَ» — الطالبَ: <b>مفعول به منصوب</b> وعلامة نصبه الفتحة.</div><div class='example'>«ذهبتُ إلى المدرسةِ» — المدرسةِ: <b>اسم مجرور</b> وعلامة جره الكسرة.</div>"
+        },
+        {
+          t: "نصيحة ذهبية ⭐",
+          h: "<div class='tip'>اسأل نفسك أولًا: هل الكلمة بعد <b>فعل</b>؟ إذا نعم فهي فاعل (مرفوع) أو مفعول به (منصوب). هل هي في أول <b>جملة اسمية</b>؟ إذًا مبتدأ مرفوع. هل سبقها <b>حرف جر</b> (إلى، في، من، على، الباء)؟ إذًا اسم مجرور.</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-irab-1", skill: "irab-cases", grade: "all", q: "ما إعراب كلمة «الطالبُ» في جملة: «الطالبُ مجتهدٌ»؟", options: ["مبتدأ مرفوع وعلامة رفعه الضمة", "فاعل مرفوع وعلامة رفعه الضمة", "خبر مبتدأ مرفوع", "نائب فاعل مرفوع"], a: 0, exp: "الجملة اسمية بدأت باسم «الطالبُ» فهو مبتدأ مرفوع وعلامة رفعه الضمة الظاهرة. أما الفاعل والنائب فتأتيان بعد فعل، والخبر هنا هو «مجتهدٌ»." },
+        { id: "ar-irab-2", skill: "irab-objects", grade: "all", q: "ما إعراب كلمة «الدرسَ» في جملة: «كتبَ محمدٌ الدرسَ»؟", options: ["مفعول به منصوب وعلامة نصبه الفتحة", "فاعل مرفوع وعلامة رفعه الضمة", "مبتدأ مرفوع", "حال منصوبة"], a: 0, exp: "«الدرسَ» وقع عليه فعل الكتابة، فهو مفعول به منصوب وعلامة نصبه الفتحة. والفاعل هو «محمدٌ» لأنه الذي قام بالفعل." },
+        { id: "ar-irab-3", skill: "irab-cases", grade: "all", q: "ما إعراب كلمة «محمدٌ» في جملة: «كتبَ محمدٌ الدرسَ»؟", options: ["فاعل مرفوع وعلامة رفعه الضمة", "مبتدأ مرفوع", "نائب فاعل", "مفعول به منصوب"], a: 0, exp: "«محمدٌ» جاء بعد فعل «كتبَ» وقام به، فهو فاعل مرفوع وعلامة رفعه الضمة الظاهرة." },
+        { id: "ar-irab-4", skill: "irab-nominal", grade: "all", q: "ما إعراب كلمة «مُجتهدٌ» في جملة: «الطالبُ مُجتهدٌ»؟", options: ["خبر مبتدأ مرفوع وعلامة رفعه الضمة", "مبتدأ مرفوع", "صفة مرفوعة", "حال منصوبة"], a: 0, exp: "«مُجتهدٌ» تامة خبر عن المبتدأ «الطالبُ»، وهو خبر مبتدأ مرفوع وعلامة رفعه الضمة." },
+        { id: "ar-irab-5", skill: "irab-inna", grade: "all", q: "ما إعراب كلمة «نورٌ» في جملة: «إنَّ العلمَ نورٌ»؟", options: ["خبر إنّ مرفوع وعلامة رفعه الضمة", "اسم إنّ منصوب", "مبتدأ مرفوع", "مفعول به"], a: 0, exp: "إنَّ وأخواتها تنصب الاسم وترفع الخبر. فـ«العلمَ» اسم إنّ منصوب، و«نورٌ» خبر إنّ مرفوع بالضمة." },
+        { id: "ar-irab-6", skill: "irab-kana", grade: "all", q: "ما إعراب كلمة «جميلاً» في جملة: «كانَ الجوُّ جميلاً»؟", options: ["خبر كان منصوب وعلامة نصبه الفتحة", "اسم كان مرفوع", "مفعول به منصوب", "تمييز منصوب"], a: 0, exp: "كانَ وأخواتها ترفع الاسم وتنصب الخبر. فـ«الجوُّ» اسم كان مرفوع، و«جميلاً» خبر كان منصوب بالفتحة." },
+        { id: "ar-irab-7", skill: "irab-jar", grade: "all", q: "ما إعراب كلمة «الكتابِ» في جملة: «قرأتُ في الكتابِ»؟", options: ["اسم مجرور وعلامة جره الكسرة", "مفعول به منصوب", "فاعل مرفوع", "خبر مرفوع"], a: 0, exp: "سبق «الكتابِ» حرف الجر «في»، فيُجرّ به، فهو اسم مجرور وعلامة جره الكسرة الظاهرة." },
+        { id: "ar-irab-8", skill: "irab-cases", grade: "all", q: "ما إعراب كلمة «المعلمونَ» في جملة: «حضرَ المعلمونَ»؟", options: ["فاعل مرفوع وعلامة رفعه الواو لأنه جمع مذكر سالم", "مبتدأ مرفوع بالواو", "مفعول به منصوب بالياء", "نائب فاعل مرفوع بالضمة"], a: 0, exp: "«المعلمونَ» جمع مذكر سالم قام بفعل الحضور، فهو فاعل مرفوع وعلامة رفعه الواو؛ لأن جمع المذكر السالم يُرفع بالواو." },
+        { id: "ar-irab-9", skill: "irab-hal", grade: "all", q: "ما إعراب كلمة «راكضًا» في جملة: «جاءَ الطالبُ راكضًا»؟", options: ["حال منصوبة وعلامة نصبها الفتحة", "مفعول به منصوب", "تمييز", "خبر مرفوع"], a: 0, exp: "«راكضًا» تبين حالة الفاعل «الطالبُ» عند المجيء، فهي حال منصوبة بالفتحة." },
+        { id: "ar-irab-10", skill: "irab-cases", grade: "all", q: "ما العلامة الأصلية لرفع المفرد الصحيح الآخر؟", options: ["الضمة", "الواو", "الألف", "الكسرة"], a: 0, exp: "المفرد يُرفع بالضمة (الطالبُ)، والمثنى بالألف (طالبانِ)، وجمع المذكر السالم بالواو (معلمونَ)." }
+      ]
+    },
+    {
+      id: "qiraah",
+      name: "فهم المقروء",
+      grades: [7, 8, 9],
+      summary: "استخراج الفكرة الرئيسة، معاني المفردات، والضمائر والعناوين من النصوص.",
+      lesson: [
+        {
+          t: "كيف أفهم النص؟",
+          h: "<p>اقرأ النصَّ قراءةً هادئةً مرتين: الأولى لفهم العامّة، والثانية للتركيز على التفاصيل. ثم اسأل نفسك:</p><ul><li>ما <b>الفكرة الرئيسة</b>؟ (الجملة التي تلخص النص)</li><li>ما <b>الفكرة الفرعية</b>؟ (تفاصيل تدعم الفكرة الرئيسة)</li><li>ما معنى الكلمة <b>في سياقها</b>؟</li><li>إلى ماذا يعود <b>الضمير</b>؟</li></ul>"
+        },
+        {
+          t: "أنواع الأسئلة الشائعة",
+          h: "<ul><li><b>الفكرة الرئيسة</b>: ابحث عن الجملة الأكثر شمولًا.</li><li><b>معنى الكلمة</b>: ضع الكلمة في الجملة واستبدلها بكلمة أخرى مناسبة.</li><li><b>العنوان الأنسب</b>: اختر عنوانًا يشمل النص كاملًا لا جزءًا منه.</li><li><b>الاستنتاج</b>: معلومة يفهمها القارئ من النص ولم تُذكر صراحةً.</li></ul><div class='tip'>انتبه: الإجابة الصحيحة دائمًا موجودة في النص، فلا تخترع إجابة من عندك!</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-read-1", skill: "read-main", grade: "all", q: "«العلمُ نورٌ يهدي صاحبَه في ظلماتِ الجهلِ، ويدفعُ به من الظلماتِ إلى النورِ».\nما الفكرة الرئيسة للنص؟", options: ["العلم يهدي صاحبه ويخرجه من الظلمات", "الظلماتُ خطرةٌ جدًا", "النورُ يظهرُ في الليل", "الجهلُ سهلٌ التخلصِ منه"], a: 0, exp: "الجملة كلها تدور حول فضل العلم وهدايته لصاحبه، وهذه هي الفكرة الرئيسة. أما بقية الخيارات فلا تعبّر عن مضمون النص." },
+        { id: "ar-read-2", skill: "read-vocab", grade: "all", q: "«العلمُ نورٌ يهدي صاحبَه في ظلماتِ الجهلِ».\nما معنى كلمة «الجَهْل» في النص؟", options: ["عدم المعرفة", "الحكمة", "الضوء", "الظلم"], a: 0, exp: "«الجهل» هو عدمُ المعرفة، وهي ضدّ العلم. سياق النص يدلّ على ذلك حين جعل العلمَ خلاصًا منها." },
+        { id: "ar-read-3", skill: "read-main", grade: "all", q: "«تُعدُّ الرياضةُ سُلَّمَ الصحّةِ؛ فهي تُنشِّطُ البدنَ وتُقوّي الإرادةَ وتمنحُ النفسَ السكينةَ».\nماذا تمنحُ الرياضةُ الإنسانَ حسب النص؟", options: ["النشاط والقوة والإرادة والسكينة", "المال وال fame فقط", "الكسل والراحة الدائمة", "الطول والقامة"], a: 0, exp: "النص ذكر صراحةً أن الرياضة تنشّط البدن وتقوّي الإرادة وتمنح النفس السكينة، فهذه الإجابة هي الأشمل والصحيحة." },
+        { id: "ar-read-4", skill: "read-pronoun", grade: "all", q: "«الشجرةُ تعطينا الظلَّ والثمرَ، فهي صديقةُ الإنسانِ».\nإلى ماذا يعود الضمير «هي»؟", options: ["الشجرة", "الإنسان", "الظل", "الثمر"], a: 0, exp: "ضمير «هي» يعود على الأقرب منصّبًا معنًى وهو «الشجرة»؛ فالشجرة هي التي تُسمّى صديقة الإنسان لأنها تعطيه الظل والثمر." },
+        { id: "ar-read-5", skill: "read-title", grade: "all", q: "«تُعدُّ المكتباتُ خزائنَ المعرفةِ، فيها تجدُ الطالبُ مراجعَه ومصادرَ بحثِه، وعليها يعتمدُ الباحثونَ في دراساتِهم».\nما العنوان الأنسب للنص؟", options: ["المكتباتُ مصادرُ المعرفة", "الباحثونَ والدراسات", "الطالبُ والمراجع", "خزائنُ الذهب"], a: 0, exp: "النص كله يتحدث عن أهمية المكتبات في توفير المعرفة والمراجع، فالعنوان الأشمل هو «المكتبات مصادر المعرفة»." },
+        { id: "ar-read-6", skill: "read-infer", grade: "all", q: "«أغلقَ الطالبُ كتابَه بعد أن أنهى واجبَه، ثم خرجَ إلى الحديقةِ يتنزّهُ».\nماذا نفهم من النص؟", options: ["أن الطالب أتمّ واجبه قبل الخروج", "أن الطالب لم يذاكر", "أن الحديقة مغلقة", "أن الكتاب مفقود"], a: 0, exp: "«بعد أن أنهى واجبَه» تدلّ على أنه أتمّ واجبه أولًا ثم خرج. هذه معلومة مفهومة من ترتيب الأحداث في النص." },
+        { id: "ar-read-7", skill: "read-vocab", grade: "all", q: "«القراءةُ غذاءُ العقلِ، والقراءُ أبناءُ النورِ».\nالمعنى الأقرب لكلمة «غذاء» هنا:", options: ["قوتٌ ينمي العقل", "طعامٌ للبدن", "شرابٌ", "دواءٌ"], a: 0, exp: "الكلمة مستعملة مجازًا: فالقراءة تُغذي العقل وتُنمّيه كما يُغذي الطعامُ البدن، فهي «قوتٌ ينمي العقل»." },
+        { id: "ar-read-8", skill: "read-main", grade: "all", q: "«الوقتُ كالسيفِ، إن لم تقطعه قطعك».\nالمعنى المقصود من هذا المثل:", options: ["على الإنسان أن يستثمر وقته قبل أن يفوت", "السيفُ آلةٌ حادة", "الوقتُ طويلٌ دائمًا", "القطعُ عملٌ شاق"], a: 0, exp: "المثل يحذّر من تضييع الوقت: إن لم تستثمر الوقت ويقطعك بالتفريط، فيجب عليك استثماره قبل أن يفوت." }
+      ]
+    },
+    {
+      id: "marfuat",
+      name: "المرفوعات (المبتدأ والخبر والفاعل)",
+      grades: [7, 8, 9],
+      summary: "المبتدأ والخبر، الفاعل، نائب الفاعل، واسم كان.",
+      lesson: [
+        {
+          t: "المرفوعات في الجملة",
+          h: "<ul><li><b>المبتدأ</b>: اسم مرفوع في أول الجملة الاسمية (القمرُ منيرٌ).</li><li><b>الخبر</b>: ما يُخبر عن المبتدأ ويرفعه (منيرٌ).</li><li><b>الفاعل</b>: اسم مرفوع قام بالفعل (كتبَ محمدٌ).</li><li><b>نائب الفاعل</b>: اسم مرفوع حلّ محل الفاعل حين يُحذف (فُتِحَ البابُ).</li><li><b>اسم كان</b>: مرفوع (كانَ الطالبُ مجتهدًا).</li></ul>"
+        },
+        {
+          t: "كيف أميّز بينها؟",
+          h: "<div class='example'>الجملة تبدأ بـ«فعل»؟ الاسم بعده <b>فاعل</b> (مرفوع) ما لم يكن الفعل مبنيًا للمجهول، فإنه <b>نائب فاعل</b>.</div><div class='example'>الجملة تبدأ بـ«اسم»؟ هذا الاسم <b>مبتدأ</b> وما بعده <b>خبر</b>.</div><div class='tip'>نائب الفاعل يظهر بعد: فُتِحَ، أُكلَ، مُنِحَ، يُدرَّسُ... أي فعلٍ مبنيٍّ للمجهول.</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-mrf-1", skill: "irab-nominal", grade: "all", q: "«القمرُ منيرٌ» — ما إعراب «القمرُ»؟", options: ["مبتدأ مرفوع وعلامة رفعه الضمة", "فاعل مرفوع", "خبر مرفوع", "نائب فاعل"], a: 0, exp: "الجملة اسمية بدأت بـ«القمرُ» فهو مبتدأ مرفوع بالضمة، و«منيرٌ» خبره." },
+        { id: "ar-mrf-2", skill: "irab-cases", grade: "all", q: "«فُتِحَ البابُ» — ما إعراب «البابُ»؟", options: ["نائب فاعل مرفوع وعلامة رفعه الضمة", "فاعل مرفوع", "مفعول به منصوب", "مبتدأ مرفوع"], a: 0, exp: "الفعل «فُتِحَ» مبنيٌّ للمجهول ولا فاعلَ معه، فـ«البابُ» نائب فاعل مرفوع بالضمة." },
+        { id: "ar-mrf-3", skill: "irab-cases", grade: "all", q: "«يكتبُ الطالبُ الدرسَ» — ما إعراب «الطالبُ»؟", options: ["فاعل مرفوع وعلامة رفعه الضمة", "مبتدأ مرفوع", "مفعول به منصوب", "نائب فاعل"], a: 0, exp: "«الطالبُ» قام بالكتابة، فهو فاعل مرفوع بالضمة. أما «الدرسَ» فهو مفعول به منصوب." },
+        { id: "ar-mrf-4", skill: "irab-kana", grade: "all", q: "«كانَ الطالبُ مجتهدًا» — ما إعراب «الطالبُ»؟", options: ["اسم كان مرفوع وعلامة رفعه الضمة", "خبر كان منصوب", "فاعل مرفوع", "مبتدأ"], a: 0, exp: "كانَ وأخواتها ترفع الاسم وتنصب الخبر، فـ«الطالبُ» اسم كان مرفوع بالضمة، و«مجتهدًا» خبرها منصوب." },
+        { id: "ar-mrf-5", skill: "irab-kana", grade: "all", q: "«أصبحَ الجوُّ باردًا» — أيُّ الكلمات اسمُ «أصبحَ»؟", options: ["الجوُّ", "باردًا", "أصبحَ", "الجملة كلها"], a: 0, exp: "«أصبحَ» من أخوات كان: ترفع الاسم وتنصب الخبر. فـ«الجوُّ» اسمها مرفوع، و«باردًا» خبرها منصوب." },
+        { id: "ar-mrf-6", skill: "irab-nominal", grade: "all", q: "«الجوُّ صافٍ» — ما نوع كلمة «صافٍ»؟", options: ["خبر مبتدأ مرفوع", "مبتدأ مرفوع", "حال منصوبة", "صفة مجرورة"], a: 0, exp: "«صافٍ» أخبرت عن المبتدأ «الجوُّ» فهي خبر مبتدأ مرفوع (وعلامة رفعها الضمة المقدّرة على الألف المنقلبة عن ياء)." },
+        { id: "ar-mrf-7", skill: "irab-cases", grade: "all", q: "«المهندسونَ ناجحونَ» — ما إعراب «المهندسونَ»؟", options: ["مبتدأ مرفوع وعلامة رفعه الواو", "فاعل مرفوع بالضمة", "مفعول به", "خبر منصوب"], a: 0, exp: "«المهندسونَ» جمع مذكر سالم في أول جملة اسمية، فهو مبتدأ مرفوع وعلامة رفعه الواو." },
+        { id: "ar-mrf-8", skill: "irab-cases", grade: "all", q: "«لَمْ يذهبْ محمدٌ» — ما إعراب «محمدٌ»؟", options: ["فاعل مرفوع وعلامة رفعه الضمة", "نائب فاعل مرفوع", "مبتدأ مجزوم", "فاعل مجزوم"], a: 0, exp: "الفاعل دائمًا مرفوع مهما كان الفعل؛ فـ«محمدٌ» فاعل مرفوع بالضمة، أما الفعل «يذهبْ» فمجزوم بـ«لَمْ»." }
+      ]
+    },
+    {
+      id: "mansubat",
+      name: "المنصوبات (المفعول به والحال والتمييز)",
+      grades: [7, 8, 9],
+      summary: "المفعول به، الحال، التمييز، الظرف، واسم إنّ.",
+      lesson: [
+        {
+          t: "المنصوبات المشهورة",
+          h: "<ul><li><b>المفعول به</b>: من وقع عليه فعل الفاعل (شربتُ الماءَ).</li><li><b>الحال</b>: تبين حالة الفاعل أو المفعول (جاءَ الطالبُ راكضًا).</li><li><b>التمييز</b>: يزيل إبهام اسمٍ مذكور (اشتريتُ رطلًا عسلًا).</li><li><b>الظرف</b>: اسم منصوب يدلّ على زمان أو مكان (جلستُ أمامَ البيتِ).</li><li><b>اسم إنّ</b>: منصوب (إنَّ العلمَ نورٌ).</li></ul>"
+        },
+        {
+          t: "أمثلة سريعة",
+          h: "<div class='example'>«أعطى المعلمُ الطلابَ الجوائزَ» — الطلابَ: مفعول به أول، الجوائزَ: مفعول به ثانٍ، وكلاهما منصوب.</div><div class='example'>«صلى محمدٌ البارحةَ» — البارحةَ: ظرف زمان منصوب.</div><div class='tip'>التمييز يجيب عن سؤال: «ماذا تقصد بـ...؟» مثل: «عندي عشرون غلامًا» — غلامًا تمييز يزيل إبهام العدد.</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-mns-1", skill: "irab-objects", grade: "all", q: "«شربتُ الماءَ» — ما إعراب «الماءَ»؟", options: ["مفعول به منصوب وعلامة نصبه الفتحة", "فاعل مرفوع", "مبتدأ", "اسم مجرور"], a: 0, exp: "«الماءَ» وقع عليه فعل الشرب، فهو مفعول به منصوب بالفتحة." },
+        { id: "ar-mns-2", skill: "irab-hal", grade: "all", q: "«جاءَ الطالبُ راكضًا» — ما إعراب «راكضًا»؟", options: ["حال منصوبة وعلامة نصبها الفتحة", "مفعول به", "تمييز", "خبر مرفوع"], a: 0, exp: "«راكضًا» بَيَّنت حالة الفاعل «الطالبُ» عند المجيء، فهي حال منصوبة بالفتحة." },
+        { id: "ar-mns-3", skill: "irab-tamyiz", grade: "all", q: "«اشتريتُ كيلوًا من التفاحِ» — ما إعراب «كيلوًا»؟", options: ["تمييز منصوب وعلامة نصبه الفتحة", "مفعول به منصوب", "ظرف زمان", "مصدر"], a: 0, exp: "«كيلوًا» زال إبهامَ الكمية المقصودة، فهو تمييز منصوب بالفتحة." },
+        { id: "ar-mns-4", skill: "irab-objects", grade: "all", q: "«أعطى المعلمُ الطلابَ الجوائزَ» — ما إعراب «الجوائزَ»؟", options: ["مفعول به ثانٍ منصوب", "مفعول به أول", "فاعل", "خبر"], a: 0, exp: "الفعل «أعطى» يحتاج مفعولين: «الطالبَ» (مفعول به أول) و«الجوائزَ» (مفعول به ثانٍ)، وكلاهما منصوب بالفتحة." },
+        { id: "ar-mns-5", skill: "irab-inna", grade: "all", q: "«إنَّ العلمَ نورٌ» — ما إعراب «العلمَ»؟", options: ["اسم إنّ منصوب وعلامة نصبه الفتحة", "خبر إنّ مرفوع", "مبتدأ", "فاعل"], a: 0, exp: "إنَّ وأخواتها تنصب الاسم وترفع الخبر، فـ«العلمَ» اسم إنّ منصوب بالفتحة، و«نورٌ» خبرها مرفوع." },
+        { id: "ar-mns-6", skill: "irab-kana", grade: "all", q: "«كانَ الطالبُ مجتهدًا» — ما إعراب «مجتهدًا»؟", options: ["خبر كان منصوب وعلامة نصبه الفتحة", "اسم كان مرفوع", "مفعول به", "حال مرفوعة"], a: 0, exp: "كانَ وأخواتها ترفع الاسم وتنصب الخبر، فـ«مجتهدًا» خبر كان منصوب بالفتحة." },
+        { id: "ar-mns-7", skill: "irab-hal", grade: "all", q: "«صلى محمدٌ البارحةَ» — ما إعراب «البارحةَ»؟", options: ["ظرف زمان منصوب وعلامة نصبه الفتحة", "مفعول به منصوب", "تمييز", "حال"], a: 0, exp: "«البارحةَ» تدلّ على زمان الصلاة، فهي ظرف زمان منصوب بالفتحة." },
+        { id: "ar-mns-8", skill: "irab-tamyiz", grade: "all", q: "«عندي عشرون غلامًا» — ما إعراب «غلامًا»؟", options: ["تمييز منصوب", "مفعول به", "حال", "مضاف إليه"], a: 0, exp: "«غلامًا» يزيل إبهام العدد «عشرين» (عشرون ماذا؟)، فهو تمييز منصوب بالفتحة." }
+      ]
+    },
+    {
+      id: "inna-kana",
+      name: "إنّ وأخواتها • كان وأخواتها",
+      grades: [7, 8, 9],
+      summary: "الحروف الناسخة وإنّ وأخواتها، والأفعال الناسخة وكان وأخواتها.",
+      lesson: [
+        {
+          t: "إنَّ وأخواتها (حروف ناسخة)",
+          h: "<p>تدخل على الجملة الاسمية فتُسمّى «إنّ وأخواتها»: <b>إنّ، أنّ، كأنّ، لكنّ، ليت، لعلّ</b>.</p><ul><li><b>تنصب الاسم</b> (المبتدأ) ويُسمّى اسمها.</li><li><b>ترفع الخبر</b> ويُسمّى خبرها.</li></ul><div class='example'>«إنَّ العلمَ نورٌ» — العلمَ: اسمها منصوب، نورٌ: خبرها مرفوع.</div>"
+        },
+        {
+          t: "كانَ وأخواتها (أفعال ناسخة)",
+          h: "<p>تدخل على الجملة الاسمية فتُسمّى «كان وأخواتها»: <b>كان، أصبح، أمسى، أضحى، ظلّ، بات، ليس، ما زال، ما دام</b>.</p><ul><li><b>ترفع الاسم</b> ويُسمّى اسمها.</li><li><b>تنصب الخبر</b> ويُسمّى خبرها.</li></ul><div class='example'>«أصبحَ الجوُّ باردًا» — الجوُّ: اسمها مرفوع، باردًا: خبرها منصوب.</div><div class='tip'>القاعدة سهلة: <b>إنّ تنصب الأول وترفع الثاني، وكان ترفع الأول وتنصب الثاني</b>!</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-ink-1", skill: "irab-inna", grade: "all", q: "«إنَّ العلمَ نورٌ» — ما إعراب «العلمَ»؟", options: ["اسم إنّ منصوب", "خبر إنّ مرفوع", "مبتدأ", "فاعل مرفوع"], a: 0, exp: "إنَّ تنصب الاسم وترفع الخبر، فـ«العلمَ» اسم إنّ منصوب بالفتحة." },
+        { id: "ar-ink-2", skill: "irab-kana", grade: "all", q: "«كانَ الطالبُ مجتهدًا» — ما إعراب «الطالبُ»؟", options: ["اسم كان مرفوع", "خبر كان منصوب", "فاعل", "مبتدأ منصوب"], a: 0, exp: "كانَ ترفع الاسم وتنصب الخبر، فـ«الطالبُ» اسم كان مرفوع بالضمة." },
+        { id: "ar-ink-3", skill: "irab-inna", grade: "all", q: "تنصبُ «إنَّ وأخواتها»:", options: ["الاسم وترفع الخبر", "الخبر وترفع الاسم", "الاسم والخبر معًا", "الفاعل والمفعول"], a: 0, exp: "إنَّ وأخواتها تنصب المبتدأ (اسمها) وترفع الخبر (خبرها)، والعكس تمامًا مع كان وأخواتها." },
+        { id: "ar-ink-4", skill: "irab-kana", grade: "all", q: "ترفعُ «كان وأخواتها»:", options: ["الاسم وتنصب الخبر", "الخبر وتنصب الاسم", "الاسم والخبر معًا", "الفعل والفاعل"], a: 0, exp: "كان وأخواتها ترفع الاسم وتنصب الخبر، مثل: «كانَ الطالبُ مجتهدًا»." },
+        { id: "ar-ink-5", skill: "irab-inna", grade: "all", q: "«ليتَ الشبابَ عائدٌ» — ما إعراب «الشبابَ»؟", options: ["اسم ليت منصوب", "خبر ليت مرفوع", "فاعل", "مفعول به"], a: 0, exp: "ليت من أخوات إنّ، فتنصب الاسم: «الشبابَ» اسم ليت منصوب، و«عائدٌ» خبرها مرفوع." },
+        { id: "ar-ink-6", skill: "irab-inna", grade: "all", q: "«كأنَّ الجوَّ بحرٌ» — ما إعراب «بحرٌ»؟", options: ["خبر كأنّ مرفوع", "اسم كأنّ منصوب", "مبتدأ", "حال"], a: 0, exp: "كأنّ تنصب الاسم وترفع الخبر، فـ«الجوَّ» اسمها منصوب، و«بحرٌ» خبرها مرفوع بالضمة." },
+        { id: "ar-ink-7", skill: "irab-kana", grade: "all", q: "أيُّ الكلمات التالية فعلٌ من أخوات «كان»؟", options: ["ظلَّ", "إنَّ", "قد", "ثمَّ"], a: 0, exp: "«ظلَّ» فعل ناسخ من أخوات كان يرفع الاسم وينصب الخبر، أما «إنَّ» فحرف ناسخ من أخواتها، و«قد» و«ثمَّ» لا تُغيّر الإعراب." },
+        { id: "ar-ink-8", skill: "irab-kana", grade: "all", q: "«ليسَ الدرسُ صعبًا» — ما إعراب «الدرسُ»؟", options: ["اسم ليس مرفوع", "خبر ليس منصوب", "فاعل مرفوع", "مبتدأ منصوب"], a: 0, exp: "«ليس» من أخوات كان: ترفع الاسم وتنصب الخبر، فـ«الدرسُ» اسمها مرفوع، و«صعبًا» خبرها منصوب." }
+      ]
+    },
+    {
+      id: "sarf",
+      name: "الصرف: المثنى والجموع",
+      grades: [7, 8],
+      summary: "المثنى، جمع المذكر السالم، جمع المؤنث السالم، وجمع التكسير.",
+      lesson: [
+        {
+          t: "أنواع الجموع",
+          h: "<ul><li><b>المثنى</b>: يدلّ على اثنين، وينتهي بـ(انِ) أو (ينِ): طالبانِ، طالبَينِ.</li><li><b>جمع المذكر السالم</b>: يزيد على المفرد (ونَ/ينَ): معلمونَ، معلمِينَ.</li><li><b>جمع المؤنث السالم</b>: يزيد على المفرد (اتٍ/اتٍ): معلماتٌ، معلماتٍ.</li><li><b>جمع التكسير</b>: يتكسّر بناء المفرد: كتاب ← كتب، قلم ← أقلام.</li></ul>"
+        },
+        {
+          t: "علامات الإعراب",
+          h: "<div class='example'>المثنى: يُرفع بالألف، ويُنصب ويُجرّ بالياء (طالبانِ / طالبَينِ).</div><div class='example'>جمع المذكر السالم: يُرفع بالواو، ويُنصب ويُجرّ بالياء (معلمونَ / معلمِينَ).</div><div class='tip'>انتبه: «فنادق» جمع تكسير لكلمة «فندق» رغم أنه بزيادة (ات) الظاهرية؛ لأنه جمع مكسّر شاذّ.</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-srf-1", skill: "sarf-plural", grade: "all", q: "ما جمع كلمة «معلم» جمع مذكر سالمًا؟", options: ["معلمون", "معلمات", "معلمينَ مفردًا", "مَعالِم"], a: 0, exp: "جمع المذكر السالم يُضاف إلى المفرد (ونَ) في الرفع: معلم ← معلمونَ." },
+        { id: "ar-srf-2", skill: "sarf-dual", grade: "all", q: "«طالبانِ» مثنى كلمة:", options: ["طالب", "طلاب", "طالبة", "مطالبة"], a: 0, exp: "المثنى يُصاغ من المفرد بإضافة (انِ): طالب ← طالبانِ." },
+        { id: "ar-srf-3", skill: "sarf-plural", grade: "all", q: "تُنصب جمع المذكر السالم بـ:", options: ["الياء", "الواو", "الألف", "الضمة"], a: 0, exp: "جمع المذكر السالم يُرفع بالواو (معلمونَ) ويُنصب ويُجرّ بالياء (معلمِينَ)." },
+        { id: "ar-srf-4", skill: "sarf-plural", grade: "all", q: "«كتب» جمع تكسير لكلمة:", options: ["كتاب", "كاتب", "مكتبة", "كتابة"], a: 0, exp: "الاسم المفرد «كتاب» تكسّر بناؤه في الجمع فصار «كتب»، وهذا هو جمع التكسير." },
+        { id: "ar-srf-5", skill: "sarf-plural", grade: "all", q: "«معلماتٌ» جمع مؤنث سالم لكلمة:", options: ["معلمة", "معلم", "تعليم", "مُعلِّم"], a: 0, exp: "جمع المؤنث السالم يُصاغ من المؤنث بإضافة (ات): معلمة ← معلمات." },
+        { id: "ar-srf-6", skill: "sarf-dual", grade: "all", q: "يُرفع المثنى بـ:", options: ["الألف", "الواو", "الياء", "الضمة"], a: 0, exp: "المثنى يُرفع بالألف (طالبانِ)، ويُنصب ويُجرّ بالياء (طالبَينِ)." },
+        { id: "ar-srf-7", skill: "sarf-plural", grade: "all", q: "«أقلام» جمع تكسير لكلمة:", options: ["قلم", "قلمان", "أقلامات", "قلميّة"], a: 0, exp: "«أقلام» جمع تكسير (جمع على وزن أفعل) لكلمة «قلم»." },
+        { id: "ar-srf-8", skill: "sarf-plural", grade: "all", q: "أيُّ الجموع التالية جمع تكسير؟", options: ["فنادق", "معلمون", "معلمات", "طالبات"], a: 0, exp: "«فنادق» جمع تكسير لكلمة «فندق» (شاذّ في صياغته)، أما «معلمون» فجمع مذكر سالم، و«معلمات، طالبات» فجمع مؤنث سالم." }
+      ]
+    },
+    {
+      id: "imla",
+      name: "الإملاء: الهمزة والتاء المربوطة",
+      grades: [7, 8, 9],
+      summary: "همزة الوصل والقطع، الهمزة المتوسطة، التاء المربوطة والمبسوطة، والألف اللينة.",
+      lesson: [
+        {
+          t: "همزة الوصل وهمزة القطع",
+          h: "<ul><li><b>همزة الوصل</b>: تُنطق ساكنة وتُحذف عند الوصل، مثل: (ابن، اكتب، اسم، استقبل).</li><li><b>همزة القطع</b>: تُنطق متحركة دائمًا، مثل: (أحمد، أكل، إبراهيم).</li></ul><div class='example'>نقول: «هذا ابْنُ محمد» فتُنطق (هذا بْنُ محمد) — هذه همزة وصل.</div>"
+        },
+        {
+          t: "الهمزة المتوسطة",
+          h: "<p>الهمزة في وسط الكلمة تُكتب حسب حركتها وحركة ما قبلها:</p><ul><li>متحركة بعد ساكن: على السطر (سَأَلَ)، أو على ألف (قِرَاءَة) أو واو (سُؤال) أو نبرة (مُبْتَدِئ) حسب الحركة.</li></ul>"
+        },
+        {
+          t: "التاء المربوطة والألف اللينة",
+          h: "<ul><li><b>التاء المربوطة (ة)</b>: تُنطق هاءً عند الوقف: (مدرسة، حديقة).</li><li><b>التاء المبسوطة (ت)</b>: تبقى تاءً عند الوقف: (بيت، بنت).</li><li><b>الألف اللينة</b>: ألف في آخر الكلمة لا تُنطق ياء (اسم مقصور: صحراء، فتى) أو تُكتب ياء (اسم منقوص: قاضٍ).</li></ul><div class='tip'>جرّب الوقف: قف على الكلمة؛ إذا سمعت «هـ» فهي تاء مربوطة، وإذا سمعت «ت» فهي مبسوطة.</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-imp-1", skill: "imla-marbuta", grade: "all", q: "لماذا تُكتب كلمة «مدرسة» بهاء في آخرها؟", options: ["لأنها تاء مربوطة تُنطق هاءً عند الوقف", "لأنها تاء مبسوطة", "لأنها همزة وصل", "لأنها ألف لينة"], a: 0, exp: "«مدرسة» تنتهي بتاء مربوطة (ة) تُنطق هاءً عند الوقف (مدرسةْ)، ولذلك تُكتب بهاء." },
+        { id: "ar-imp-2", skill: "imla-hamza", grade: "all", q: "همزة كلمة «سُؤال» تُكتب:", options: ["على واو", "على نبرة", "تحت الألف", "على السطر"], a: 0, exp: "الهمزة في «سُؤال» مضمومة وقبلها ضمة، فتُكتب على واو: سُؤال." },
+        { id: "ar-imp-3", skill: "imla-hamza", grade: "all", q: "كلمة «ابن» تبدأ بهمزة:", options: ["وصل لأنها تُحذف عند الوصل", "قطع لأنها تُنطق دائمًا", "مدّ", "لينة"], a: 0, exp: "همزة «ابن» همزة وصل: تُحذف عند البدء بالكلمة فيما بعد، فنقول: «هذا بنُ محمد»." },
+        { id: "ar-imp-4", skill: "imla-hamza", grade: "all", q: "كلمة «أحمد» تبدأ بهمزة:", options: ["قطع لأنها تُنطق دائمًا", "وصل لأنها تُحذف", "لينة", "ممدودة"], a: 0, exp: "همزة «أحمد» همزة قطع: تُنطق متحركة دائمًا (أَحمد، يا أَحمد)." },
+        { id: "ar-imp-5", skill: "imla-marbuta", grade: "all", q: "أيُّ الكلمات التالية تنتهي بتاء مربوطة؟", options: ["حديقة", "بيت", "بنت", "كتبت"], a: 0, exp: "«حديقة» تنتهي بتاء مربوطة (ة) تُنطق هاءً عند الوقف، أما «بيت، بنت، كتبت» فتنتهي بتاء مبسوطة." },
+        { id: "ar-imp-6", skill: "imla-hamza", grade: "all", q: "الهمزة في كلمة «قِرَاءَة» تُكتب:", options: ["على نبرة (ـئـ)", "على واو (ؤ)", "تحت الألف (إ)", "على السطر"], a: 0, exp: "الهمزة في «قراءة» مفتوحة وقبلها فتحة بعد ألف، فتُكتب على نبرة: قِرَاءَة. (القاعدة: المفتوحة بعد فتحة تُكتب على نبرة)." },
+        { id: "ar-imp-7", skill: "imla-alif", grade: "all", q: "كلمة «صحراء» تنتهي بـ:", options: ["ألف لينة (اسم مقصور)", "تاء مربوطة", "همزة قطع", "ياء منقوصة"], a: 0, exp: "«صحراء» اسم مقصور ينتهي بألف لينة لا تُقبل الحركة (نُقدّر عليها الكسرة في الجر)." },
+        { id: "ar-imp-8", skill: "imla-marbuta", grade: "all", q: "كيف نميّز التاء المربوطة من المبسوطة عمليًا؟", options: ["نقف على الكلمة: إن سُمعت هاءً فهي مربوطة", "ننظر إلى أول الكلمة", "نحسب عدد الحروف", "نغيّر الكلمة إلى جمع"], a: 0, exp: "طريقة الوقف هي الأسهل: اقف على الكلمة؛ إذا سمعت «هـ» فهي تاء مربوطة (مدرسةْ)، وإذا سمعت «ت» فهي مبسوطة (بيْت)." }
+      ]
+    },
+    {
+      id: "balagha",
+      name: "البلاغة: التشبيه والاستعارة والكناية",
+      grades: [8, 9],
+      summary: "الصور البيانية: التشبيه، الاستعارة، الكناية، والطباق.",
+      lesson: [
+        {
+          t: "التشبيه",
+          h: "<p>التشبيه = مشبَّه + مشبَّه به + (أداة تشبيه اختيارية).</p><ul><li><b>مرسل بأداة</b>: «العلمُ كالنورِ» (كال).</li><li><b>بليغ</b>: بلا أداة: «الرجلُ أسدٌ».</li></ul><div class='example'>«وجهُها كالقمرِ» — وجهُها: مشبَّه، القمر: مشبَّه به، الكاف: أداة.</div>"
+        },
+        {
+          t: "الاستعارة",
+          h: "<p>تشبيه حُذف أحد طرفيه:</p><ul><li><b>تصريحية</b>: ذُكر المشبَّه به: «قُتِلَ الأسدُ» (أي الرجل الشجاع).</li><li><b>مكنية</b>: ذُكرت صفة من صفات المشبَّه به: «القمرُ يبتسمُ» (شبّه القمرَ بإنسانٍ يبتسم).</li></ul>"
+        },
+        {
+          t: "الكناية والطباق",
+          h: "<ul><li><b>الكناية</b>: لفظٌ أُريد به لازم معناه مع جواز إرادة المعنى الأصلي: «كثيرُ الرَّمادِ» = كريم.</li><li><b>الطباق</b>: الجمع بين ضدَّين: «يُحيي ويُميتُ».</li></ul><div class='tip'>تذكّر: الاستعارة فيها <b>نقل</b> للصفة (قُتِلَ الأسد)، والكناية فيها <b>إيحاء</b> بصفة (كثير الرماد = كريم).</div>"
+        }
+      ],
+      questions: [
+        { id: "ar-blg-1", skill: "balagha-tashbih", grade: "all", q: "ما نوع الصورة البيانية في: «العلمُ كالنورِ»؟", options: ["تشبيه مرسل بأداة (الكاف)", "تشبيه بليغ", "استعارة تصريحية", "كناية"], a: 0, exp: "الجملة فيها مشبَّه (العلم) ومشبَّه به (النور) وأداة (الكاف)، وهذا تشبيه مرسل بأداة." },
+        { id: "ar-blg-2", skill: "balagha-tashbih", grade: "all", q: "ما نوع الصورة البيانية في: «الرجلُ أسدٌ»؟", options: ["تشبيه بليغ", "تشبيه مرسل", "استعارة مكنية", "طباق"], a: 0, exp: "حُذفت أداة التشبيه وقُرّن المشبَّه بالمشبَّه به مباشرة، وهذا هو التشبيه البليغ." },
+        { id: "ar-blg-3", skill: "balagha-isteara", grade: "all", q: "«قُتِلَ الأسدُ» (أي الرجل الشجاع) — نوع الصورة:", options: ["استعارة تصريحية", "استعارة مكنية", "تشبيه بليغ", "كناية"], a: 0, exp: "ذُكر المشبَّه به «الأسد» وأُطلق على المشبَّه «الرجل الشجاع»، فهذه استعارة تصريحية." },
+        { id: "ar-blg-4", skill: "balagha-isteara", grade: "all", q: "«القمرُ يبتسمُ» — نوع الصورة:", options: ["استعارة مكنية", "استعارة تصريحية", "تشبيه مرسل", "طباق"], a: 0, exp: "شُبّه القمر بإنسانٍ يبتسم، وحُذف المشبَّه (الإنسان) وبقيت صفة من صفاته «يبتسم»، فهذه استعارة مكنية." },
+        { id: "ar-blg-5", skill: "balagha-kinaya", grade: "all", q: "«فلانٌ كثيرُ الرَّمادِ» — الصورة أسلوب:", options: ["كناية عن الكرم", "استعارة تصريحية", "تشبيه", "طباق"], a: 0, exp: "كثرة الرماد تُلازم الكرم (كثرة الطبخ للضيوف)، فهي كناية عن الكرم." },
+        { id: "ar-blg-6", skill: "balagha-tibaq", grade: "all", q: "«اللهُ يُحيي ويُميتُ» — الصورة أسلوب:", options: ["طباق (ضدّان: يحيي ويميت)", "جناس", "تشبيه", "استعارة"], a: 0, exp: "الطباق هو الجمع بين معنيين متقابلين أو ضدَّين، و«يحيي ويميت» ضدّان." },
+        { id: "ar-blg-7", skill: "balagha-tashbih", grade: "all", q: "في «وجهُها كالقمرِ» ما المشبَّه به؟", options: ["القمر", "الوجه", "الكاف", "الجمال"], a: 0, exp: "المشبَّه به هو الشيء الذي شُبِّه به غيره، وهو «القمر»، أما «وجهُها» فمشبَّه، و«الكاف» أداة." },
+        { id: "ar-blg-8", skill: "balagha-kinaya", grade: "all", q: "«واسعُ الصدرِ» كناية عن:", options: ["التسامح والصفح", "الغضب", "الحزن", "الجودة البدنية"], a: 0, exp: "سعة الصدر تلازم التسامح والصفح، فهي كناية عن الصفح وسماحة النفس." }
+      ]
+    }
+  ]
+});
+
+
+/* ===== js/data/math.js ===== */
+/* ===== بنك أسئلة ومادة شرح: الرياضيات ===== */
+window.QZ_DATA = window.QZ_DATA || [];
+window.QZ_DATA.push({
+  id: "math",
+  name: "الرياضيات",
+  icon: "🔢",
+  color: "#059669",
+  desc: "الأعداد الصحيحة • الضرب والقسمة • الكسور • الجبر • الزوايا • المثلثات • الإحصاء",
+  topics: [
+    {
+      id: "integers",
+      name: "الأعداد الموجبة والسلبية (الزائد والناقص)",
+      grades: [7, 8],
+      summary: "الأعداد الصحيحة على خط الأعداد، المقارنة، والترتيب.",
+      lesson: [
+        {
+          t: "ما هي الأعداد الصحيحة؟",
+          h: "<p>الأعداد الصحيحة = الأعداد الموجبة (+) + الأعداد السالبة (−) + الصفر.</p><p>نمثلها على خط الأعداد: كلّما اتّجهنا يسارًا صارت الأعداد أصغر (أكثر سلبًا)، وكلّما اتّجهنا يمينًا صارت أكبر (أكثر إيجابًا).</p><div class='example'>الترتيب من الأصغر إلى الأكبر: (−5 ، −2 ، 0 ، 3 ، 7).</div>"
+        },
+        {
+          t: "قواعد مهمة",
+          h: "<ul><li>كل عدد موجب أكبر من الصفر، وكل عدد سالب أصغر من الصفر.</li><li>العدد المقابل للعدد (3) هو (−3)، ومجموع العدد مع مقابلِه = صفر.</li><li>القيمة المطلقة للعدد هي بُعده عن الصفر دائمًا موجبة: |−7| = 7.</li></ul><div class='tip'>تذكّر: (−8) أصغر من (−1) لأن (−8) أبعد عن الصفر في الاتجاه السالب!</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-int-1", skill: "int-order", grade: "all", q: "أيُّ الترتيبات التالية من الأصغر إلى الأكبر؟", options: ["−5 ، −2 ، 0 ، 3 ، 7", "7 ، 3 ، 0 ، −2 ، −5", "−2 ، −5 ، 0 ، 3 ، 7", "0 ، 3 ، −2 ، 7 ، −5"], a: 0, exp: "على خط الأعداد نبدأ من اليسار (الأصغر): −5 ثم −2 ثم الصفر ثم 3 ثم 7." },
+        { id: "ma-int-2", skill: "int-compare", grade: "all", q: "أيُّ العددين أكبر: (−8) أم (−1)؟", options: ["−1 لأنها أقرب إلى الصفر", "−8 لأن 8 أكبر من 1", "متساويان", "لا يمكن المقارنة"], a: 0, exp: "كلما اقترب العدد السالب من الصفر كان أكبر؛ فـ(−1) أكبر من (−8) لأن (−8) أبعد في الاتجاه السالب." },
+        { id: "ma-int-3", skill: "int-opposite", grade: "all", q: "ما العدد المقابل للعدد (−4)؟", options: ["4", "−4", "0", "−1/4"], a: 0, exp: "العدد المقابل يغيّر الإشارة: مقابل (−4) هو (4)، ومجموعهما صفر." },
+        { id: "ma-int-4", skill: "int-abs", grade: "all", q: "ما القيمة المطلقة للعدد (−9)؟", options: ["9", "−9", "0", "−1/9"], a: 0, exp: "القيمة المطلقة هي بُعد العدد عن الصفر على خط الأعداد، وهي دائمًا موجبة: |−9| = 9." },
+        { id: "ma-int-5", skill: "int-order", grade: "all", q: "ما العدد الأصغر بين: 2 ، −3 ، 0 ، −7؟", options: ["−7", "−3", "0", "2"], a: 0, exp: "العدد الأصغر هو الأبعد عن الصفر في الاتجاه السالب، وهو (−7)." },
+        { id: "ma-int-6", skill: "int-compare", grade: "all", q: "ضع العلامة المناسبة: (−3) ⃝ (−5)", options: [">", "<", "=", "≤"], a: 0, exp: "−3 أكبر من −5 لأنها أقرب إلى الصفر على خط الأعداد، فالإشارة (>) هي الصحيحة." },
+        { id: "ma-int-7", skill: "int-opposite", grade: "all", q: "مجموع العدد مع مقابلِه يساوي:", options: ["صفرًا", "العدد نفسه", "1", "−1"], a: 0, exp: "كل عدد زائد مُقابله يُلغيان بعضهما: 5 + (−5) = 0، ولذلك فالمجموع صفر." },
+        { id: "ma-int-8", skill: "int-order", grade: "all", q: "أيُّ العدد الصحيح يقع بين (−2) و (2) على خط الأعداد؟", options: ["0", "3", "−4", "5"], a: 0, exp: "الأعداد الواقعة بين (−2) و (2) هي: −1 ، 0 ، 1. والصفر هو الخيار الصحيح هنا." }
+      ]
+    },
+    {
+      id: "int-ops",
+      name: "الجمع والطرح على الأعداد الصحيحة",
+      grades: [7, 8],
+      summary: "قواعد جمع وطرح الأعداد الموجبة والسالبة.",
+      lesson: [
+        {
+          t: "قواعد الجمع",
+          h: "<ul><li>إذا تشابهت الإشارتان: اجمع القيم واكتب الإشارة المشتركة: (−4) + (−6) = −10.</li><li>إذا اختلفت الإشارتان: اطرح الأصغر من الأكبر وخُذ إشارة الأكبر: 7 + (−3) = 4.</li></ul>"
+        },
+        {
+          t: "قواعد الطرح",
+          h: "<p>اطرح العدد بتغيير إشارته ثم اجمع:</p><div class='example'>5 − (−2) = 5 + 2 = 7<br>−3 − 4 = −3 + (−4) = −7<br>−6 − (−9) = −6 + 9 = 3</div><div class='tip'>الحركة العملية: (أ) − (ب) = (أ) + (مقابل ب). غيّر إشارة المطروح وحوّل الطرح إلى جمع!</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-iop-1", skill: "int-add", grade: "all", q: "(−3) + (−5) =", options: ["−8", "8", "−2", "2"], a: 0, exp: "الإشارتان متشابهتان (سالبان): نجمع القيم (3+5=8) ونكتب الإشارة المشتركة، فالناتج −8." },
+        { id: "ma-iop-2", skill: "int-sub", grade: "all", q: "(−7) − (−2) =", options: ["−5", "−9", "5", "9"], a: 0, exp: "نحوّل الطرح إلى جمع بتغيير إشارة المطروح: −7 + 2 = −5 (لأن 7 أكبر والإشارة سالبة)." },
+        { id: "ma-iop-3", skill: "int-add", grade: "all", q: "8 + (−3) =", options: ["5", "11", "−5", "−11"], a: 0, exp: "الإشارتان مختلفتان: نطرح الأصغر من الأكبر (8−3=5) ونأخذ إشارة الأكبر (الموجب)، فالناتج 5." },
+        { id: "ma-iop-4", skill: "int-sub", grade: "all", q: "(−6) − 4 =", options: ["−10", "−2", "10", "2"], a: 0, exp: "−6 − 4 = −6 + (−4) = −10؛ لأن العددين يصبحان سالبين بعد التحويل، فنجمع قيمهما مع الإشارة السالبة." },
+        { id: "ma-iop-5", skill: "int-sub", grade: "all", q: "(−6) − (−9) =", options: ["3", "−3", "15", "−15"], a: 0, exp: "−6 + 9 = 3؛ نغيّر إشارة (−9) فتصبح (+9) ثم نجمع، والإشارة لـ9 الأكبر." },
+        { id: "ma-iop-6", skill: "int-add", grade: "all", q: "(−12) + 5 =", options: ["−7", "7", "−17", "17"], a: 0, exp: "الإشارتان مختلفتان: نطرح 5 من 12 فنحصل على 7، والإشارة لإشارة الأكبر (12 سالبة)، فالناتج −7." },
+        { id: "ma-iop-7", skill: "int-add", grade: "all", q: "درجة الحرارة كانت (−4)° وارتفعت 6 درجات، فأصبحت:", options: ["2°", "−2°", "10°", "−10°"], a: 0, exp: "−4 + 6 = 2؛ نطرح الأصغر من الأكبر (6−4=2) ونأخذ إشارة الأكبر (الموجب)." },
+        { id: "ma-iop-8", skill: "int-sub", grade: "all", q: "0 − (−5) =", options: ["5", "−5", "0", "−1/5"], a: 0, exp: "نغيّر إشارة المطروح: 0 + 5 = 5." }
+      ]
+    },
+    {
+      id: "mul-div",
+      name: "الضرب والقسمة وأولوية العمليات",
+      grades: [7, 8],
+      summary: "ضرب وقسمة الأعداد الصحيحة، القسمة المطولة، وأولوية العمليات الحسابية.",
+      lesson: [
+        {
+          t: "قواعد ضرب وقسمة الأعداد",
+          h: "<ul><li>موجب × موجب = موجب (3 × 4 = 12).</li><li>سالب × سالب = موجب (−3 × −4 = 12).</li><li>مختلفا الإشارة = سالب (3 × −4 = −12).</li><li>القسمة تتبع القاعدة نفسها: (−12) ÷ 3 = −4 ، (−12) ÷ (−3) = 4.</li></ul>"
+        },
+        {
+          t: "أولوية العمليات",
+          h: "<p>الترتيب:</p><ol><li><b>الأقواس</b> ( )</li><li><b>الأسس</b></li><li><b>الضرب والقسمة</b> من اليسار إلى اليمين</li><li><b>الجمع والطرح</b> من اليسار إلى اليمين</li></ol><div class='example'>2 + 3 × 4 = 2 + 12 = 14 (لا نجمع أولًا!).</div><div class='tip'>اكتب خطواتك بالترتيب حتى لا تقع في خطأ الترتيب الشائع.</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-md-1", skill: "mul-signs", grade: "all", q: "(−4) × (−6) =", options: ["24", "−24", "10", "−10"], a: 0, exp: "حاصل ضرب عددين سالبين موجب: −4 × −6 = 24." },
+        { id: "ma-md-2", skill: "mul-signs", grade: "all", q: "(−20) ÷ 4 =", options: ["−5", "5", "−24", "24"], a: 0, exp: "حاصل قسمة عدد سالب على موجب سالب: −20 ÷ 4 = −5." },
+        { id: "ma-md-3", skill: "mul-signs", grade: "all", q: "7 × (−3) =", options: ["−21", "21", "−10", "10"], a: 0, exp: "مختلفا الإشارة، فالناتج سالب: 7 × −3 = −21." },
+        { id: "ma-md-4", skill: "order-ops", grade: "all", q: "2 + 3 × 4 =", options: ["14", "20", "24", "9"], a: 0, exp: "أولوية العمليات: الضرب قبل الجمع، فنحسب 3×4=12 ثم 2+12=14." },
+        { id: "ma-md-5", skill: "order-ops", grade: "all", q: "(2 + 3) × 4 =", options: ["20", "14", "24", "9"], a: 0, exp: "الأقواس أولًا: 2+3=5، ثم الضرب: 5×4=20." },
+        { id: "ma-md-6", skill: "div-signs", grade: "all", q: "(−36) ÷ (−9) =", options: ["4", "−4", "−45", "45"], a: 0, exp: "حاصل قسمة سالب على سالب موجب: −36 ÷ −9 = 4." },
+        { id: "ma-md-7", skill: "order-ops", grade: "all", q: "10 − 6 ÷ 2 =", options: ["7", "2", "8", "5"], a: 0, exp: "القسمة قبل الطرح: 6÷2=3، ثم 10−3=7." },
+        { id: "ma-md-8", skill: "mul-signs", grade: "all", q: "كم يساوي (−1) × (−1) × (−1)؟", options: ["−1", "1", "−3", "3"], a: 0, exp: "نحسب بالترتيب: (−1)×(−1)=1، ثم 1×(−1)=−1. عدد العوامل السالبة فردي فالناتج سالب." }
+      ]
+    },
+    {
+      id: "fractions",
+      name: "الكسور والنسب",
+      grades: [7, 8],
+      summary: "تبسيط الكسور، جمعها وطرحها، والضرب والقسمة، ومقارنة النسب.",
+      lesson: [
+        {
+          t: "أساسيات الكسور",
+          h: "<ul><li>لكي تجمع أو تطرح كسرين: اجعل المقامين متساويين ثم اجمع/اطرح البسطين.</li><li>الضرب: اضرب البسطين معًا والمقامين معًا.</li><li>القسمة: اضرب في الكسر المقلوب.</li><li>لتبسيط كسر: اقسم البسط والمقام على مقسومهما المشترك الأكبر.</li></ul><div class='example'>1/2 + 1/4 = 2/4 + 1/4 = 3/4</div>"
+        },
+        {
+          t: "النسبة",
+          h: "<p>النسبة هي مقارنةُ مقدارين بقسمة أحدهما على الآخر، وتُكتب (3:5) أو (3/5).</p><div class='example'>إذا كان عدد الطلاب 12 والطالبات 18، فالنسبة بين الطلاب والطالبات = 12:18 = 2:3.</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-fr-1", skill: "frac-add", grade: "all", q: "1/2 + 1/4 =", options: ["3/4", "2/6", "1/3", "2/4"], a: 0, exp: "نوحّد المقامين: 1/2 = 2/4، ثم نجمع البسطين: 2/4 + 1/4 = 3/4." },
+        { id: "ma-fr-2", skill: "frac-mul", grade: "all", q: "2/3 × 3/4 =", options: ["1/2", "6/7", "5/12", "6/12 سالب"], a: 0, exp: "نضرب البسطين: 2×3=6، والمقامين: 3×4=12، فنحصل 6/12 ثم نبسّطها = 1/2." },
+        { id: "ma-fr-3", skill: "frac-simplify", grade: "all", q: "ما أبسط صورة للكسر 8/12؟", options: ["2/3", "3/2", "4/6", "1/2"], a: 0, exp: "نقسم البسط والمقام على 4: 8÷4=2 ، 12÷4=3، فالكسر المبسّط 2/3." },
+        { id: "ma-fr-4", skill: "frac-div", grade: "all", q: "1/2 ÷ 1/4 =", options: ["2", "1/8", "1/2", "4/2"], a: 0, exp: "نقسم بضرب الكسر الأول في مقلوب الثاني: 1/2 × 4/1 = 4/2 = 2." },
+        { id: "ma-fr-5", skill: "frac-sub", grade: "all", q: "3/4 − 1/4 =", options: ["1/2", "2/4 (غير مبسّط)", "1/4", "4/8"], a: 0, exp: "المقامان متساويان، فنطرح البسطين: 3−1=2، فتصبح 2/4 ثم نبسّطها = 1/2." },
+        { id: "ma-fr-6", skill: "ratio", grade: "all", q: "إذا كان عدد الطلاب 12 والطالبات 18، فما النسبة المبسّطة بين الطلاب والطالبات؟", options: ["2:3", "3:2", "12:18", "1:2"], a: 0, exp: "النسبة 12:18 نقسم طرفها على 6 فتصبح 2:3." },
+        { id: "ma-fr-7", skill: "frac-compare", grade: "all", q: "أيُّ الكسرين أكبر: 2/3 أم 3/5؟", options: ["2/3 لأنه 10/15 مقابل 9/15", "3/5 لأن 5 أكبر من 3", "متساويان", "لا يمكن المقارنة"], a: 0, exp: "نوحّد المقامين على 15: 2/3=10/15 ، 3/5=9/15 ، و10/15 أكبر." },
+        { id: "ma-fr-8", skill: "frac-add", grade: "all", q: "5/6 + 1/6 =", options: ["1", "6/12", "5/12", "6/6 (غير مبسّط) فقط"], a: 0, exp: "المقامان متساويان: 5+1=6، فالكسر 6/6 = 1." }
+      ]
+    },
+    {
+      id: "algebra",
+      name: "التعبيرات الجبرية والمعادلات",
+      grades: [7, 8, 9],
+      summary: "تبسيط التعبيرات الجبرية، وحل المعادلات البسيطة.",
+      lesson: [
+        {
+          t: "التعبير الجبري",
+          h: "<p>التعبير الجبري يتكون من أعداد وحروف (متغيرات) وعمليات، مثل: 3س + 2.</p><ul><li><b>الحد المتشابه</b>: له نفس المتغير والأس: 3س و 5س متشابهان (3س+5س=8س).</li><li>لا نجمع حدودًا مختلفة المتغيرات: 3س + 2ص يبقى كما هو.</li></ul>"
+        },
+        {
+          t: "حل المعادلة",
+          h: "<p>الهدف: إيجاد قيمة المتغير. ننقل الحدود بعكس العملية:</p><div class='example'>س + 5 = 12 ← س = 12 − 5 = 7<br>3س = 15 ← س = 15 ÷ 3 = 5<br>2س + 1 = 9 ← 2س = 8 ← س = 4</div><div class='tip'>افعل للطرفين نفس العملية دائمًا حتى تُبقي المعادلة متوازنة مثل الميزان!</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-alg-1", skill: "alg-simplify", grade: "all", q: "بسط: 3س + 5س =", options: ["8س", "15س", "8س²", "3س²"], a: 0, exp: "الحدان متشابهان (نفس المتغير والأس)، فنجمع المعاملين: 3+5=8، فالناتج 8س." },
+        { id: "ma-alg-2", skill: "alg-solve", grade: "all", q: "إذا كان س + 5 = 12، فما قيمة س؟", options: ["7", "17", "60", "5"], a: 0, exp: "ننقل (+5) بالطرح للطرف الآخر: س = 12 − 5 = 7." },
+        { id: "ma-alg-3", skill: "alg-solve", grade: "all", q: "إذا كان 3س = 15، فما قيمة س؟", options: ["5", "45", "18", "3"], a: 0, exp: "نقسم الطرفين على 3: س = 15 ÷ 3 = 5." },
+        { id: "ma-alg-4", skill: "alg-solve", grade: "all", q: "إذا كان 2س + 1 = 9، فما قيمة س؟", options: ["4", "5", "8", "10"], a: 0, exp: "نطرح 1: 2س = 8، ثم نقسم على 2: س = 4." },
+        { id: "ma-alg-5", skill: "alg-simplify", grade: "all", q: "بسط: (س + 3) + (س + 2) =", options: ["2س + 5", "س + 6", "2س + 6", "س² + 5"], a: 0, exp: "نجمع المتشابهات: س+س=2س ، 3+2=5، فالناتج 2س + 5." },
+        { id: "ma-alg-6", skill: "alg-eval", grade: "all", q: "إذا كان س = 4، فما قيمة التعبير (2س + 3)؟", options: ["11", "10", "14", "9"], a: 0, exp: "نعوّض: 2×4 + 3 = 8 + 3 = 11." },
+        { id: "ma-alg-7", skill: "alg-solve", grade: "all", q: "إذا كان س − 8 = 0، فما قيمة س؟", options: ["8", "−8", "0", "1/8"], a: 0, exp: "ننقل (−8) بالجمع: س = 0 + 8 = 8." },
+        { id: "ma-alg-8", skill: "alg-simplify", grade: "all", q: "بسط: 4ص − ص =", options: ["3ص", "4ص", "4ص²", "ص"], a: 0, exp: "الص بدون معامل معناه (1ص)، فـ4ص − 1ص = 3ص." }
+      ]
+    },
+    {
+      id: "angles",
+      name: "الزوايا وأنواعها (المتكاملة والمتتامة والمتقابلة)",
+      grades: [7, 8, 9],
+      summary: "أنواع الزوايا، الزاويتان المتكاملتان والمتتامتان، والزوايا المتقابلة بالرأس.",
+      lesson: [
+        {
+          t: "أنواع الزوايا",
+          h: "<ul><li><b>حادّة</b>: أقل من 90°.</li><li><b>قائمة</b>: تساوي 90°.</li><li><b>منفرجة</b>: أكبر من 90° وأقل من 180°.</li><li><b>مستقيمة</b>: تساوي 180°.</li></ul>"
+        },
+        {
+          t: "علاقات الزوايا",
+          h: "<ul><li><b>الزاويتان المتتامتان</b>: مجموعهما <b>90°</b>.</li><li><b>الزاويتان المتكاملتان</b>: مجموعهما <b>180°</b>.</li><li><b>الزاويتان المتقابلتان بالرأس</b>: تقعان في تقاطع خطين مستقيمين، وهما <b>متساويتان</b>.</li></ul><div class='example'>إذا كانت الزاوية 60° فمتكاملتها = 180−60 = 120°، ومتتامتها = 90−60 = 30°.</div><div class='tip'>تذكّر: <b>المتكاملة = 180</b> (تكمل المستقيم)، <b>المتتامة = 90</b> (تتامّان للقائمة).</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-ang-1", skill: "angles-types", grade: "all", q: "الزاوية التي قياسها 45° تُسمّى:", options: ["حادّة", "قائمة", "منفرجة", "مستقيمة"], a: 0, exp: "الزاوية الحادّة هي التي يقلّ قياسها عن 90°، و45° أقلّ من 90°." },
+        { id: "ma-ang-2", skill: "angles-comp", grade: "all", q: "الزاويتان المتكاملتان مجموعهما:", options: ["180°", "90°", "360°", "45°"], a: 0, exp: "الزاويتان المتكاملتان تكملان بعضهما على خط مستقيم، فمجموعهما 180°." },
+        { id: "ma-ang-3", skill: "angles-comp2", grade: "all", q: "الزاويتان المتتامتان مجموعهما:", options: ["90°", "180°", "360°", "60°"], a: 0, exp: "الزاويتان المتتامتان تكملان بعضهما إلى قائمة، فمجموعهما 90°." },
+        { id: "ma-ang-4", skill: "angles-vertical", grade: "all", q: "الزاويتان المتقابلتان بالرأس:", options: ["متساويتان", "متكاملتان دائمًا", "متتامتان دائمًا", "مجموعهما 90°"], a: 0, exp: "عند تقاطع خطين مستقيمين تتكوّن زاويتان متقابلتان بالرأس، وهما متساويتان في القياس." },
+        { id: "ma-ang-5", skill: "angles-comp", grade: "all", q: "إذا كانت الزاوية 60° فما قياس متكاملتها؟", options: ["120°", "30°", "60°", "240°"], a: 0, exp: "المتكاملة = 180° − 60° = 120°." },
+        { id: "ma-ang-6", skill: "angles-comp2", grade: "all", q: "إذا كانت الزاوية 60° فما قياس متتامتها؟", options: ["30°", "120°", "60°", "90°"], a: 0, exp: "المتتامة = 90° − 60° = 30°." },
+        { id: "ma-ang-7", skill: "angles-types", grade: "all", q: "الزاوية المنفرجة هي التي يقلّ قياسها عن 90°.", options: ["خطأ، المنفرجة أكبر من 90° وأقل من 180°", "صحيح", "خطأ، المنفرجة تساوي 90°", "خطأ، المنفرجة أكبر من 180°"], a: 0, exp: "المنفرجة أكبر من 90° وأقل من 180°، أما الأقلّ من 90° فهي الحادّة." },
+        { id: "ma-ang-8", skill: "angles-vertical", grade: "all", q: "عند تقاطع خطين مستقيمين تتكوّن زاويتان متقابلتان بالرأس قياس إحداهما 70°، فما قياس الأخرى؟", options: ["70°", "110°", "20°", "90°"], a: 0, exp: "الزاويتان المتقابلتان بالرأس متساويتان دائمًا، فقياس الأخرى 70° أيضًا." }
+      ]
+    },
+    {
+      id: "bisector",
+      name: "منصف الزاوية",
+      grades: [7, 8, 9],
+      summary: "منصف الزاوية وخصائصه وبناءه.",
+      lesson: [
+        {
+          t: "ما هو منصف الزاوية؟",
+          h: "<p>منصف الزاوية هو <b>شعاعٌ يخرج من رأس الزاوية ويقسمها إلى زاويتين متساويتين</b>.</p><div class='example'>إذا كانت الزاوية (أ ب ج) قياسها 80°، فمُنصِّفها يقسمها إلى زاويتين كلٌّ منهما 40°.</div>"
+        },
+        {
+          t: "البناء والخصائص",
+          h: "<ul><li>لبناء منصف الزاوية بالفرجار: نضع رأس الفرجار على رأس الزاوية ونرسم قوسًا، ثم من نقطتي التقاطع نرسم قوسين متقاطعين، ونصل رأس الزاوية بالنقطة الناتجة.</li><li>كل نقطة على منصف الزاوية تساوي بُعدها عن ضلعي الزاوية.</li></ul><div class='tip'>منصف الزاوية القائمة (90°) يقسّمها إلى زاويتين قياس كلٍّ منهما 45°.</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-bis-1", skill: "bisector", grade: "all", q: "منصف الزاوية هو:", options: ["شعاعٌ يقسم الزاوية إلى زاويتين متساويتين", "خطٌّ يقسم الضلع نصفين", "زاوية قياسها 90°", "نقطة تقاطع خطين"], a: 0, exp: "منصف الزاوية شعاعٌ يخرج من رأس الزاوية ويقسمها إلى زاويتين متساويتين في القياس." },
+        { id: "ma-bis-2", skill: "bisector", grade: "all", q: "إذا كانت الزاوية قياسها 80° ونُصِّفها، فما قياس كل زاوية ناتجة؟", options: ["40°", "80°", "20°", "160°"], a: 0, exp: "المنصف يقسم الزاوية نصفين متساويين: 80 ÷ 2 = 40°." },
+        { id: "ma-bis-3", skill: "bisector", grade: "all", q: "منصف الزاوية القائمة يُنتج زاويتين قياس كلٍّ منهما:", options: ["45°", "90°", "30°", "60°"], a: 0, exp: "الزاوية القائمة = 90°، ونصفها = 45°." },
+        { id: "ma-bis-4", skill: "bisector", grade: "all", q: "إذا كانت الزاوية يمينًا 120° فقياس نصفها:", options: ["60°", "120°", "30°", "240°"], a: 0, exp: "المنصف يقسمها نصفين: 120 ÷ 2 = 60°." },
+        { id: "ma-bis-5", skill: "bisector", grade: "all", q: "كل نقطة على منصف الزاوية:", options: ["تساوي بُعدها عن ضلعي الزاوية", "تقع على محيط الدائرة", "تُساوي رأس الزاوية", "تبعد عن الرأس مسافة ثابتة فقط"], a: 0, exp: "من خصائص المنصف أن كل نقطة عليه تتساوى مسافاتها عن ضلعي الزاوية." },
+        { id: "ma-bis-6", skill: "bisector", grade: "all", q: "زاوية قياسها 30°، بعد نصفها نحصل على زاويتين قياس كلٍّ منهما:", options: ["15°", "30°", "60°", "7.5°"], a: 0, exp: "نصف الزاوية: 30 ÷ 2 = 15°." },
+        { id: "ma-bis-7", skill: "bisector", grade: "all", q: "عند بناء منصف الزاوية نستخدم:", options: ["المسطرة والفرجار", "المسطرة فقط", "المنقلة فقط", "الفرجار فقط"], a: 0, exp: "البناء الهندسي لمنصف الزاوية يحتاج المساطرة والفرجار معًا (لرسم الأقواس المتقاطعة)." },
+        { id: "ma-bis-8", skill: "bisector", grade: "all", q: "الزاوية المستقيمة قياسها 180°، فما قياس نصفها؟", options: ["90°", "180°", "45°", "60°"], a: 0, exp: "نصف الزاوية المستقيمة: 180 ÷ 2 = 90° (قائمة)." }
+      ]
+    },
+    {
+      id: "triangles",
+      name: "المثلثات وخصائصها",
+      grades: [7, 8, 9],
+      summary: "تصنيف المثلثات، مجموع الزوايا، والمثلث متساوي الأضلاع.",
+      lesson: [
+        {
+          t: "تصنيف المثلثات",
+          h: "<ul><li><b>متساوي الأضلاع</b>: أضلاعه الثلاثة متساوية وزواياه الثلاث متساوية (60° لكلٍّ منها).</li><li><b>متساوي الساقين</b>: ضلعان متساويان وزاويتان متساويتان.</li><li><b>مختلف الأضلاع</b>: أضلاعه غير متساوية.</li><li><b>قائم الزاوية</b>: فيه زاوية قياسها 90°.</li></ul>"
+        },
+        {
+          t: "مبرهنات أساسية",
+          h: "<ul><li>مجموع زوايا المثلث = <b>180°</b> دائمًا.</li><li>في المثلث متساوي الأضلاع كل زاوية = <b>60°</b>.</li><li>في المثلث القائم مجموع الزاويتين الحادّتين = <b>90°</b>.</li></ul><div class='example'>مثلث فيه زاويتان 50° و 60°، الزاوية الثالثة = 180 − (50+60) = 70°.</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-tri-1", skill: "tri-sum", grade: "all", q: "مجموع زوايا المثلث يساوي:", options: ["180°", "360°", "90°", "270°"], a: 0, exp: "قاعدة ثابتة: مجموع الزوايا الداخلية لأي مثلث = 180°." },
+        { id: "ma-tri-2", skill: "tri-equilateral", grade: "all", q: "في المثلث متساوي الأضلاع، قياس كل زاوية =", options: ["60°", "90°", "45°", "30°"], a: 0, exp: "زواياه الثلاث متساوية ومجموعها 180°، فكل زاوية = 180 ÷ 3 = 60°." },
+        { id: "ma-tri-3", skill: "tri-sum", grade: "all", q: "مثلث فيه زاويتان قياساهما 50° و 60°، فما قياس الزاوية الثالثة؟", options: ["70°", "80°", "60°", "50°"], a: 0, exp: "الزاوية الثالثة = 180 − (50 + 60) = 180 − 110 = 70°." },
+        { id: "ma-tri-4", skill: "tri-types", grade: "all", q: "المثلث الذي له ضلعان متساويان يُسمّى:", options: ["متساوي الساقين", "متساوي الأضلاع", "مختلف الأضلاع", "قائمًا"], a: 0, exp: "المثلث متساوي الساقين له ضلعان متساويان (الساقان) وزاويتان متساويتان عند قاعدته." },
+        { id: "ma-tri-5", skill: "tri-types", grade: "all", q: "المثلث القائم هو المثلث الذي:", options: ["فيه زاوية قياسها 90°", "فيه زاوية 60°", "أضلاعه متساوية", "كل زواياه حادّة"], a: 0, exp: "المثلث القائم يحتوي على زاوية قائمة قياسها 90°." },
+        { id: "ma-tri-6", skill: "tri-sum", grade: "all", q: "في مثلث قائم الزاوية، مجموع الزاويتين الحادّتين =", options: ["90°", "180°", "60°", "45°"], a: 0, exp: "المجموع الكلي 180° منها 90° للقائمة، فيبقى 90° للزاويتين الحادّتين معًا." },
+        { id: "ma-tri-7", skill: "tri-equilateral", grade: "all", q: "المثلث متساوي الأضلاع يُسمّى كذلك لأن:", options: ["أضلاعه الثلاثة متساوية", "زواياه متساوية فقط", "فيه ضلع واحد مساوٍ", "مساحته محددة"], a: 0, exp: "«متساوي الأضلاع» يعني أن أضلاعه الثلاثة كلها متساوية، ومنها تتساوى زواياه (60°)." },
+        { id: "ma-tri-8", skill: "tri-sum", grade: "all", q: "مثلث فيه زاوية واحدة 90° وأخرى 35°، فما قياس الثالثة؟", options: ["55°", "65°", "45°", "35°"], a: 0, exp: "180 − (90 + 35) = 180 − 125 = 55°." }
+      ]
+    },
+    {
+      id: "percent",
+      name: "النسبة المئوية والتناسب",
+      grades: [7, 8, 9],
+      summary: "حساب النسب المئوية، التناسب الطردي، والتطبيقات الحياتية.",
+      lesson: [
+        {
+          t: "النسبة المئوية",
+          h: "<p>النسبة المئوية هي الكسر الذي مقامه 100، وتُكتب بعلامة (%).</p><ul><li>لحساب نسبة عدد: (الجزء ÷ الكل) × 100.</li><li>لحساب نسبة مئوية من مبلغ: (النسبة ÷ 100) × المبلغ.</li></ul><div class='example'>إذا نجح 45 طالبًا من أصل 60، فنسبة النجاح = (45÷60)×100 = 75%.</div>"
+        },
+        {
+          t: "التناسب",
+          h: "<p>التناسب الطردي: إذا زاد المقدار الأول زاد الثاني بنفس النسبة (السرعة والمسافة).</p><div class='example'>إذا مشى طالب 6 كم في ساعتين، ففي 3 ساعات يمشي 9 كم (نسبة مباشرة).</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-pc-1", skill: "percent-calc", grade: "all", q: "ما النسبة المئوية للعدد 25 من 50؟", options: ["50%", "25%", "75%", "20%"], a: 0, exp: "النسبة = (25 ÷ 50) × 100 = 50%." },
+        { id: "ma-pc-2", skill: "percent-calc", grade: "all", q: "كم يساوي 20% من 150؟", options: ["30", "20", "15", "130"], a: 0, exp: "20 ÷ 100 × 150 = 0.2 × 150 = 30." },
+        { id: "ma-pc-3", skill: "percent-word", grade: "all", q: "إذا نجح 45 طالبًا من 60، فما نسبة النجاح؟", options: ["75%", "45%", "60%", "90%"], a: 0, exp: "نسبة النجاح = (45 ÷ 60) × 100 = 75%." },
+        { id: "ma-pc-4", skill: "percent-calc", grade: "all", q: "الكسر 3/4 يساوي بالنسبة المئوية:", options: ["75%", "34%", "25%", "43%"], a: 0, exp: "3 ÷ 4 = 0.75 ، و0.75 × 100 = 75%." },
+        { id: "ma-pc-5", skill: "percent-word", grade: "all", q: "سلعة ثمنها 200 دينار وعليها خصم 10%، فما قيمة الخصم؟", options: ["20 دينارًا", "10 دنانير", "190 دينارًا", "2 دينارين"], a: 0, exp: "قيمة الخصم = 10% من 200 = (10 ÷ 100) × 200 = 20 دينارًا." },
+        { id: "ma-pc-6", skill: "percent-calc", grade: "all", q: "ما النسبة المئوية للعدد 1 من 4؟", options: ["25%", "14%", "40%", "75%"], a: 0, exp: "(1 ÷ 4) × 100 = 25%." },
+        { id: "ma-pc-7", skill: "proportion", grade: "all", q: "إذا مشى طالب 6 كم في ساعتين، فكم يمشي في 3 ساعات بنفس السرعة؟", options: ["9 كم", "6 كم", "12 كم", "3 كم"], a: 0, exp: "التناسب طردي: 6 كم ÷ 2 ساعة = 3 كم/ساعة، وفي 3 ساعات = 9 كم." },
+        { id: "ma-pc-8", skill: "percent-calc", grade: "all", q: "50% من 80 =", options: ["40", "50", "80", "20"], a: 0, exp: "نصف العدد هو 50% منه: 80 ÷ 2 = 40." }
+      ]
+    },
+    {
+      id: "stats",
+      name: "الإحصاء: المتوسط والوسيط والمنوال",
+      grades: [7, 8, 9],
+      summary: "متوسط الأعداد، الوسيط، المنوال، والمدى.",
+      lesson: [
+        {
+          t: "مقاييس النزعة المركزية",
+          h: "<ul><li><b>المتوسط الحسابي</b>: مجموع الأعداد ÷ عددها.</li><li><b>الوسيط</b>: العدد الأوسط بعد الترتيب (أو متوسط العددين الأوسطين).</li><li><b>المنوال</b>: العدد الأكثر تكرارًا.</li><li><b>المدى</b>: الفرق بين أكبر وأصغر قيمة.</li></ul><div class='example'>الأعداد: 2 ، 4 ، 6 ، 8 — المتوسط = (2+4+6+8)÷4 = 5.</div>"
+        },
+        {
+          t: "خطوات إيجاد الوسيط",
+          h: "<ol><li>رتّب الأعداد تصاعديًا.</li><li>إذا كان العدد فرديًا: خُذ الأوسط.</li><li>إذا كان زوجيًا: اجمع العددين الأوسطين واقسم على 2.</li></ol><div class='tip'>انتبه: لا تنسَ الترتيب قبل إيجاد الوسيط!</div>"
+        }
+      ],
+      questions: [
+        { id: "ma-st-1", skill: "stat-mean", grade: "all", q: "ما متوسط الأعداد: 2 ، 4 ، 6 ، 8؟", options: ["5", "4", "6", "20"], a: 0, exp: "المتوسط = (2+4+6+8) ÷ 4 = 20 ÷ 4 = 5." },
+        { id: "ma-st-2", skill: "stat-median", grade: "all", q: "ما وسيط الأعداد: 3 ، 1 ، 4 ، 2؟", options: ["2.5", "2", "3", "4"], a: 0, exp: "نرتّب: 1 ، 2 ، 3 ، 4. العددان الأوسطان 2 و3، ومتوسطهما = 2.5." },
+        { id: "ma-st-3", skill: "stat-mode", grade: "all", q: "ما منوال الأعداد: 5 ، 7 ، 5 ، 9 ، 7 ، 5؟", options: ["5", "7", "9", "6"], a: 0, exp: "المنوال هو الأكثر تكرارًا، و5 تكررت 3 مرات (أكثر من 7 مرتين)." },
+        { id: "ma-st-4", skill: "stat-range", grade: "all", q: "ما مدى الأعداد: 12 ، 5 ، 8 ، 20؟", options: ["15", "8", "20", "45"], a: 0, exp: "المدى = أكبر قيمة − أصغر قيمة = 20 − 5 = 15." },
+        { id: "ma-st-5", skill: "stat-mean", grade: "all", q: "متوسط درجات طالب في 3 اختبارات: 80 ، 90 ، 70 هو:", options: ["80", "75", "90", "240"], a: 0, exp: "(80+90+70) ÷ 3 = 240 ÷ 3 = 80." },
+        { id: "ma-st-6", skill: "stat-median", grade: "all", q: "ما وسيط الأعداد: 10 ، 30 ، 20؟", options: ["20", "30", "10", "60"], a: 0, exp: "نرتّب: 10 ، 20 ، 30. العدد الأوسط هو 20." },
+        { id: "ma-st-7", skill: "stat-mode", grade: "all", q: "إذا تكرر العدد (8) في مجموعة أكثر من أي عدد آخر، فإن (8) يسمّى:", options: ["المنوال", "الوسيط", "المتوسط", "المدى"], a: 0, exp: "المنوال هو القيمة الأكثر تكرارًا في مجموعة الأعداد." },
+        { id: "ma-st-8", skill: "stat-mean", grade: "all", q: "متوسط 4 أعداد هو 6، فما مجموع هذه الأعداد؟", options: ["24", "10", "2.4", "6"], a: 0, exp: "المجموع = المتوسط × العدد = 6 × 4 = 24." }
+      ]
+    }
+  ]
+});
+
+
+/* ===== js/data/science.js ===== */
+/* ===== بنك أسئلة ومادة شرح: العلوم ===== */
+window.QZ_DATA = window.QZ_DATA || [];
+window.QZ_DATA.push({
+  id: "science",
+  name: "العلوم",
+  icon: "🔬",
+  color: "#0ea5e9",
+  desc: "الخلية • الطاقة • الكتلة والحجم • القوى والحركة • المادة • جسم الإنسان • البيئة • الفضاء",
+  topics: [
+    {
+      id: "cell",
+      name: "الخلية وأجزاؤها",
+      grades: [7, 8, 9],
+      summary: "أجزاء الخلية ووظائفها، والفرق بين الخلية النباتية والحيوانية.",
+      lesson: [
+        {
+          t: "ما هي الخلية؟",
+          h: "<p>الخلية هي <b>الوحدة الأساسية في بناء أجسام الكائنات الحية</b>. تتكون من: غشاء خلوي، وسيط (هالة)، نواة، وأعضاء.</p><ul><li><b>النواة</b>: تحتوي المادة الوراثية (DNA) وتنظم أنشطة الخلية.</li><li><b>الميتوكوندريا</b>: بيت الطاقة؛ فيها يحدث التنفس الخلوي لإنتاج الطاقة.</li><li><b>الغشاء البلازمي</b>: ينظّم دخول المواد وخروجها.</li><li><b>الريبوسومات</b>: تصنع البروتين.</li></ul>"
+        },
+        {
+          t: "الخلية النباتية والحيوانية",
+          h: "<ul><li>الخلية النباتية تملك إضافةً إلى ما سبق: <b>جدارًا خلويًا</b> (يمنحها القوة)، <b>بلاستيدات خضراء</b> (للبناء الضوئي)، <b>فجوات كبيرة</b>.</li><li>الخلية الحيوانية لا تملك جدارًا خلويًا ولا بلاستيدات.</li></ul><div class='tip'>تذكّر: النبات يصنع غذاءه (بلاستيدات + بناء ضوئي)، والحيوان يحصل على غذاءه جاهزًا.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-cell-1", skill: "cell-organelles", grade: "all", q: "ما الوظيفة الأساسية للنواة في الخلية؟", options: ["تحتوي المادة الوراثية وتنظم أنشطة الخلية", "إنتاج الطاقة", "نقل الأكسجين", "هضم الغذاء"], a: 0, exp: "النواة هي مركز التحكم: تحتوي على المادة الوراثية (DNA) وتوجّه أنشطة الخلية وانقسامها." },
+        { id: "sc-cell-2", skill: "cell-organelles", grade: "all", q: "أيُّ العضيات تُسمّى «بيت الطاقة» في الخلية؟", options: ["الميتوكوندريا", "النواة", "الغشاء البلازمي", "الريبوسوم"], a: 0, exp: "الميتوكوندريا هي موقع التنفس الخلوي الذي يُنتج الطاقة، ولذلك تُسمّى بيت الطاقة." },
+        { id: "sc-cell-3", skill: "cell-parts", grade: "all", q: "ما الذي ينظّم دخول المواد إلى الخلية وخروجها منها؟", options: ["الغشاء البلازمي", "النواة", "الفجوة", "السيتوبلازم"], a: 0, exp: "الغشاء البلازمي غشاء انتقائي يسمح بدخول ما تحتاجه الخلية ويمنع غيره." },
+        { id: "sc-cell-4", skill: "cell-plant-animal", grade: "all", q: "أيُّ الأجزاء التالية يوجد في الخلية النباتية ولا يوجد في الحيوانية؟", options: ["الجدار الخلوي", "النواة", "الميتوكوندريا", "الغشاء البلازمي"], a: 0, exp: "الجدار الخلوي (من السليولوز) يحيط بالخلية النباتية ويمنحها القوة، ولا يوجد في الخلية الحيوانية." },
+        { id: "sc-cell-5", skill: "cell-plant-animal", grade: "all", q: "العضية المسؤولة عن البناء الضوئي في النبات:", options: ["البلاستيدات الخضراء", "الميتوكوندريا", "النواة", "الريبوسومات"], a: 0, exp: "البلاستيدات الخضراء تحتوي الكلوروفيل وتقوم بالبناء الضوئي: ثاني أكسيد الكربون + الماء → غذاء + أكسجين." },
+        { id: "sc-cell-6", skill: "cell-parts", grade: "all", q: "الوحدة الأساسية في بناء أجسام الكائنات الحية هي:", options: ["الخلية", "النسيج", "العضو", "الجهاز"], a: 0, exp: "الخلية هي الوحدة البنائية والوظيفية الأساسية للكائنات الحية، ومجموعها يكوّن الأنسجة ثم الأعضاء." },
+        { id: "sc-cell-7", skill: "cell-organelles", grade: "all", q: "العضية المسؤولة عن صنع البروتين في الخلية:", options: ["الريبوسوم", "النواة", "الفجوة", "الغشاء"], a: 0, exp: "الريبوسومات تُصنّع البروتين وفق التعليمات القادمة من النواة." },
+        { id: "sc-cell-8", skill: "cell-parts", grade: "all", q: "المادة الهلامية التي تملأ الخلية وتسبح فيها العضيات تُسمّى:", options: ["السيتوبلازم (الهالة)", "الغشاء", "النواة", "الجدار"], a: 0, exp: "السيتوبلازم (الهالة) مادة هلامية تملأ الخلية وتسبح فيها العضيات وتتم فيها كثير من التفاعلات." }
+      ]
+    },
+    {
+      id: "energy",
+      name: "انتقالات وتحولات الطاقة",
+      grades: [7, 8, 9],
+      summary: "أشكال الطاقة، تحولات الطاقة، وانتقالها بين الأجسام.",
+      lesson: [
+        {
+          t: "أشكال الطاقة",
+          h: "<ul><li>طاقة حركية (الحركة)، حرارية (الحرارة)، كهربائية، ضوئية، كيميائية (في الوقود والغذاء)، صوتية، وضع/كامنة (الارتفاع).</li></ul><div class='example'>البطارية: طاقة كيميائية ← كهربائية. المصباح: كهربائية ← ضوئية + حرارية.</div>"
+        },
+        {
+          t: "قانون حفظ الطاقة",
+          h: "<p>الطاقة <b>لا تُفنى ولا تُستحدث من العدم</b>، وإنما تتحول من شكل إلى آخر وتنتقل من جسم إلى آخر.</p><ul><li>الطاقة المهدرة تتحول غالبًا إلى حرارة.</li><li>الانتقال يكون بالتوصيل (الملمس)، أو الحمل (السوائل والغازات)، أو الإشعاع (الضوء).</li></ul><div class='tip'>كلما تحولت الطاقة انتقل جزء منها إلى حرارة «غير مفيدة» — لذلك تُسخن المحركات.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-en-1", skill: "energy-forms", grade: "all", q: "الطاقة الكامنة (الوضع) هي طاقة:", options: ["مخزونة بسبب الوضع أو الارتفاع", "الحركة فقط", "الحرارة فقط", "الضوء"], a: 0, exp: "الطاقة الكامنة مخزونة في الجسم بسبب وضعه (مثل: كرة في الأعلى) وتتحول إلى حركية عند سقوطها." },
+        { id: "sc-en-2", skill: "energy-transform", grade: "all", q: "في المصباح الكهربائي تتحول الطاقة الكهربائية إلى:", options: ["ضوئية وحرارية", "كيميائية فقط", "حركية فقط", "صوتية فقط"], a: 0, exp: "المصباح يحوّل الكهرباء إلى ضوء، ويُنتج معها حرارة (طاقة مهدرة)." },
+        { id: "sc-en-3", skill: "energy-transform", grade: "all", q: "في البطارية تتحول الطاقة الكيميائية إلى:", options: ["كهربائية", "نووية", "وضع", "جاذبية"], a: 0, exp: "البطارية تُخزّن طاقة كيميائية وتُحوّلها إلى طاقة كهربائية عند استخدامها." },
+        { id: "sc-en-4", skill: "energy-law", grade: "all", q: "قانون حفظ الطاقة ينصّ على أن الطاقة:", options: ["تتحول من شكل إلى آخر ولا تفنى", "تُفنى عند الاستخدام", "تُستحدث من العدم", "تبقى ثابتة في شكلها دائمًا"], a: 0, exp: "الطاقة لا تفنى ولا تُستحدث، بل تتحول من شكل لآخر وتنتقل من جسم لآخر، والمجموع الكلي ثابت." },
+        { id: "sc-en-5", skill: "energy-transfer", grade: "all", q: "انتقال الحرارة عبر سكين معدنية موضوعة في النار يسمّى:", options: ["التوصيل", "الحمل", "الإشعاع", "التبخر"], a: 0, exp: "التوصيل هو انتقال الحرارة عبر مادة صلبة بالملمس، من الجزء الساخن إلى البارد." },
+        { id: "sc-en-6", skill: "energy-transfer", grade: "all", q: "وصول حرارة الشمس إلى الأرض يتم عن طريق:", options: ["الإشعاع", "التوصيل", "الحمل", "التلامس"], a: 0, exp: "الإشعاع هو انتقال الطاقة على شكل موجات (ضوء وحرارة) عبر الفراغ، وهذا ما يحدث مع الشمس." },
+        { id: "sc-en-7", skill: "energy-forms", grade: "all", q: "الطاقة الموجودة في الوقود والغذاء تُسمّى طاقة:", options: ["كيميائية", "حركية", "ضوئية", "صوتية"], a: 0, exp: "الطاقة الكيميائية مخزونة في الروابط الكيميائية للوقود والغذاء والبطاريات." },
+        { id: "sc-en-8", skill: "energy-transform", grade: "all", q: "في السيارة المتحركة تتحول الطاقة الكيميائية للبنزين أولًا إلى:", options: ["طاقة حرارية ثم حركية", "ضوئية فقط", "كهربائية فقط", "وضع"], a: 0, exp: "المحرك يُحرق البنزين (طاقة كيميائية) فتتحول إلى حرارية في الاحتراق ثم إلى حركية تُحرّك السيارة." }
+      ]
+    },
+    {
+      id: "mass-volume",
+      name: "الحجم والكتلة والوزن",
+      grades: [7, 8],
+      summary: "الفرق بين الكتلة والوزن، وقياس الحجم والكثافة.",
+      lesson: [
+        {
+          t: "الكتلة والوزن والحجم",
+          h: "<ul><li><b>الكتلة</b>: كمية المادة في الجسم، تُقاس بالجرام/الكيلوجرام (الميزان)، و<b>لا تتغيّر بتغيّر المكان</b>.</li><li><b>الوزن</b>: قوة جذب الأرض للجسم، تُقاس بالنيوتن (المرجّح)، و<b>يتغيّر بتغيّر المكان</b> (على القمر يقلّ).</li><li><b>الحجم</b>: مقدار الفراغ الذي يشغله الجسم، يُقاس بالسنتيمتر المكعب/اللتر.</li></ul>"
+        },
+        {
+          t: "الكثافة",
+          h: "<p><b>الكثافة = الكتلة ÷ الحجم</b> (د/سم³ أو كغ/م³).</p><div class='example'>جسم كتلته 50 غ وحجمه 10 سم³، كثافته = 5 غ/سم³.</div><div class='tip'>الجسم يطفو على السائل إذا كانت كثافته أقلّ من كثافة السائل (الخشب يطفو على الماء).</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-mv-1", skill: "mass-weight", grade: "all", q: "ما الفرق الأساسي بين الكتلة والوزن؟", options: ["الكتلة كمية المادة ولا تتغير، والوزن قوة جاذبية يتغير بالمكان", "الكتلة تتغير والوزن ثابت", "كلاهما نفس الشيء", "الوزن يُقاس بالكيلوجرام دائمًا"], a: 0, exp: "الكتلة كمية المادة (ثابتة أينما كان الجسم)، أما الوزن فقوة جاذبية الأرض (أو الكوكب) للجسم، فيختلف من كوكب لآخر." },
+        { id: "sc-mv-2", skill: "mass-weight", grade: "all", q: "وحدة قياس الوزن هي:", options: ["النيوتن", "الكيلوجرام", "اللتر", "السنتيمتر المكعب"], a: 0, exp: "الوزن قوة، والقوة تُقاس بالنيوتن. أما الكتلة فتُقاس بالكيلوجرام." },
+        { id: "sc-mv-3", skill: "mass-weight", grade: "all", q: "وحدة قياس الكتلة هي:", options: ["الكيلوجرام", "النيوتن", "الجول", "الوات"], a: 0, exp: "الكتلة تُقاس بالجرام أو الكيلوجرام باستخدام الميزان." },
+        { id: "sc-mv-4", skill: "volume", grade: "all", q: "الحجم هو:", options: ["مقدار الفراغ الذي يشغله الجسم", "كمية المادة في الجسم", "قوة جذب الأرض", "سرعة الجسم"], a: 0, exp: "الحجم هو مقدار الفراغ الذي يحتله الجسم ويُقاس باللتر أو السنتيمتر المكعب." },
+        { id: "sc-mv-5", skill: "density", grade: "all", q: "جسم كتلته 50 غ وحجمه 10 سم³، فما كثافته؟", options: ["5 غ/سم³", "60 غ/سم³", "500 غ/سم³", "0.2 غ/سم³"], a: 0, exp: "الكثافة = الكتلة ÷ الحجم = 50 ÷ 10 = 5 غ/سم³." },
+        { id: "sc-mv-6", skill: "density", grade: "all", q: "الجسم الذي تقلّ كثافته عن كثافة الماء:", options: ["يطفو على الماء", "يغرق في الماء", "يتحول إلى غاز", "يبقى معلّقًا"], a: 0, exp: "كل سائل يدعم الأجسام أقلّ كثافة منه؛ فالخشب كثافته أقلّ من الماء فيطفو." },
+        { id: "sc-mv-7", skill: "mass-weight", grade: "all", q: "رائد فضاء كتلته 80 كغ، ما وزنه على القمر حيث الجاذبية أقلّ؟", options: ["أقلّ من وزنه على الأرض", "مساوٍ لوزنه على الأرض", "أكبر من وزنه على الأرض", "صفر دائمًا"], a: 0, exp: "الكتلة لا تتغير (80 كغ)، لكن الوزن = الكتلة × الجاذبية، وجاذبية القمر أقلّ فيقلّ الوزن." },
+        { id: "sc-mv-8", skill: "volume", grade: "all", q: "الوحدة المستخدمة لقياس حجم السوائل هي:", options: ["اللتر", "الكيلوجرام", "النيوتن", "المتر"], a: 0, exp: "السوائل تُقاس حجمًا باللتر (أو الملّيلتر)، والصلبة بالسنتيمتر المكعب أو المتر المكعب." }
+      ]
+    },
+    {
+      id: "forces",
+      name: "القوى والحركة",
+      grades: [7, 8],
+      summary: "القوة، الاحتكاك، السرعة، وقوانين نيوتن البسيطة.",
+      lesson: [
+        {
+          t: "القوة والحركة",
+          h: "<ul><li><b>القوة</b>: كل مؤثّر يغيّر حالة الجسم (البدء بالحركة، الإيقاف، تغيير الاتجاه)، وتُقاس بالنيوتن.</li><li><b>الاحتكاك</b>: قوة تعارض الحركة بين سطحين، وتُنتج حرارة.</li><li><b>السرعة = المسافة ÷ الزمن</b>.</li></ul><div class='example'>سيارة قطعت 100 كم في ساعتين، سرعتها = 50 كم/ساعة.</div>"
+        },
+        {
+          t: "مبادئ نيوتن المبسطة",
+          h: "<ul><li>الجسم الساكن يبقى ساكنًا والمتحرك يبقى متحركًا ما لم تؤثّر عليه قوة (القصور الذاتي).</li><li>القوة = الكتلة × التسارع.</li><li>لكل فعل ردّ فعل مساوٍ له في المقدار ومعاكس في الاتجاه.</li></ul>"
+        }
+      ],
+      questions: [
+        { id: "sc-fr-1", skill: "speed", grade: "all", q: "سيارة قطعت 100 كم في ساعتين، فما متوسط سرعتها؟", options: ["50 كم/ساعة", "100 كم/ساعة", "200 كم/ساعة", "20 كم/ساعة"], a: 0, exp: "السرعة = المسافة ÷ الزمن = 100 ÷ 2 = 50 كم/ساعة." },
+        { id: "sc-fr-2", skill: "friction", grade: "all", q: "قوة الاحتكاك:", options: ["تُعارض الحركة بين السطحين", "تُسرّع الحركة دائمًا", "تُنتج الضوء", "لا علاقة لها بالحرارة"], a: 0, exp: "الاحتكاك قوة تعاكس الحركة بين السطحين المتلامسين، ويُنتج حرارة، ويُفيد في التماسك (الفرملة مثلًا)." },
+        { id: "sc-fr-3", skill: "newton", grade: "all", q: "الجسم الساكن يبقى ساكنًا ما لم تؤثّر عليه قوة. هذا مبدأ:", options: ["القصور الذاتي (نيوتن الأول)", "نيوتن الثالث", "حفظ الطاقة", "الجاذبية"], a: 0, exp: "قانون نيوتن الأول (القصور الذاتي): تحافظ الأجسام على حالتها ما لم تؤثّر عليها قوة محصّلة." },
+        { id: "sc-fr-4", skill: "newton", grade: "all", q: "لكل فعل ردّ فعل مساوٍ له في المقدار ومعاكس في الاتجاه — هذا:", options: ["قانون نيوتن الثالث", "قانون نيوتن الأول", "قانون الجاذبية", "قانون حفظ الكتلة"], a: 0, exp: "هذا هو قانون نيوتن الثالث (الفعل وردّ الفعل)، مثل: ارتداد الصاروخ عند الإطلاق." },
+        { id: "sc-fr-5", skill: "speed", grade: "all", q: "وحدة قياس السرعة في النظام المتري:", options: ["متر/ثانية", "نيوتن", "كيلوجرام", "جول"], a: 0, exp: "السرعة = مسافة ÷ زمن، فوحدتها متر/ثانية (أو كم/ساعة)." },
+        { id: "sc-fr-6", skill: "force", grade: "all", q: "وحدة قياس القوة هي:", options: ["النيوتن", "الجول", "الوات", "الباسكال"], a: 0, exp: "القوة تُقاس بالنيوتن (ن)، وهي التي تغيّر حالة الجسم الحركية." },
+        { id: "sc-fr-7", skill: "friction", grade: "all", q: "عند فرك اليدين ببعضهما تشعران بالدفء بسبب:", options: ["الاحتكاك", "الكهرباء", "الجاذبية", "الضغط"], a: 0, exp: "الاحتكاك بين اليدين يحوّل طاقة حركية إلى حرارية، فيشعر الإنسان بالدفء." },
+        { id: "sc-fr-8", skill: "speed", grade: "all", q: "عدّاء قطع 200 م في 25 ثانية، فما سرعته؟", options: ["8 م/ث", "5000 م/ث", "25 م/ث", "0.125 م/ث"], a: 0, exp: "السرعة = المسافة ÷ الزمن = 200 ÷ 25 = 8 أمتار/ثانية." }
+      ]
+    },
+    {
+      id: "matter",
+      name: "المادة وخواصها وحالاتها",
+      grades: [7, 8],
+      summary: "حالات المادة الثلاث، الخواص الفيزيائية والكيميائية، والذرة.",
+      lesson: [
+        {
+          t: "حالات المادة",
+          h: "<ul><li><b>صلبة</b>: شكل وحجم محدّدان (الحديد).</li><li><b>سائلة</b>: حجم محدّد وشكل يتبع الإناء (الماء).</li><li><b>غازية</b>: لا شكل ولا حجم محدّدين (الهواء).</li><li>الحالات تتحول بالتسخين أو التبريد: صلبة ← (تذوب) ← سائلة ← (تبخر) ← غازية.</li></ul>"
+        },
+        {
+          t: "الخواص",
+          h: "<ul><li><b>فيزيائية</b>: تُلاحظ دون تغيّر هوية المادة (اللون، الكثافة، درجة الانصهار، اللامعان).</li><li><b>كيميائية</b>: تصف قدرة المادة على التفاعل وتغيّرها إلى مادة جديدة (الاشتعال، الصدأ).</li><li><b>الذرة</b>: أصغر وحدة في المادة، وتتكون من نواة (بروتونات + نيوترونات) وإلكترونات تدور حولها.</li></ul>"
+        }
+      ],
+      questions: [
+        { id: "sc-mat-1", skill: "states", grade: "all", q: "أيُّ حالات المادة لها شكل وحجم محدّدان؟", options: ["الصلبة", "السائلة", "الغازية", "البلازما"], a: 0, exp: "المواد الصلبة لها شكل وحجم محدّدين بسبب الترتيب المحكم لجسيماتها." },
+        { id: "sc-mat-2", skill: "states", grade: "all", q: "عندما يتحوّل الماء إلى بخار فإن الحالة الغازية:", options: ["تنتشر في كل الاتجاهات وتأخذ شكل الإناء والحجم", "تبقى شكلها ثابتًا", "تتحول إلى صلبة", "لا تتغيّر"], a: 0, exp: "الغازات جسيماتها متباعدة وتتحرك بحرية، فتنتشر وتأخذ شكل وحجم الإناء." },
+        { id: "sc-mat-3", skill: "props", grade: "all", q: "أيُّ الخواص التالية خاصية فيزيائية؟", options: ["اللون", "الاشتعال", "الصدأ", "التفاعل مع الحمض"], a: 0, exp: "اللون يُلاحظ دون تغيّر هوية المادة، فهو خاصية فيزيائية. أما الاشتعال والصدأ فتُغيّر المادة إلى مواد جديدة." },
+        { id: "sc-mat-4", skill: "props", grade: "all", q: "صدأ الحديد هو تغيّر:", options: ["كيميائي", "فيزيائي", "ميكانيكي", "حراري فقط"], a: 0, exp: "الصدأ تفاعل كيميائي: الحديد + أكسجين + ماء → صدأ (مادة جديدة مختلفة عن الحديد)." },
+        { id: "sc-mat-5", skill: "atom", grade: "all", q: "أصغر وحدة في بناء المادة هي:", options: ["الذرة", "الخلية", "الجزيء", "المركب"], a: 0, exp: "الذرة أصغر وحدة من العنصر تحتفظ بخواصه، وتتكون من نواة وإلكترونات." },
+        { id: "sc-mat-6", skill: "atom", grade: "all", q: "الجسيمات الموجبة الشحنة الموجودة في نواة الذرة هي:", options: ["البروتونات", "الإلكترونات", "النيوترونات", "الأيونات"], a: 0, exp: "البروتونات موجبة (+) في النواة، والنيوترونات متعادلة، والإلكترونات سالبة (−) حول النواة." },
+        { id: "sc-mat-7", skill: "states", grade: "all", q: "تحول المادة الصلبة إلى سائلة يُسمّى:", options: ["الانصهار", "التبخر", "التكاثف", "التجمد"], a: 0, exp: "الانصهار هو انتقال المادة من الحالة الصلبة إلى السائلة بالتسخين (مثل: ذوبان الثلج)." },
+        { id: "sc-mat-8", skill: "props", grade: "all", q: "خاصية تصف قدرة المادة على التفاعل الكيميائي تُسمّى:", options: ["خاصية كيميائية", "خاصية فيزيائية", "خاصية ميكانيكية", "خاصية حرارية"], a: 0, exp: "الخواص الكيميائية تتعلق بقدرة المادة على التفاعل وتغيّر هويتها، مثل الاشتعال والتآكل." }
+      ]
+    },
+    {
+      id: "chem-change",
+      name: "التغيرات الفيزيائية والكيميائية",
+      grades: [7, 8],
+      summary: "الفرق بين التغير الفيزيائي والكيميائي مع أمثلة.",
+      lesson: [
+        {
+          t: "التغير الفيزيائي",
+          h: "<p>تغيّر في الشكل أو الحالة دون تغيّر هوية المادة، ويمكن الرجوع للمادة الأصلية غالبًا.</p><div class='example'>تقطيع الورق، ذوبان الملح في الماء، تبخّر الماء، طيّ الحديد.</div>"
+        },
+        {
+          t: "التغير الكيميائي",
+          h: "<p>يتولّد مادة جديدة بخواص جديدة، ولا يمكن الرجوع بسهولة.</p><div class='example'>احتراق الورق، صدأ الحديد، تخمّر العجين، تفاعل صودا الخبز مع الخل.</div><div class='tip'>علامات التغير الكيميائي: تغيّر اللون، انتشار رائحة، تصاعد غاز، تكوّن راسب، توليد حرارة أو ضوء.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-cc-1", skill: "chem-phys", grade: "all", q: "تقطيع الورق إلى قطع صغيرة هو تغيّر:", options: ["فيزيائي", "كيميائي", "نووي", "كيميائي وفيزيائي"], a: 0, exp: "الورق يبقى ورقًا ولم تتغيّر هويته، فالتغيّر فيزيائي (تغيّر الشكل فقط)." },
+        { id: "sc-cc-2", skill: "chem-phys", grade: "all", q: "احتراق الورق هو تغيّر:", options: ["كيميائي لأنه يتولّد رماد وغازات بخواص جديدة", "فيزيائي", "لا يتغيّر", "ميكانيكي"], a: 0, exp: "الاحتراق يُنتج مادة جديدة (رماد + غازات) بخواص مختلفة، وهو تغيّر كيميائي لا يمكن عكسه." },
+        { id: "sc-cc-3", skill: "chem-signs", grade: "all", q: "أيُّ العلامات التالية تدلّ غالبًا على تفاعل كيميائي؟", options: ["تصاعد غاز أو تغيّر اللون", "تغيير حجم فقط", "تقطيع المادة", "تغيير درجة الحرارة فقط دائمًا"], a: 0, exp: "من علامات التفاعل الكيميائي: تصاعد غاز، تكوّن راسب، تغيّر لون، إصدار ضوء أو حرارة." },
+        { id: "sc-cc-4", skill: "chem-phys", grade: "all", q: "ذوبان الملح في الماء تغيّر:", options: ["فيزيائي", "كيميائي", "نووي", "لا يتغيّر نهائيًا"], a: 0, exp: "الملح يذوب ويوزّع جسيماته في الماء لكنه يبقى ملحًا (يمكن استرجاعه بالتبخير)، فالتغيّر فيزيائي." },
+        { id: "sc-cc-5", skill: "chem-phys", grade: "all", q: "صدأ الحديد مع مرور الوقت هو تغيّر:", options: ["كيميائي", "فيزيائي", "لا يتغيّر", "موقت"], a: 0, exp: "الصدأ مادة جديدة (أكسيد الحديد) تتكوّن من تفاعل الحديد مع الأكسجين والماء، وهو تغيّر كيميائي." },
+        { id: "sc-cc-6", skill: "chem-signs", grade: "all", q: "عند إضافة الخل إلى صودا الخبز نلاحظ انتفاخًا وتصاعد فقاعات، هذا يدلّ على:", options: ["تفاعل كيميائي مولّد للغاز", "تغيّر فيزيائي", "تجمّد", "تبخّر"], a: 0, exp: "تصاعد الفقاعات (غاز ثاني أكسيد الكربون) من علامات التفاعل الكيميائي بين الخل وصودا الخبز." },
+        { id: "sc-cc-7", skill: "chem-phys", grade: "all", q: "طيّ قطعة معدنية هو تغيّر:", options: ["فيزيائي", "كيميائي", "كيميائي وفيزيائي", "نووي"], a: 0, exp: "تغيّر الشكل فقط دون تغيّر المادة، فهو تغيّر فيزيائي." },
+        { id: "sc-cc-8", skill: "chem-signs", grade: "all", q: "الحريق الذي يُصدر ضوءًا وحرارة هو مثال على:", options: ["تفاعل كيميائي", "تغيّر فيزيائي", "توصيل حراري", "تبخّر"], a: 0, exp: "الاحتراق تفاعل كيميائي يحرّر طاقة على شكل ضوء وحرارة." }
+      ]
+    },
+    {
+      id: "body",
+      name: "جسم الإنسان: الهضم والدورة الدموية",
+      grades: [7, 8, 9],
+      summary: "أجهزة الجسم: الهضمي، الدوراني، التنفسي، العصبي.",
+      lesson: [
+        {
+          t: "الجهاز الهضمي",
+          h: "<p>مسار الغذاء: الفم ← المريء ← المعدة ← الأمعاء الدقيقة (الامتصاص) ← الأمعاء الغليظة ← القولون.</p><ul><li>الفم: المضغ واللعاب (يبدأ هضم النشويات).</li><li>المعدة: الحمض والإنزيمات تهضم البروتين.</li><li>الأمعاء الدقيقة: امتصاص الغذاء إلى الدم.</li></ul>"
+        },
+        {
+          t: "الجهاز الدوراني",
+          h: "<ul><li><b>القلب</b>: مضخة تدفع الدم (حجرتان علويتان: الأذينان، وسفليتان: البطينان).</li><li><b>الشرايين</b>: تحمل الدم من القلب (الأورطي أغزرها).</li><li><b>الأوردة</b>: تحمل الدم إلى القلب.</li><li><b>الشعيرات الدموية</b>: تبادل المواد مع الخلايا.</li></ul><div class='tip'>الدم الأحمر المؤكسج يخرج من القلب عبر الشرايين، والدم غير المؤكسج يعود عبر الأوردة.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-bd-1", skill: "digestion", grade: "all", q: "أين يحدث امتصاص معظم الغذاء في جسم الإنسان؟", options: ["الأمعاء الدقيقة", "المعدة", "الأمعاء الغليظة", "المريء"], a: 0, exp: "الأمعاء الدقيقة مبطنة بالزغابات التي تمتصّ العناصر الغذائية إلى الدم." },
+        { id: "sc-bd-2", skill: "digestion", grade: "all", q: "يبدأ هضم النشويات في:", options: ["الفم باللعاب", "المعدة", "القولون", "الكبد"], a: 0, exp: "اللعاب يحتوي إنزيم الأميليز الذي يبدأ تفكيك النشويات في الفم." },
+        { id: "sc-bd-3", skill: "circulation", grade: "all", q: "الوعاء الدموي الذي يحمل الدم من القلب إلى أجزاء الجسم:", options: ["الشريان", "الوريد", "الشعيرة", "القناة الليمفاوية"], a: 0, exp: "الشرايين تحمل الدم من القلب متجهة إلى الجسم، وتتسم جدرانها بالسماكة والقوة." },
+        { id: "sc-bd-4", skill: "circulation", grade: "all", q: "الوعاء الدموي الذي يحمل الدم إلى القلب:", options: ["الوريد", "الشريان", "الصمام", "الحاجز"], a: 0, exp: "الأوردة تحمل الدم من الجسم عائدًا إلى القلب، وفيها صمامات تمنع ارتداده." },
+        { id: "sc-bd-5", skill: "circulation", grade: "all", q: "عدد حجرات القلب البشري:", options: ["4", "2", "3", "6"], a: 0, exp: "القلب له 4 حجرات: أذينان علويان، وبطينان سفليان." },
+        { id: "sc-bd-6", skill: "digestion", grade: "all", q: "العضو الذي يُفرز العصارة الصفراوية ويساعد في هضم الدهون:", options: ["الكبد", "المعدة", "البنكرياس", "الطحال"], a: 0, exp: "الكبد يُنتج العصارة الصفراوية التي تُحلّل الدهون في الأمعاء الدقيقة." },
+        { id: "sc-bd-7", skill: "respiration", grade: "all", q: "العملية التي تأخذ فيها الخلايا الأكسجين وتُطلق ثاني أكسيد الكربون:", options: ["التنفس", "الهضم", "النقل", "الإخراج"], a: 0, exp: "التنفس عملية تبادل الغازات: دخول الأكسجين وخروج ثاني أكسيد الكربون، وتتم في الرئتين وتُكملها الخلايا." },
+        { id: "sc-bd-8", skill: "circulation", grade: "all", q: "الشعيرات الدموية:", options: ["أوعية دقيقة تُبادل المواد مع الخلايا", "أوعية كبيرة تحمل الدم من القلب", "صمامات في القلب", "خلايا دموية"], a: 0, exp: "الشعيرات الدموية أوعية دقيقة جدًا تسمح بانتقال الأكسجين والغذاء إلى الخلايا وجمع الفضلات." }
+      ]
+    },
+    {
+      id: "ecology",
+      name: "النظام البيئي والسلسلة الغذائية",
+      grades: [7, 8],
+      summary: "السلاسل الغذائية، الدورات البيئية، وأثر الإنسان.",
+      lesson: [
+        {
+          t: "النظام البيئي",
+          h: "<ul><li><b>المنتج</b> (النبات): يصنع غذاءه بالبناء الضوئي.</li><li><b>المستهلك</b> (الحيوان): يعتمد على غيره (أولي، ثانوي، ثالثي).</li><li><b>المحلّل</b> (البكتيريا والفطريات): يحلّل المواد العضوية.</li></ul><div class='example'>سلسلة غذائية: عشب ← أرنب ← ثعلب ← نسر.</div>"
+        },
+        {
+          t: "دورات وأخطار",
+          h: "<ul><li><b>دورة الماء</b>: تبخر ← تكاثف ← هطول.</li><li><b>دورة الكربون</b>: البناء الضوئي يسحب ثاني أكسيد الكربون، والتنفس والاحتراق يُطلقانه.</li><li>أخطار الإنسان: التلوث، إزالة الغابات، الصيد الجائر، الاستهلاك المفرط للوقود.</li></ul><div class='tip'>كلما ارتفعت درجة حرارة الأرض (الاحتباس الحراري) تأثرت الأنظمة البيئية كلها.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-eco-1", skill: "food-chain", grade: "all", q: "في السلسلة الغذائية: عشب ← أرنب ← ثعلب، الثعلب يُسمّى:", options: ["مستهلكًا ثانيًا", "منتجًا", "مستهلكًا أولًا", "محلّلًا"], a: 0, exp: "العشب منتج، والأرنب مستهلك أول، والثعلب مستهلك ثاني (يأكل الأرنب)." },
+        { id: "sc-eco-2", skill: "food-chain", grade: "all", q: "الكائن الذي يُنتج غذاءه بنفسه يُسمّى:", options: ["منتجًا", "مستهلكًا", "محلّلًا", "مفترسًا"], a: 0, exp: "النباتات منتجات لأنها تصنع غذاءها بالبناء الضوئي." },
+        { id: "sc-eco-3", skill: "food-chain", grade: "all", q: "البكتيريا والفطريات التي تحلّل المواد العضوية تُسمّى:", options: ["محلّلات", "منتجات", "مستهلكات", "مُهجّرات"], a: 0, exp: "المحلّلات تُعيد المواد إلى التربة بتحلل البقايا، فتلعب دورًا مهمًا في التوازن البيئي." },
+        { id: "sc-eco-4", skill: "cycles", grade: "all", q: "العملية التي يتحوّل فيها الماء إلى بخار ويصعد إلى السماء:", options: ["التبخر", "التكاثف", "الهطول", "التجمد"], a: 0, exp: "التبخر بفعل حرارة الشمس يحوّل الماء إلى بخار يصعد، ثم يتكاثف مكوّنًا الغيوم." },
+        { id: "sc-eco-5", skill: "cycles", grade: "all", q: "النباتات تسحب من الهواء أثناء البناء الضوئي:", options: ["ثاني أكسيد الكربون", "الأكسجين", "النيتروجين", "الهيليوم"], a: 0, exp: "النبات يسحب ثاني أكسيد الكربون ويطلق الأكسجين في عملية البناء الضوئي." },
+        { id: "sc-eco-6", skill: "human-impact", grade: "all", q: "أيُّ الأنشطة التالية يزيد ثاني أكسيد الكربون في الجو؟", options: ["حرق الوقود", "البناء الضوئي", "الزراعة", "تدوير النفايات"], a: 0, exp: "حرق الوقود الأحفوري يُطلق كميات كبيرة من ثاني أكسيد الكربون المسبّب للاحتباس الحراري." },
+        { id: "sc-eco-7", skill: "food-chain", grade: "all", q: "أول حلقة في أي سلسلة غذائية هي عادةً:", options: ["النبات (المنتج)", "الحيوان المفترس", "المحلّل", "الإنسان"], a: 0, exp: "السلسلة الغذائية تبدأ دائمًا تقريبًا بالمنتج (النبات) لأنه يُنتج الطاقة الأولية." },
+        { id: "sc-eco-8", skill: "human-impact", grade: "all", q: "إزالة الغابات تؤدي إلى:", options: ["زيادة ثاني أكسيد الكربون وتراجع التنوع البيئي", "زيادة الأكسجين", "انخفاض درجة الحرارة", "زيادة المطر فقط"], a: 0, exp: "الأشجار تسحب ثاني أكسيد الكربون؛ فإزالتها تزيد تركيزه في الجو وتدمّر موائل الكائنات." }
+      ]
+    },
+    {
+      id: "space",
+      name: "الأرض والفضاء والنظام الشمسي",
+      grades: [7, 8],
+      summary: "النظام الشمسي، مراحل القمر، الليل والنهار، والجاذبية.",
+      lesson: [
+        {
+          t: "النظام الشمسي",
+          h: "<p>الشمس نجمٌ في المركز، وتدور حولها الكواكب (عطارد، الزهرة، الأرض، المريخ، المشتري، زحل، أورانوس، نبتون).</p><ul><li><b>الأرض</b>: تدور حول نفسها (ليل ونهار، 24 ساعة) وحول الشمس (سنة، 365 يومًا).</li><li><b>القمر</b>: يدور حول الأرض (شهر قمري)، ولا يُصدر ضوءًا بل يعكس ضوء الشمس.</li></ul>"
+        },
+        {
+          t: "مراحل القمر والجاذبية",
+          h: "<ul><li>أطوار القمر: محاق (جديد)، هلال، تربيع، بدر، تربيع أخير، هلال متناقص.</li><li>الجاذبية: قوة تجذب الأجسام نحو مركز الأرض، وتُسبب ميلان المحور (الفصول الأربعة).</li></ul><div class='example'>حدوث الكسوف عندما يقع ظل القمر على الأرض، والخسوف عندما يقع ظل الأرض على القمر.</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-sp-1", skill: "solar", grade: "all", q: "ما الكوكب الذي نعيش عليه؟", options: ["الأرض", "المريخ", "الزهرة", "المشتري"], a: 0, exp: "الأرض هو الكوكب الثالث من الشمس والكوكب الوحيد المعروف بوجود الحياة عليه." },
+        { id: "sc-sp-2", skill: "moon", grade: "all", q: "القمر يُصدر ضوءًا خاصًا به.", options: ["خطأ، يعكس ضوء الشمس", "صحيح", "خطأ، يُصدر حرارة فقط", "صحيح جزئيًا"], a: 0, exp: "القمر جسم مظلم لا يُصدر ضوءًا، وإنما يعكس ضوء الشمس المنعكس عليه." },
+        { id: "sc-sp-3", skill: "earth-rotation", grade: "all", q: "تعاقب الليل والنهار يحدث بسبب:", options: ["دوران الأرض حول محورها", "دوران الأرض حول الشمس", "دوران القمر", "ميلان المحور"], a: 0, exp: "تدور الأرض حول محورها في 24 ساعة، فيُصبح الجانب المواجه للشمس نهارًا والآخر ليلًا." },
+        { id: "sc-sp-4", skill: "earth-rotation", grade: "all", q: "تعاقب الفصول الأربعة يحدث بسبب:", options: ["ميلان محور الأرض أثناء دورانها حول الشمس", "دوران الأرض حول نفسها", "دوران القمر حول الأرض", "الجاذبية"], a: 0, exp: "ميل محور الأرض (23.5°) يجعل أشعة الشمس تصل بزوايا مختلفة عبر السنة، فتتعاقب الفصول." },
+        { id: "sc-sp-5", skill: "moon", grade: "all", q: "الطور الذي يظهر فيه القمر كاملًا يُسمّى:", options: ["البدر", "المحاق", "الهلال", "التربيع"], a: 0, exp: "البدر هو الطور الذي يظهر فيه القرص القمري كاملًا مضاءً من الشمس." },
+        { id: "sc-sp-6", skill: "solar", grade: "all", q: "أكبر كواكب النظام الشمسي:", options: ["المشتري", "زحل", "الأرض", "نبتون"], a: 0, exp: "المشتري هو الأكبر بين الكواكب، وتقدر كتلته بأكثر من 300 ضعف كتلة الأرض." },
+        { id: "sc-sp-7", skill: "eclipse", grade: "all", q: "كسوف الشمس يحدث عندما:", options: ["يقع القمر بين الشمس والأرض", "تقع الأرض بين الشمس والقمر", "يدور القمر حول المريخ", "تقترب الشمس من الأرض"], a: 0, exp: "عندما يتوسّط القمر بين الشمس والأرض يحجب ضوء الشمس فيحدث الكسوف." },
+        { id: "sc-sp-8", skill: "gravity", grade: "all", q: "القوة التي تُبقي الكواكب في مداراتها حول الشمس:", options: ["الجاذبية", "المغناطيسية", "الاحتكاك", "الضغط"], a: 0, exp: "جاذبية الشمس تجذب الكواكب وتُبقيها في مداراتها الدائرة حولها." }
+      ]
+    },
+    {
+      id: "sound-light",
+      name: "الصوت والضوء",
+      grades: [7, 8],
+      summary: "خصائص الصوت والضوء، الانتشار، الانعكاس، والانكسار.",
+      lesson: [
+        {
+          t: "الصوت",
+          h: "<ul><li>الصوت موجات ناتجة عن اهتزاز الأجسام، و<b>يحتاج إلى وسيط</b> للانتشار (لا ينتقل في الفراغ).</li><li>سرعة الصوت في الهواء ≈ 340 م/ث، وفي الماء والمعادن أسرع.</li><li>خصائصه: طبقة (تردد)، شدة (ارتفاع)، جودة.</li></ul>"
+        },
+        {
+          t: "الضوء",
+          h: "<ul><li>الضوء طاقة ينتقل <b>على شكل موجات في خطوط مستقيمة</b>، ويمكنه عبور الفراغ (من الشمس إلى الأرض).</li><li><b>الانعكاس</b>: ارتداد الضوء عن سطح (المرآة).</li><li><b>الانكسار</b>: انحناء الضوء عند عبوره مادة إلى أخرى (القلم في كوب الماء).</li></ul><div class='tip'>الضوء أسرع من الصوت: ترى البرق قبل أن تسمع الرعد لأن الضوء يصل أولًا!</div>"
+        }
+      ],
+      questions: [
+        { id: "sc-sl-1", skill: "sound", grade: "all", q: "الصوت لا ينتقل في:", options: ["الفراغ", "الهواء", "الماء", "الحديد"], a: 0, exp: "الصوت موجات تحتاج وسيطًا ماديًا، فلا ينتقل في الفراغ، بعكس الضوء." },
+        { id: "sc-sl-2", skill: "light", grade: "all", q: "الضوء ينتشر في الوسط المتجانس على شكل:", options: ["خطوط مستقيمة", "دوائر", "موجات متعرّجة", "حلزون"], a: 0, exp: "الضوء يسير في خطوط مستقيمة في الوسط المتجانس، ولهذا نرى الظلال ونستخدم الكاميرات." },
+        { id: "sc-sl-3", skill: "light", grade: "all", q: "ارتداد الضوء عن سطح المرآة يُسمّى:", options: ["الانعكاس", "الانكسار", "الامتصاص", "الانتشار"], a: 0, exp: "الانعكاس هو ارتداد الضوء عن سطح لامع، ونرى الأجسام لأن الضوء ينعكس منها إلى أعيننا." },
+        { id: "sc-sl-4", skill: "light", grade: "all", q: "يبدو القلم مكسورًا عند غمسه في كوب الماء بسبب:", options: ["الانكسار", "الانعكاس", "التشتت", "الامتصاص"], a: 0, exp: "الضوء ينكسر (يغيّر اتجاهه) عند انتقاله من الماء إلى الهواء، فيبدو القلم مكسورًا." },
+        { id: "sc-sl-5", skill: "sound", grade: "all", q: "سرعة الصوت في الهواء تقارب:", options: ["340 م/ث", "300000 كم/ث", "34 م/ث", "3400 م/ث"], a: 0, exp: "سرعة الصوت في الهواء ≈ 340 مترًا في الثانية، وهي أبطأ بكثير من سرعة الضوء." },
+        { id: "sc-sl-6", skill: "sound", grade: "all", q: "نرى البرق قبل سماع الرعد لأن:", options: ["الضوء أسرع من الصوت", "البرق أقرب", "الصوت لا ينتقل", "الضوء أبطأ"], a: 0, exp: "سرعة الضوء هائلة مقارنة بالصوت، فيصل ضوء البرق إلى أعيننا قبل أن تصل موجات الرعد إلى أذننا." },
+        { id: "sc-sl-7", skill: "light", grade: "all", q: "اللون الأبيض يتكوّن من:", options: ["جميع ألوان الطيف معًا", "لونين فقط", "الأزرق والأخضر", "الأسود"], a: 0, exp: "الضوء الأبيض مزيج من كل ألوان الطيف (أحمر، برتقالي، أصفر، أخضر، أزرق، نيلي، بنفسجي)." },
+        { id: "sc-sl-8", skill: "sound", grade: "all", q: "الاهتزاز الذي يُولّد الصوت يحدث بسبب:", options: ["حركة جسم ذهابًا وإيابًا", "سكون الجسم", "تجمّد الجسم", "اختفائه"], a: 0, exp: "الصوت ينشأ عن اهتزاز أي جسم (وتريات، أحباس الصوت، أحباس الطبول...) ذهابًا وإيابًا." }
+      ]
+    }
+  ]
+});
+
+
+/* ===== js/data/english.js ===== */
+/* ===== بنك أسئلة ومادة شرح: اللغة الإنجليزية ===== */
+window.QZ_DATA = window.QZ_DATA || [];
+window.QZ_DATA.push({
+  id: "english",
+  name: "اللغة الإنجليزية",
+  icon: "🔤",
+  color: "#7c3aed",
+  desc: "Grammar • Tenses • Vocabulary • Prepositions • Questions",
+  topics: [
+    {
+      id: "tenses",
+      name: "الأزمنة (Tenses)",
+      grades: [7, 8, 9],
+      summary: "المضارع البسيط والماضي البسيط والمستقبل.",
+      lesson: [
+        {
+          t: "الأزمنة الثلاثة الأساسية",
+          h: "<ul><li><b>Present Simple</b> للعادات والحقائق: I <b>play</b> football every day. (مع He/She/It نضيف s أو es)</li><li><b>Past Simple</b> للأحداث المنتهية: I <b>played</b> yesterday. (نضيف ed أو نستخدم الشكل الثاني الشاذ: go → went)</li><li><b>Future (will)</b> للأحداث القادمة: I <b>will play</b> tomorrow.</li></ul><div class='tip'>كلمات مفتاحية: every day ← مضارع، yesterday/ago ← ماضي، tomorrow/next ← مستقبل.</div>"
+        }
+      ],
+      questions: [
+        { id: "en-tn-1", skill: "tense-present", grade: "all", q: "She ___ to school every day.", options: ["goes", "go", "went", "going"], a: 0, exp: "مع She في المضارع البسيط نضيف s للفعل: go → goes." },
+        { id: "en-tn-2", skill: "tense-past", grade: "all", q: "I ___ football yesterday.", options: ["played", "play", "will play", "playing"], a: 0, exp: "كلمة yesterday تدلّ على الماضي البسيط، والفعل play يأخذ ed في الماضي: played." },
+        { id: "en-tn-3", skill: "tense-future", grade: "all", q: "They ___ visit their grandma tomorrow.", options: ["will", "did", "are yesterday", "was"], a: 0, exp: "tomorrow تدلّ على المستقبل، ونستخدم will قبل الفعل الأساسي: will visit." },
+        { id: "en-tn-4", skill: "tense-past", grade: "all", q: "He ___ (go) to the park last week.", options: ["went", "goed", "goes", "gone"], a: 0, exp: "go فعل شاذ، ماضيه went، وlast week تدلّ على الماضي." },
+        { id: "en-tn-5", skill: "tense-present", grade: "all", q: "We ___ (not / like) coffee.", options: ["don't like", "doesn't like", "not like", "aren't like"], a: 0, exp: "مع We في النفي نستخدم don't + الفعل الأساسي: don't like." },
+        { id: "en-tn-6", skill: "tense-present", grade: "all", q: "Does he ___ English?", options: ["speak", "speaks", "spoke", "speaking"], a: 0, exp: "بعد Does نستخدم الفعل الأساسي بدون s: Does he speak?" },
+        { id: "en-tn-7", skill: "tense-past", skill_alt: "", grade: "all", q: "They ___ (watch) a movie last night.", options: ["watched", "watch", "will watch", "watches"], a: 0, exp: "last night للماضي، وwatch يأخذ ed في الماضي البسيط: watched." },
+        { id: "en-tn-8", skill: "tense-future", grade: "all", q: "I think it ___ rain tomorrow.", options: ["will", "is", "did", "does"], a: 0, exp: "الحدث مستقبلي (tomorrow)، فنستخدم will: will rain." }
+      ]
+    },
+    {
+      id: "vocab",
+      name: "المفردات والأضداد (Vocabulary & Opposites)",
+      grades: [7, 8, 9],
+      summary: "كلمات شائعة وأضدادها في المرحلة الإعدادية.",
+      lesson: [
+        {
+          t: "أضداد شائعة",
+          h: "<ul><li>big ↔ small (كبير ↔ صغير)</li><li>hot ↔ cold (حار ↔ بارد)</li><li>happy ↔ sad (سعيد ↔ حزين)</li><li>easy ↔ difficult (سهل ↔ صعب)</li><li>fast ↔ slow (سريع ↔ بطيء)</li><li>old ↔ new (قديم ↔ جديد)</li><li>beautiful ↔ ugly (جميل ↔ قبيح)</li></ul><div class='tip'>احفظ الأضداد في أزواج؛ فهي تُسأل كثيرًا في الاختبارات!</div>"
+        }
+      ],
+      questions: [
+        { id: "en-vc-1", skill: "vocab-opposites", grade: "all", q: "What is the opposite of «big»?", options: ["small", "tall", "long", "old"], a: 0, exp: "big (كبير) ضدّها small (صغير)." },
+        { id: "en-vc-2", skill: "vocab-opposites", grade: "all", q: "What is the opposite of «hot»?", options: ["cold", "warm", "cool weather", "fast"], a: 0, exp: "hot (حار) ضدّها cold (بارد)." },
+        { id: "en-vc-3", skill: "vocab-opposites", grade: "all", q: "What is the opposite of «happy»?", options: ["sad", "glad", "angry", "tired"], a: 0, exp: "happy (سعيد) ضدّها sad (حزين)." },
+        { id: "en-vc-4", skill: "vocab-meaning", grade: "all", q: "«Quick» means almost the same as:", options: ["fast", "slow", "weak", "heavy"], a: 0, exp: "quick وfast كلاهما يعني «سريع»." },
+        { id: "en-vc-5", skill: "vocab-opposites", grade: "all", q: "What is the opposite of «easy»?", options: ["difficult", "simple", "light", "fun"], a: 0, exp: "easy (سهل) ضدّها difficult (صعب)." },
+        { id: "en-vc-6", skill: "vocab-meaning", grade: "all", q: "«Beautiful» means:", options: ["جميل", "طويل", "سريع", "قوي"], a: 0, exp: "beautiful تعني جميل، وضدّها ugly (قبيح)." },
+        { id: "en-vc-7", skill: "vocab-opposites", grade: "all", q: "What is the opposite of «old»?", options: ["new", "young", "big", "dark"], a: 0, exp: "old (قديم/عجوز) ضدّها new (جديد) في سياق الأشياء، وyoung في سياق العمر." },
+        { id: "en-vc-8", skill: "vocab-meaning", grade: "all", q: "«Heavy» is the opposite of:", options: ["light", "dark", "soft", "hard"], a: 0, exp: "heavy (ثقيل) ضدّها light (خفيف)." }
+      ]
+    },
+    {
+      id: "preps",
+      name: "حروف الجر والضمائر",
+      grades: [7, 8],
+      summary: "in / on / at / under / between، والضمائر الفاعلية والملكية.",
+      lesson: [
+        {
+          t: "حروف الجر المكانية",
+          h: "<ul><li><b>in</b>: داخل (in the box)</li><li><b>on</b>: فوق السطح (on the table)</li><li><b>at</b>: عند نقطة (at school, at 5 o'clock)</li><li><b>under</b>: تحت (under the chair)</li><li><b>between</b>: بين (between the two cars)</li></ul>"
+        },
+        {
+          t: "الضمائر",
+          h: "<ul><li>فاعلية: I / you / he / she / it / we / they (أنا، أنت، هو...)</li><li>ملكية: my / your / his / her / its / our / their (كتابي، كتابك...)</li></ul><div class='example'>This is <b>my</b> book. (هذا كتابي) — The book is <b>mine</b>. (الكتاب لي)</div>"
+        }
+      ],
+      questions: [
+        { id: "en-pr-1", skill: "prep-places", grade: "all", q: "The cat is ___ the table.", options: ["under", "in", "on at", "between to"], a: 0, exp: "under تعني «تحت»، والقطة تحت الطاولة: under the table." },
+        { id: "en-pr-2", skill: "prep-places", grade: "all", q: "I live ___ Amman.", options: ["in", "on", "at", "under"], a: 0, exp: "نستخدم in مع المدن والدول: in Amman." },
+        { id: "en-pr-3", skill: "prep-places", grade: "all", q: "The picture is ___ the wall.", options: ["on", "in", "at", "under"], a: 0, exp: "on تعني «فوق السطح»، والصورة ملتصقة بسطح الجدار: on the wall." },
+        { id: "en-pr-4", skill: "pronouns", grade: "all", q: "This is ___ book. (كتابي)", options: ["my", "me", "I", "mine the"], a: 0, exp: "الضمير الملكي قبل الاسم هو my (كتابي = my book)." },
+        { id: "en-pr-5", skill: "pronouns", grade: "all", q: "She loves ___ family.", options: ["her", "she", "hers", "his"], a: 0, exp: "الضمير الملكي مع She هو her (عائلتها = her family)." },
+        { id: "en-pr-6", skill: "prep-places", grade: "all", q: "The bank is ___ the school and the mosque.", options: ["between", "under", "in", "on"], a: 0, exp: "between تعني «بين شيئين»: between the school and the mosque." },
+        { id: "en-pr-7", skill: "pronouns", grade: "all", q: "We study English with ___ teacher.", options: ["our", "us", "we", "ours"], a: 0, exp: "الضمير الملكي مع We هو our (معلّمنا = our teacher)." },
+        { id: "en-pr-8", skill: "prep-places", grade: "all", q: "The meeting is ___ 3 o'clock.", options: ["at", "in", "on", "under"], a: 0, exp: "نستخدم at مع التوقيت: at 3 o'clock." }
+      ]
+    },
+    {
+      id: "questions",
+      name: "الأسئلة والإجابة القصيرة",
+      grades: [7, 8, 9],
+      summary: "أدوات الاستفهام Wh-questions وYes/No questions.",
+      lesson: [
+        {
+          t: "أدوات الاستفهام",
+          h: "<ul><li><b>What</b>: ماذا (What is your name?)</li><li><b>Where</b>: أين (Where do you live?)</li><li><b>When</b>: متى (When is the test?)</li><li><b>Why</b>: لماذا (Why are you late?)</li><li><b>How</b>: كيف (How are you?)</li><li><b>Who</b>: من (Who is your teacher?)</li></ul><div class='example'>إجابة سؤال بـDoes: Yes, he does. / No, he doesn't.</div>"
+        }
+      ],
+      questions: [
+        { id: "en-qz-1", skill: "wh-questions", grade: "all", q: "___ do you live? — In Baghdad.", options: ["Where", "What", "When", "Who"], a: 0, exp: "الإجابة In Baghdad تدلّ على المكان، فالأداة الصحيحة Where (أين)." },
+        { id: "en-qz-2", skill: "wh-questions", grade: "all", q: "___ is your name? — Ali.", options: ["What", "Where", "When", "Why"], a: 0, exp: "نستخدم What لسؤال عن الاسم: What is your name?" },
+        { id: "en-qz-3", skill: "yesno", grade: "all", q: "Does she like tea? — Yes, she ___.", options: ["does", "do", "likes", "is"], a: 0, exp: "الإجابة القصيرة عن Does هي does: Yes, she does." },
+        { id: "en-qz-4", skill: "yesno", grade: "all", q: "Do they play football? — No, they ___.", options: ["don't", "doesn't", "aren't", "not"], a: 0, exp: "الإجابة القصيرة بالنفي عن Do هي don't: No, they don't." },
+        { id: "en-qz-5", skill: "wh-questions", grade: "all", q: "___ is the test? — Tomorrow.", options: ["When", "Where", "Who", "What"], a: 0, exp: "الإجابة Tomorrow (غدًا) تدلّ على الزمان، فالأداة When (متى)." },
+        { id: "en-qz-6", skill: "wh-questions", grade: "all", q: "___ is your English teacher? — Mr. Karim.", options: ["Who", "Where", "When", "How"], a: 0, exp: "نستخدم Who للسؤال عن الأشخاص: Who is your teacher?" },
+        { id: "en-qz-7", skill: "wh-questions", grade: "all", q: "___ are you? — I am fine, thanks.", options: ["How", "What", "Where", "Who"], a: 0, exp: "How are you? تعني «كيف حالك؟» وهي من أشهر التعابير." },
+        { id: "en-qz-8", skill: "yesno", grade: "all", q: "Is he a student? — Yes, he ___.", options: ["is", "does", "do", "are"], a: 0, exp: "الإجابة القصيرة عن Is هي is: Yes, he is." }
+      ]
+    }
+  ]
+});
+
+
+/* ===== js/data/history_geo.js ===== */
+/* ===== بنك أسئلة ومادة شرح: التاريخ والجغرافيا ===== */
+window.QZ_DATA = window.QZ_DATA || [];
+window.QZ_DATA.push({
+  id: "history_geo",
+  name: "التاريخ والجغرافيا",
+  icon: "🌍",
+  color: "#d97706",
+  desc: "الحضارات القديمة • الحضارة الإسلامية • الخرائط • الطقس والمناخ",
+  topics: [
+    {
+      id: "ancient",
+      name: "الحضارات القديمة",
+      grades: [7, 8],
+      summary: "بلاد الرافدين، مصر القديمة، والإغريق والرومان.",
+      lesson: [
+        {
+          t: "حضارات ما بين النهرين ومصر",
+          h: "<ul><li><b>بلاد الرافدين</b> (العراق القديم): بين دجلة والفرات، أقام السومريون والأكديون والبابليون، اخترعوا الكتابة المسمارية والقانون (قانون حمورابي).</li><li><b>مصر القديمة</b>: على ضفاف النيل، بنوا الأهرامات، طوّروا الكتابة الهيروغليفية.</li><li><b>الإغريق</b>: أسّسوا الديمقراطية وطوّروا الفلسفة والرياضة (أثينا).</li><li><b>الرومان</b>: بنوا القنوات والطرق والكولوسيوم.</li></ul>"
+        }
+      ],
+      questions: [
+        { id: "hg-an-1", skill: "mesopotamia", grade: "all", q: "أقامت حضارة بلاد الرافدين بين نهري:", options: ["دجلة والفرات", "النيل والفرات", "الدانوب والراين", "الفرات والاردن"], a: 0, exp: "بلاد الرافدين (ما بين النهرين) تقع بين دجلة والفرات في العراق القديم." },
+        { id: "hg-an-2", skill: "mesopotamia", grade: "all", q: "من أشهر إنجازات السومريين:", options: ["الكتابة المسمارية", "بناء الأهرامات", "اختراع البوصلة", "بناء الكولوسيوم"], a: 0, exp: "السومريون اخترعوا الكتابة المسمارية وهي من أقدم أنظمة الكتابة في العالم." },
+        { id: "hg-an-3", skill: "egypt", grade: "all", q: "بُنيت الأهرامات في:", options: ["مصر القديمة", "روما", "الصين", "اليونان"], a: 0, exp: "الأهرامات مقابر ملوك مصر القديمة (الفراعنة) على ضفاف النيل." },
+        { id: "hg-an-4", skill: "egypt", grade: "all", q: "النهر الذي قامت عليه حضارة مصر القديمة:", options: ["النيل", "الفرات", "دجلة", "الرين"], a: 0, exp: "حضارة مصر القديمة قامت على ضفاف نهر النيل الذي أخصب التربة." },
+        { id: "hg-an-5", skill: "greece", grade: "all", q: "الديمقراطية نشأت في مدينة:", options: ["أثينا", "روما", "باريس", "القاهرة"], a: 0, exp: "أثينا اليونانية هي مهد الديمقراطية (حكم الشعب) في التاريخ القديم." },
+        { id: "hg-an-6", skill: "rome", grade: "all", q: "الكولوسيوم من أشهر آثار حضارة:", options: ["الرومان", "المصريين", "السومريين", "الفرس"], a: 0, exp: "الكولوسيوم مسرح ضخم في روما يُعدّ من أعظم آثار الحضارة الرومانية." },
+        { id: "hg-an-7", skill: "mesopotamia", grade: "all", q: "قانون حمورابي يُعدّ من:", options: ["أقدم القوانين المكتوبة", "أحدث القوانين", "قوانين القرن العشرين", "قوانين رومانية"], a: 0, exp: "قانون حمورابي (الملك البابلي) من أقدم القوانين المكتوبة في التاريخ البشري." },
+        { id: "hg-an-8", skill: "egypt", grade: "all", q: "الكتابة الهيروغليفية استخدمها:", options: ["المصريون القدماء", "الرومان", "الصينيون", "الفينيقيون"], a: 0, exp: "المصريون القدماء طوّروا الكتابة الهيروغليفية بالرموز والصور." }
+      ]
+    },
+    {
+      id: "islamic",
+      name: "الحضارة الإسلامية والعلوم",
+      grades: [7, 8, 9],
+      summary: "ازدهار العلوم في الحضارة الإسلامية وروّادها.",
+      lesson: [
+        {
+          t: "ازدهار الحضارة الإسلامية",
+          h: "<ul><li>تُرجمت علوم اليونان والفرس والهند، ونمت بيوت الحكمة (بيت الحكمة في بغداد).</li><li><b>الخوارزمي</b>: مؤسس الجبر وعالم الرياضيات.</li><li><b>الرازي وابن سينا</b>: من أطباء العصور الوسطى الكبار (القانون في الطب).</li><li><b>الحسن بن الهيثم</b>: رائد علم البصريات.</li><li><b>الإدريسي</b>: جغرافي ورسّام خرائط.</li></ul><div class='tip'>الحضارة الإسلامية كانت جسرًا نقل العلم إلى أوروبا في عصر النهضة.</div>"
+        }
+      ],
+      questions: [
+        { id: "hg-is-1", skill: "islamic-sci", grade: "all", q: "يُعدّ مؤسس علم الجبر:", options: ["الخوارزمي", "ابن سينا", "الرازي", "الإدريسي"], a: 0, exp: "محمد بن موسى الخوارزمي مؤسس الجبر، واسمه مرتبط بكلمة algorithm." },
+        { id: "hg-is-2", skill: "islamic-sci", grade: "all", q: "صاحب كتاب «القانون في الطب»:", options: ["ابن سينا", "الخوارزمي", "ابن الهيثم", "البيروني"], a: 0, exp: "ابن سينا ألّف «القانون في الطب» الذي استُخدم في الجامعات قرونًا طويلة." },
+        { id: "hg-is-3", skill: "islamic-sci", grade: "all", q: "يُعتبر رائد علم البصريات في الحضارة الإسلامية:", options: ["الحسن بن الهيثم", "الرازي", "الخوارزمي", "الإدريسي"], a: 0, exp: "الحسن بن الهيثم مؤلف «كتاب المناظر» وهو رائد علم البصريات الحديث." },
+        { id: "hg-is-4", skill: "islamic-culture", grade: "all", q: "بيت الحكمة كان مركزًا مهمًا في مدينة:", options: ["بغداد", "القاهرة", "دمشق", "قرطبة"], a: 0, exp: "بيت الحكمة في بغداد كان مركزًا عالميًا للترجمة والعلوم في العصر العباسي." },
+        { id: "hg-is-5", skill: "islamic-sci", grade: "all", q: "الإدريسي يُعرف بكونه:", options: ["جغرافي ورسّام خرائط", "طبيبًا فقط", "شاعرًا", "قائدًا عسكريًا"], a: 0, exp: "الإدريسي صاحب «نزهة المشتاق» ورسّام خرائط شهير في الحضارة الإسلامية." },
+        { id: "hg-is-6", skill: "islamic-culture", grade: "all", q: "من أشهر مدن الحضارة الإسلامية في الأندلس:", options: ["قرطبة", "مراكش", "بغداد", "صنعاء"], a: 0, exp: "قرطبة في الأندلس (إسبانيا اليوم) كانت من أعظم مدن الحضارة الإسلامية." },
+        { id: "hg-is-7", skill: "islamic-sci", grade: "all", q: "الرقم (0) وطريقة الأعداد الهندية انتشرت في العالم عبر:", options: ["العلماء المسلمين ومنهم الخوارزمي", "الرومان", "الإغريق", "الصينيون"], a: 0, exp: "العلماء المسلمون نقلوا الأرقام الهندية (بما فيها الصفر) وطوّروها، فتُسمّى أحيانًا الأرقام العربية." },
+        { id: "hg-is-8", skill: "islamic-culture", grade: "all", q: "الجامع الأقصى يقع في مدينة:", options: ["القدس", "مكة", "المدينة", "دمشق"], a: 0, exp: "المسجد الأقصى في القدس، وهو أولى القبلتين وثالث الحرمين الشريفين." }
+      ]
+    },
+    {
+      id: "maps",
+      name: "الخرائط وخطوط الطول والعرض",
+      grades: [7, 8],
+      summary: "عناصر الخريطة، خطوط الطول والعرض، والفهرس والتضييق.",
+      lesson: [
+        {
+          t: "عناصر الخريطة",
+          h: "<ul><li><b>العنوان</b>، <b>الفهرس (المفتاح)</b>، <b>مقياس الرسم</b>، <b>الاتجاهات (البوصلة)</b>.</li><li><b>خطوط الطول</b>: خطوط وهمية من القطب إلى القطب (تقسم الأرض شرقًا وغربًا)، ويمرّ الصفر منها عبر غرينتش.</li><li><b>خطوط العرض</b>: متوازية مع خط الاستواء (تقسم الأرض شمالًا وجنوبًا)، خط الاستواء = 0°.</li></ul><div class='example'>موقع بلد ما يُحدَّد بـ: خط عرض (شمال/جنوب) + خط طول (شرق/غرب).</div>"
+        }
+      ],
+      questions: [
+        { id: "hg-mp-1", skill: "maps-elements", grade: "all", q: "الخط الوهمي الذي يقسم الأرض إلى نصفين شمالي وجنوبي:", options: ["خط الاستواء", "خط جرينتش", "مدار السرطان", "خط التاريخ"], a: 0, exp: "خط الاستواء هو خط العرض 0° ويقسم الأرض إلى نصف شمالي ونصف جنوبي." },
+        { id: "hg-mp-2", skill: "maps-elements", grade: "all", q: "خط الطول الرئيسي يمرّ عبر مدينة:", options: ["غرينتش", "باريس", "القدس", "طوكيو"], a: 0, exp: "خط الطول الصفر (غرينتش) هو المرجع لحساب خطوط الطول شرقًا وغربًا." },
+        { id: "hg-mp-3", skill: "maps-elements", grade: "all", q: "الفهرس في الخريطة يوضّح:", options: ["دلالة الرموز والألوان المستخدمة", "اسم المدينة", "مساحة البلد", "تاريخ الخريطة"], a: 0, exp: "الفهرس (المفتاح) يشرح معاني الرموز والألوان في الخريطة." },
+        { id: "hg-mp-4", skill: "maps-elements", grade: "all", q: "خطوط الطول تقسم الأرض إلى:", options: ["شرق وغرب", "شمال وجنوب", "أربع أرباع فقط", "قطبين"], a: 0, exp: "خطوط الطول عمودية على خط الاستواء وتصل بين القطبين، فتقسم الأرض شرقًا وغربًا." },
+        { id: "hg-mp-5", skill: "maps-elements", grade: "all", q: "مقياس الرسم في الخريطة يوضّح:", options: ["العلاقة بين المسافة على الخريطة والمسافة الحقيقية", "اتجاه الرياح", "الارتفاع", "اللون"], a: 0, exp: "مقياس الرسم يقارن المسافة على الخريطة بالمسافة الفعلية على الأرض (مثل: 1 سم = 10 كم)." },
+        { id: "hg-mp-6", skill: "maps-elements", grade: "all", q: "خط عرض الاستواء يحمل القيمة:", options: ["0 درجة", "90 درجة", "180 درجة", "23.5 درجة"], a: 0, exp: "خط الاستواء هو نقطة البداية لقياس خطوط العرض، قيمته 0 درجة." },
+        { id: "hg-mp-7", skill: "maps-elements", grade: "all", q: "الأداة التي تحدّد الاتجاهات على الخريطة:", options: ["البوصلة (الاتجاهات)", "الفهرس", "المقياس", "العنوان"], a: 0, exp: "البوصلة تدلّ على الشمال والجنوب والشرق والغرب." },
+        { id: "hg-mp-8", skill: "maps-elements", grade: "all", q: "مدار السرطان يقع شمال خط الاستواء على بعد:", options: ["23.5 درجة", "0 درجة", "66.5 درجة", "90 درجة"], a: 0, exp: "مدار السرطان عند 23.5° شمالًا، ومدار الجدي عند 23.5° جنوبًا." }
+      ]
+    },
+    {
+      id: "climate",
+      name: "الطقس والمناخ",
+      grades: [7, 8],
+      summary: "الفرق بين الطقس والمناخ، عناصر المناخ، وأنواعه.",
+      lesson: [
+        {
+          t: "الطقس والمناخ",
+          h: "<ul><li><b>الطقس</b>: حالة الجو في مكان وزمان محدّدين (اليوم مثلاً)، متغيّر سريع.</li><li><b>المناخ</b>: متوسط حالة الجو خلال فترة طويلة (سنوات)، ثابت نسبيًا.</li><li><b>عناصر المناخ</b>: الحرارة، الرطوبة، الرياح، الأمطار، الضغط الجوي.</li><li><b>أنواع المناخ</b>: حار رطب، حار جاف، معتدل، بارد، صحراوي، متوسطي.</li></ul><div class='tip'>الفرق السريع: الطقس «ماذا اليوم؟» — المناخ «كيف عادةً؟».</div>"
+        }
+      ],
+      questions: [
+        { id: "hg-cl-1", skill: "weather-climate", grade: "all", q: "الفرق بين الطقس والمناخ أن الطقس:", options: ["حالة الجو في زمان ومكان محدّدين", "متوسط حالة الجو لسنوات طويلة", "ثابت لا يتغير", "الحرارة فقط"], a: 0, exp: "الطقس حالة قصيرة المدى متغيّرة، أما المناخ فمتوسط حالة الجو لفترة طويلة." },
+        { id: "hg-cl-2", skill: "weather-climate", grade: "all", q: "أيُّ العناصر التالية ليس عنصرًا من عناصر المناخ؟", options: ["اسم المدينة", "الحرارة", "الرطوبة", "الأمطار"], a: 0, exp: "عناصر المناخ: الحرارة، الرطوبة، الرياح، الأمطار، الضغط الجوي. أما اسم المدينة فليس عنصرًا مناخيًا." },
+        { id: "hg-cl-3", skill: "weather-climate", grade: "all", q: "المناخ الصحراوي يمتاز بـ:", options: ["قلة الأمطار وشدة الحرارة", "كثرة الأمطار", "البرودة الشديدة", "الرطوبة العالية دائمًا"], a: 0, exp: "المناخ الصحراوي جاف قليل الأمطار، ترتفع حرارته نهارًا وقد تنخفض ليلًا." },
+        { id: "hg-cl-4", skill: "weather-climate", grade: "all", q: "الرطوبة هي نسبة:", options: ["بخار الماء في الهواء", "الغبار في الهواء", "الأكسجين", "ثاني أكسيد الكربون"], a: 0, exp: "الرطوبة هي كمية بخار الماء الموجود في الهواء، وكلما زادت شعرنا باللزوجة." },
+        { id: "hg-cl-5", skill: "weather-climate", grade: "all", q: "الرياح هي:", options: ["هواء متحرك من مناطق الضغط العالي إلى المنخفض", "هواء ساكن", "بخار ماء", "غيمة"], a: 0, exp: "الرياح حركة هواء ناتجة عن فرق الضغط الجوي، تهبّ من الضغط المرتفع إلى المنخفض." },
+        { id: "hg-cl-6", skill: "weather-climate", grade: "all", q: "المناخ المعتدل يمتاز بـ:", options: ["اعتدال الحرارة بين الفصول", "حرارة شديدة", "برودة قارصة", "جفاف دائم"], a: 0, exp: "المناخ المعتدل تعتدل فيه الحرارة وتتوزّع الأمطار عبر السنة." },
+        { id: "hg-cl-7", skill: "weather-climate", grade: "all", q: "الأمطار تتكون عندما:", options: ["يتكاثف بخار الماء في الجو", "تشرق الشمس", "تتحرك الرياح", "تنخفض الحرارة تحت الصفر فقط"], a: 0, exp: "بخار الماء يرتفع ويبرد فيتكاثف مكوّنًا الغيوم ثم يهطل مطرًا أو ثلجًا." },
+        { id: "hg-cl-8", skill: "weather-climate", grade: "all", q: "الغلاف الجوي:", options: ["طبقة الهواء المحيطة بالأرض", "طبقة الماء", "سطح اليابسة", "قلب الأرض"], a: 0, exp: "الغلاف الجوي طبقة الغازات المحيطة بالأرض، فيها الأكسجين وبخار الماء وتحمي الكائنات." }
+      ]
+    }
+  ]
+});
+
+
+/* ===== js/app.js ===== */
+/* ===== اختباري — محرّك المنصة ===== */
+(function () {
+  "use strict";
+
+  /* ================= البيانات ================= */
+  const SUBJECTS = window.QZ_DATA || [];
+  const QINDEX = {}; // معرف السؤال -> {q, topic, subject}
+
+  SUBJECTS.forEach(function (s) {
+    (s.topics || []).forEach(function (t) {
+      (t.questions || []).forEach(function (q) {
+        QINDEX[q.id] = { q: q, topic: t, subject: s };
+      });
+    });
+  });
+
+  /* ================= التخزين ================= */
+  const LS_MISTAKES = "qz_mistakes_v1";
+  const LS_HISTORY = "qz_history_v1";
+  const LS_SEEN = "qz_seen_v1";
+
+  function loadJSON(key, def) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key));
+      return v === null || v === undefined ? def : v;
+    } catch (e) {
+      return def;
+    }
+  }
+  function saveJSON(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) { /* الوضع الخاص قد يمنع التخزين */ }
+  }
+
+  function getMistakes() { return loadJSON(LS_MISTAKES, {}); }
+  function getHistory() { return loadJSON(LS_HISTORY, []); }
+  function getSeen() { return loadJSON(LS_SEEN, []); }
+
+  function recordMistake(qid) {
+    const m = getMistakes();
+    const ref = QINDEX[qid];
+    if (!m[qid]) {
+      m[qid] = { count: 0, firstWrong: Date.now(), skill: ref ? ref.q.skill : "", topic: ref ? ref.topic.id : "" };
+    }
+    m[qid].count += 1;
+    m[qid].lastWrong = Date.now();
+    saveJSON(LS_MISTAKES, m);
+  }
+  function clearMistakes() { saveJSON(LS_MISTAKES, {}); }
+
+  function recordSeen(qids) {
+    const seen = getSeen().concat(qids);
+    saveJSON(LS_SEEN, seen.slice(-600));
+  }
+
+  /* ================= أدوات ================= */
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function nl2br(s) { return esc(s).replace(/\n/g, "<br>"); }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function fmtDate(ts) {
+    try {
+      return new Date(ts).toLocaleDateString("ar", { year: "numeric", month: "long", day: "numeric" });
+    } catch (e) { return new Date(ts).toLocaleDateString(); }
+  }
+
+  const LETTERS = ["أ", "ب", "ج", "د"];
+
+  function mistakeSkills() {
+    const m = getMistakes();
+    const sk = {};
+    Object.keys(m).forEach(function (qid) {
+      const ref = QINDEX[qid];
+      if (ref) sk[ref.q.skill] = true;
+    });
+    return sk;
+  }
+
+  /* ================= اختيار الأسئلة ================= */
+  function topicMatchesGrade(topic, grade) {
+    if (grade === "all") return true;
+    return (topic.grades || []).indexOf(parseInt(grade, 10)) !== -1;
+  }
+
+  function getPool(cfg) {
+    const pool = [];
+    SUBJECTS.forEach(function (s) {
+      if (cfg.subjectId && cfg.subjectId !== "all" && s.id !== cfg.subjectId) return;
+      (s.topics || []).forEach(function (t) {
+        if (cfg.topicId && cfg.topicId !== "all" && t.id !== cfg.topicId) return;
+        if (!topicMatchesGrade(t, cfg.grade || "all")) return;
+        (t.questions || []).forEach(function (q) {
+          pool.push({ q: q, topic: t, subject: s });
+        });
+      });
+    });
+    return pool;
+  }
+
+  function buildExam(cfg) {
+    const mode = cfg.mode || "fresh";
+    const mistakes = getMistakes();
+    const skills = mistakeSkills();
+    const seen = getSeen();
+    let pool = getPool(cfg);
+
+    if (pool.length === 0) return null;
+
+    // ترتيب التفضيل: أسئلة جديدة (لم تُر) أولًا
+    const unseen = pool.filter(function (p) { return seen.indexOf(p.q.id) === -1; });
+    const seenPool = pool.filter(function (p) { return seen.indexOf(p.q.id) !== -1; });
+
+    let chosen = [];
+    const count = Math.min(cfg.count || 10, pool.length);
+
+    if (mode === "practice") {
+      // تدريب على الأخطاء: أسئلة جديدة بنفس مهارات الخطأ أولًا
+      const weakNew = unseen.filter(function (p) { return skills[p.q.skill] && !mistakes[p.q.id]; });
+      const weakOld = pool.filter(function (p) { return mistakes[p.q.id]; });
+      const rest = unseen.filter(function (p) { return !skills[p.q.skill]; });
+      chosen = shuffle(weakNew).concat(shuffle(weakOld), shuffle(rest)).slice(0, count);
+    } else if (mode === "similar") {
+      // امتحان مشابه للسابق: نفس المجال، مع نجمة على المشابه لأخطائنا
+      const weakFirst = unseen.filter(function (p) { return skills[p.q.skill]; });
+      chosen = shuffle(weakFirst).concat(shuffle(unseen.filter(function (p) { return !skills[p.q.skill]; })), shuffle(seenPool)).slice(0, count);
+    } else {
+      chosen = shuffle(unseen).concat(shuffle(seenPool)).slice(0, count);
+    }
+
+    const items = chosen.map(function (p) {
+      const opts = p.q.options.map(function (txt, i) {
+        return { text: txt, correct: i === p.q.a };
+      });
+      const shuf = shuffle(opts);
+      let star = false, starReason = "";
+      if (mode !== "fresh") {
+        if (mistakes[p.q.id]) {
+          star = true; starReason = "أخطأت بهذا السؤال سابقًا";
+        } else if (skills[p.q.skill]) {
+          star = true; starReason = "مشابه لسؤال أخطأت به سابقًا";
+        }
+      }
+      return {
+        qid: p.q.id,
+        q: p.q,
+        topic: p.topic,
+        subject: p.subject,
+        options: shuf,
+        selected: -1,
+        star: star,
+        starReason: starReason
+      };
+    });
+
+    return {
+      id: "ex-" + Date.now(),
+      createdAt: Date.now(),
+      mode: mode,
+      cfg: cfg,
+      items: items,
+      submitted: false,
+      endsAt: Date.now() + items.length * 75 * 1000
+    };
+  }
+
+  /* ================= حالة الامتحان الجاري ================= */
+  let currentExam = null;
+  let currentIdx = 0;
+  let timerHandle = null;
+
+  function saveCurrentExam() {
+    try { sessionStorage.setItem("qz_current_exam", JSON.stringify({ exam: currentExam, idx: currentIdx })); } catch (e) { }
+  }
+  function loadCurrentExam() {
+    try {
+      const raw = sessionStorage.getItem("qz_current_exam");
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+
+  /* ================= العرض ================= */
+  const app = document.getElementById("app");
+
+  function setNav(active) {
+    document.querySelectorAll(".main-nav a").forEach(function (a) {
+      a.classList.toggle("active", a.getAttribute("data-nav") === active);
+    });
+  }
+
+  function render(html) {
+    app.innerHTML = html;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function subjectById(id) {
+    for (let i = 0; i < SUBJECTS.length; i++) if (SUBJECTS[i].id === id) return SUBJECTS[i];
+    return null;
+  }
+
+  function topicById(sid, tid) {
+    const s = subjectById(sid);
+    if (!s) return null;
+    for (let i = 0; i < s.topics.length; i++) if (s.topics[i].id === tid) return s.topics[i];
+    return null;
+  }
+
+  /* ================= الصفحة الرئيسية ================= */
+  function renderHome() {
+    setNav("home");
+    const mistakes = getMistakes();
+    const history = getHistory();
+    const nMistakes = Object.keys(mistakes).length;
+    const avg = history.length
+      ? Math.round(history.reduce(function (a, h) { return a + h.pct; }, 0) / history.length)
+      : 0;
+
+    let subjectsHtml = SUBJECTS.map(function (s) {
+      const topicsCount = (s.topics || []).length;
+      return (
+        '<div class="card hoverable subject-card" onclick="location.hash=\'#/exam?subject=' + esc(s.id) + '\'">' +
+        '<div class="icon" style="background:' + esc(s.color || "#4f46e5") + '22">' + (s.icon || "📘") + "</div>" +
+        "<h3>" + esc(s.name) + "</h3>" +
+        "<p>" + esc(s.desc || "") + "</p>" +
+        '<div class="tag-row"><span class="tag">' + topicsCount + " موضوعًا</span><span class='tag'>الصفوف 7–9</span></div>" +
+        "</div>"
+      );
+    }).join("");
+
+    render(
+      '<section class="hero">' +
+      "<h1>امتحاناتك المحوسبة ⭐<br>كل مرة امتحانٌ مختلف!</h1>" +
+      "<p>اختر مادتك وموضوعك، وسنجعل لك امتحانًا محوسبًا. ترى أخطاءك مفصّلة مع شرح سبب كل خطأ، وبعد الامتحان تحصل على امتحان مشابه مع ⭐ على الأسئلة التي تحتاج تدريبًا!</p>" +
+      '<div class="hero-badges"><span class="hero-badge">✅ امتحان مختلف كل مرة</span><span class="hero-badge">📕 شرح مفصّل لكل خطأ</span><span class="hero-badge">⭐ نجمة على نقاط ضعفك</span><span class="hero-badge">📚 ملفات شرح لكل مادة</span></div>' +
+      '<div class="hero-actions">' +
+      '<a class="btn btn-white" href="#/exam">🚀 ابدأ امتحانًا الآن</a>' +
+      '<a class="btn btn-ghost-light" href="#/study">📚 ملفات الشرح</a>' +
+      (nMistakes ? '<a class="btn btn-ghost-light" href="#/mistakes">📕 دفتر الأخطاء (' + nMistakes + ")</a>" : "") +
+      "</div></section>" +
+
+      '<div class="stats-row">' +
+      '<div class="stat-box"><div class="num">' + history.length + '</div><div class="lbl">امتحانات أتممتها</div></div>' +
+      '<div class="stat-box"><div class="num">' + avg + '%</div><div class="lbl">متوسط نتائجك</div></div>' +
+      '<div class="stat-box"><div class="num">' + nMistakes + '</div><div class="lbl">خطأ محفوظ للتدريب</div></div>' +
+      '<div class="stat-box"><div class="num">' + Object.keys(QINDEX).length + '</div><div class="lbl">سؤال في البنك</div></div>' +
+      "</div>" +
+
+      (nMistakes
+        ? '<div class="notice warn">⭐ لديك ' + nMistakes + " سؤالًا أخطأت به. <a href='#/exam?mode=practice'>ابدأ امتحان تدريبي على أخطائك</a> وستظهر ⭐ على الأسئلة المشابهة!</div>"
+        : "") +
+
+      '<h2 class="section-title">📖 اختر المادة</h2>' +
+      '<div class="grid grid-3">' + subjectsHtml + "</div>" +
+
+      '<h2 class="section-title">⚡ اختصارات</h2>' +
+      '<div class="grid grid-2">' +
+      '<div class="card hoverable" onclick="location.hash=\'#/exam\'"><h3>📝 امتحان جديد</h3><p class="muted">اختر المادة والصف والمواضيع وعدد الأسئلة.</p></div>' +
+      '<div class="card hoverable" onclick="location.hash=\'#/study\'"><h3>📚 ملفات الشرح</h3><p class="muted">شرح مبسّط لكل موضوع: القاعدة والأمثلة والنصائح.</p></div>' +
+      "</div>"
+    );
+  }
+
+  /* ================= ملفات الشرح ================= */
+  function renderStudy() {
+    setNav("study");
+    const cards = SUBJECTS.map(function (s) {
+      return (
+        '<div class="card hoverable subject-card" onclick="location.hash=\'#/study/' + esc(s.id) + '\'">' +
+        '<div class="icon" style="background:' + esc(s.color || "#4f46e5") + '22">' + (s.icon || "📘") + "</div>" +
+        "<h3>" + esc(s.name) + "</h3><p>" + esc(s.desc || "") + "</p>" +
+        '<div class="tag-row"><span class="tag">' + (s.topics || []).length + " ملف شرح</span></div></div>"
+      );
+    }).join("");
+    render(
+      '<div class="page-head"><h2>📚 ملفات الشرح</h2><p>اختر المادة لتشاهد شرحًا مبسّطًا لكل موضوعاتها.</p></div>' +
+      '<div class="grid grid-3">' + cards + "</div>"
+    );
+  }
+
+  function renderStudySubject(sid) {
+    setNav("study");
+    const s = subjectById(sid);
+    if (!s) { renderHome(); return; }
+    const cards = (s.topics || []).map(function (t) {
+      return (
+        '<div class="card hoverable subject-card" onclick="location.hash=\'#/study/' + esc(s.id) + "/" + esc(t.id) + '\'">' +
+        "<h3>📄 " + esc(t.name) + "</h3><p>" + esc(t.summary || "") + "</p>" +
+        '<div class="tag-row"><span class="tag">' + (t.questions || []).length + " سؤال تدريب</span>" +
+        '<span class="tag">الصفوف ' + (t.grades || [7, 8, 9]).join("، ") + "</span></div></div>"
+      );
+    }).join("");
+    render(
+      '<div class="breadcrumbs"><a href="#/study">ملفات الشرح</a> ← ' + esc(s.name) + "</div>" +
+      '<div class="page-head"><h2>' + (s.icon || "") + " " + esc(s.name) + '</h2><p>' + esc(s.desc || "") + "</p></div>" +
+      '<div class="grid grid-2">' + cards + "</div>"
+    );
+  }
+
+  function renderLesson(sid, tid) {
+    setNav("study");
+    const s = subjectById(sid);
+    const t = topicById(sid, tid);
+    if (!s || !t) { renderHome(); return; }
+    const sections = (t.lesson || []).map(function (sec) {
+      return "<h3>" + esc(sec.t) + "</h3>" + sec.h;
+    }).join("");
+    render(
+      '<div class="breadcrumbs"><a href="#/study">ملفات الشرح</a> ← <a href="#/study/' + esc(s.id) + '">' + esc(s.name) + "</a> ← " + esc(t.name) + "</div>" +
+      '<div class="page-head"><h2>📄 ' + esc(t.name) + '</h2><p>' + esc(t.summary || "") + "</p></div>" +
+      '<div class="lesson-content">' + sections + "</div>" +
+      '<div class="exam-nav">' +
+      '<a class="btn btn-primary" href="#/exam?subject=' + esc(s.id) + "&topic=" + esc(t.id) + '">🚀 امتحان على هذا الموضوع</a>' +
+      '<a class="btn btn-ghost" href="#/study/' + esc(s.id) + '">↩ العودة إلى المواد</a></div>'
+    );
+  }
+
+  /* ================= إعداد الامتحان ================= */
+  let setupState = { subjectId: "all", topicId: "all", grade: "all", count: 10 };
+
+  function renderExamSetup(params) {
+    setNav("");
+    if (params && params.subject) setupState.subjectId = params.subject;
+    if (params && params.topic) setupState.topicId = params.topic;
+
+    const subjectChips = [{ id: "all", name: "كل المواد", icon: "🌈" }].concat(SUBJECTS).map(function (s) {
+      return '<button class="chip' + (setupState.subjectId === s.id ? " selected" : "") + '" data-setup="subject" data-val="' + esc(s.id) + '">' + (s.icon || "") + " " + esc(s.name) + "</button>";
+    }).join("");
+
+    const gradeChips = [
+      { id: "all", name: "كل الصفوف" }, { id: "7", name: "الصف السابع" },
+      { id: "8", name: "الصف الثامن" }, { id: "9", name: "الصف التاسع" }
+    ].map(function (g) {
+      return '<button class="chip' + (setupState.grade === g.id ? " selected" : "") + '" data-setup="grade" data-val="' + g.id + '">' + g.name + "</button>";
+    }).join("");
+
+    const countChips = [5, 10, 15, 20].map(function (c) {
+      return '<button class="chip' + (setupState.count === c ? " selected" : "") + '" data-setup="count" data-val="' + c + '">' + c + " أسئلة</button>";
+    }).join("");
+
+    // قائمة المواضيع حسب المادة والصف
+    let topics = [];
+    SUBJECTS.forEach(function (s) {
+      if (setupState.subjectId !== "all" && s.id !== setupState.subjectId) return;
+      (s.topics || []).forEach(function (t) {
+        if (!topicMatchesGrade(t, setupState.grade)) return;
+        topics.push({ id: t.id, name: (setupState.subjectId === "all" ? s.name + " — " : "") + t.name });
+      });
+    });
+    const topicOptions = ['<option value="all"' + (setupState.topicId === "all" ? " selected" : "") + ">كل المواضيع (امتحان مختلط)</option>"]
+      .concat(topics.map(function (t) {
+        return '<option value="' + esc(t.id) + '"' + (setupState.topicId === t.id ? " selected" : "") + ">" + esc(t.name) + "</option>";
+      })).join("");
+
+    render(
+      '<div class="page-head"><h2>📝 إنشاء امتحان محوسب</h2><p>اختر ما تريد وسنُنشئ لك امتحانًا مختلفًا عن كل الامتحانات السابقة.</p></div>' +
+      '<div class="setup-panel">' +
+      '<div class="form-row"><label>1) المادة</label><div class="choice-chips">' + subjectChips + "</div></div>" +
+      '<div class="form-row"><label>2) الصف</label><div class="choice-chips">' + gradeChips + "</div></div>" +
+      '<div class="form-row"><label>3) الموضوع</label><select id="setup-topic">' + topicOptions + "</select></div>" +
+      '<div class="form-row"><label>4) عدد الأسئلة</label><div class="choice-chips">' + countChips + "</div></div>" +
+      '<button class="btn btn-primary btn-block" id="start-exam">🚀 إنشاء الامتحان وبدء الحل</button>' +
+      '<p class="muted" style="margin-top:12px">💡 كل امتحان يُخلط ترتيب أسئلته وخياراته، فلن تجد الامتحان نفسه مرتين.</p>' +
+      "</div>"
+    );
+
+    app.querySelectorAll("[data-setup]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const kind = btn.getAttribute("data-setup");
+        const val = btn.getAttribute("data-val");
+        if (kind === "subject") { setupState.subjectId = val; setupState.topicId = "all"; }
+        if (kind === "grade") { setupState.grade = val; setupState.topicId = "all"; }
+        if (kind === "count") { setupState.count = parseInt(val, 10); }
+        renderExamSetup({});
+      });
+    });
+    const topicSel = document.getElementById("setup-topic");
+    if (topicSel) topicSel.addEventListener("change", function () { setupState.topicId = topicSel.value; });
+    document.getElementById("start-exam").addEventListener("click", function () {
+      startExam({
+        subjectId: setupState.subjectId,
+        topicId: setupState.topicId || "all",
+        grade: setupState.grade,
+        count: setupState.count,
+        mode: "fresh"
+      });
+    });
+  }
+
+  /* ================= تشغيل الامتحان ================= */
+  function startExam(cfg) {
+    const exam = buildExam(cfg);
+    if (!exam) {
+      render('<div class="notice warn">لا توجد أسئلة لهذا الاختيار. جرّب مادة أو موضوعًا آخر.</div>');
+      return;
+    }
+    currentExam = exam;
+    currentIdx = 0;
+    recordSeen(exam.items.map(function (it) { return it.qid; }));
+    saveCurrentExam();
+    location.hash = "#/exam/run";
+    renderExamRun();
+  }
+
+  function renderExamRun() {
+    setNav("");
+    if (!currentExam) {
+      const saved = loadCurrentExam();
+      if (saved && saved.exam && !saved.exam.submitted) {
+        currentExam = saved.exam;
+        currentIdx = saved.idx || 0;
+      } else {
+        render('<div class="notice info">لا يوجد امتحان جارٍ. <a href="#/exam">أنشئ امتحانًا جديدًا</a>.</div>');
+        return;
+      }
+    }
+    const exam = currentExam;
+    const it = exam.items[currentIdx];
+    const total = exam.items.length;
+    const answered = exam.items.filter(function (x) { return x.selected >= 0; }).length;
+    const pct = Math.round((answered / total) * 100);
+
+    const opts = it.options.map(function (o, i) {
+      return (
+        '<button class="option-btn' + (it.selected === i ? " selected" : "") + '" data-opt="' + i + '">' +
+        '<span class="option-letter">' + LETTERS[i] + "</span><span>" + esc(o.text) + "</span></button>"
+      );
+    }).join("");
+
+    const dots = exam.items.map(function (x, i) {
+      return '<button class="q-dot' + (x.selected >= 0 ? " answered" : "") + (i === currentIdx ? " current" : "") + (x.star ? " starred" : "") + '" data-go="' + i + '">' + (i + 1) + "</button>";
+    }).join("");
+
+    render(
+      '<div class="exam-topbar">' +
+      '<div class="exam-timer" id="exam-timer">⏱ --:--</div>' +
+      '<div class="progress-wrap"><div class="progress-bar" style="width:' + pct + '%"></div></div>' +
+      '<div class="muted"><b>' + answered + "</b> من <b>" + total + "</b> تمت الإجابة</div>" +
+      "</div>" +
+
+      '<div class="question-grid">' + dots + "</div>" +
+
+      '<div class="question-card">' +
+      '<div class="question-meta">' +
+      '<span class="q-number">السؤال ' + (currentIdx + 1) + " من " + total + "</span>" +
+      '<span class="tag">' + esc(it.subject.name) + " • " + esc(it.topic.name) + "</span>" +
+      (it.star ? '<span class="star-badge">⭐ ' + esc(it.starReason) + "</span>" : "") +
+      "</div>" +
+      '<div class="question-text">' + nl2br(it.q.q) + "</div>" +
+      '<div class="options-list">' + opts + "</div>" +
+      '<div class="exam-nav">' +
+      '<button class="btn btn-ghost" id="prev-q"' + (currentIdx === 0 ? " disabled" : "") + ">→ السابق</button>" +
+      (currentIdx === total - 1
+        ? '<button class="btn btn-ok" id="submit-exam">✅ إنهاء الامتحان وعرض النتيجة</button>'
+        : '<button class="btn btn-primary" id="next-q">التالي ←</button>') +
+      "</div></div>" +
+      '<div class="exam-nav"><button class="btn btn-danger btn-sm" id="cancel-exam">إلغاء الامتحان</button></div>'
+    );
+
+    app.querySelectorAll("[data-opt]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        exam.items[currentIdx].selected = parseInt(btn.getAttribute("data-opt"), 10);
+        saveCurrentExam();
+        renderExamRun();
+      });
+    });
+    app.querySelectorAll("[data-go]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        currentIdx = parseInt(btn.getAttribute("data-go"), 10);
+        saveCurrentExam();
+        renderExamRun();
+      });
+    });
+    const prev = document.getElementById("prev-q");
+    if (prev) prev.addEventListener("click", function () { if (currentIdx > 0) { currentIdx--; saveCurrentExam(); renderExamRun(); } });
+    const next = document.getElementById("next-q");
+    if (next) next.addEventListener("click", function () { if (currentIdx < exam.items.length - 1) { currentIdx++; saveCurrentExam(); renderExamRun(); } });
+    const sub = document.getElementById("submit-exam");
+    if (sub) sub.addEventListener("click", function () { submitExam(); });
+    document.getElementById("cancel-exam").addEventListener("click", function () {
+      if (confirm("هل تريد إلغاء الامتحان؟")) {
+        currentExam = null;
+        try { sessionStorage.removeItem("qz_current_exam"); } catch (e) { }
+        location.hash = "#/";
+      }
+    });
+
+    startTimer();
+  }
+
+  function startTimer() {
+    if (timerHandle) clearInterval(timerHandle);
+    function tick() {
+      const el = document.getElementById("exam-timer");
+      if (!el || !currentExam) { clearInterval(timerHandle); return; }
+      const remaining = (currentExam.endsAt - Date.now()) / 1000;
+      el.textContent = "⏱ " + fmtTime(remaining);
+      if (remaining <= 60) el.classList.add("warn");
+      if (remaining <= 0) {
+        clearInterval(timerHandle);
+        submitExam(true);
+      }
+    }
+    tick();
+    timerHandle = setInterval(tick, 1000);
+  }
+
+  /* ================= التسليم والنتائج ================= */
+  function submitExam(auto) {
+    if (!currentExam) return;
+    if (!auto) {
+      const unanswered = currentExam.items.filter(function (x) { return x.selected < 0; }).length;
+      if (unanswered > 0 && !confirm("لديك " + unanswered + " سؤالًا بلا إجابة. هل تريد إنهاء الامتحان؟")) return;
+    }
+    if (timerHandle) clearInterval(timerHandle);
+    currentExam.submitted = true;
+
+    let correct = 0, wrong = 0;
+    currentExam.items.forEach(function (it) {
+      const ok = it.selected >= 0 && it.options[it.selected].correct;
+      it.correct = ok;
+      if (ok) correct++; else { wrong++; recordMistake(it.qid); }
+    });
+    currentExam.correct = correct;
+    currentExam.wrong = wrong;
+    currentExam.pct = Math.round((correct / currentExam.items.length) * 100);
+
+    const hist = getHistory();
+    hist.push({
+      date: Date.now(),
+      subject: currentExam.cfg.subjectId,
+      topic: currentExam.cfg.topicId,
+      label: examLabel(currentExam.cfg),
+      total: currentExam.items.length,
+      correct: correct,
+      wrong: wrong,
+      pct: currentExam.pct
+    });
+    saveJSON(LS_HISTORY, hist.slice(-100));
+    saveCurrentExam();
+    location.hash = "#/results";
+    renderResults();
+  }
+
+  function examLabel(cfg) {
+    let parts = [];
+    if (cfg.subjectId && cfg.subjectId !== "all") {
+      const s = subjectById(cfg.subjectId);
+      if (s) parts.push(s.name);
+    } else parts.push("كل المواد");
+    if (cfg.topicId && cfg.topicId !== "all") {
+      let tname = "";
+      SUBJECTS.forEach(function (s) {
+        (s.topics || []).forEach(function (t) {
+          if (t.id === cfg.topicId) tname = t.name;
+        });
+      });
+      if (tname) parts.push(tname);
+    }
+    return parts.join(" — ");
+  }
+
+  function renderResults() {
+    setNav("");
+    let exam = currentExam;
+    if (!exam) {
+      const saved = loadCurrentExam();
+      if (saved && saved.exam && saved.exam.submitted) exam = saved.exam;
+    }
+    if (!exam) {
+      render('<div class="notice info">لا توجد نتيجة لعرضها. <a href="#/exam">ابدأ امتحانًا</a>.</div>');
+      return;
+    }
+    currentExam = exam;
+
+    const total = exam.items.length;
+    const pct = exam.pct;
+    const msg = pct >= 85 ? "ممتاز جدًا! 🌟" : pct >= 70 ? "جيد جدًا! 👏" : pct >= 50 ? "لا بأس، تدرّب أكثر! 💪" : "تحتاج مراجعة الشرح والتدريب! 📚";
+
+    const review = exam.items.map(function (it) {
+      const selTxt = it.selected >= 0 ? it.options[it.selected].text : "لم تُجب";
+      const correctOpt = it.options.filter(function (o) { return o.correct; })[0];
+      return (
+        '<div class="review-item' + (it.correct ? "" : " wrong") + (it.star ? " starred-q" : "") + '">' +
+        '<div class="q-head"><div class="q-text">' + nl2br(it.q.q) + "</div>" +
+        (it.star ? '<span class="star-badge">⭐ ' + esc(it.starReason) + "</span>" : "") + "</div>" +
+        '<div class="answer-line"><span class="muted">إجابتك:</span><span class="answer-chip ' + (it.correct ? "good" : "bad") + '">' + esc(selTxt) + "</span></div>" +
+        (it.correct ? "" : '<div class="answer-line"><span class="muted">الإجابة الصحيحة:</span><span class="answer-chip good">' + esc(correctOpt.text) + "</span></div>") +
+        '<div class="explain-box"><div class="exp-title">💡 لماذا؟ شرح الإجابة</div><div>' + esc(it.q.exp) + "</div></div>" +
+        "</div>"
+      );
+    }).join("");
+
+    render(
+      '<div class="result-hero">' +
+      '<div class="score-ring-wrap"><div class="score-ring" style="--pct:' + pct + '%"><div class="inner"><div class="pct">' + pct + '%</div><div class="lbl">النتيجة</div></div></div></div>' +
+      "<h2>" + msg + "</h2>" +
+      "<p>أجبتَ إجابةً صحيحة عن <b>" + exam.correct + "</b> من <b>" + total + "</b> أسئلة، وعدد أخطائك: <b>" + exam.wrong + "</b>.</p>" +
+      '<div class="result-actions">' +
+      '<a class="btn btn-star" href="#/exam?similar=1">⭐ امتحان مشابه (مع نجمة على أخطائك)</a>' +
+      '<a class="btn btn-white" href="#/exam?again=1">🔄 امتحان جديد مختلف</a>' +
+      '<a class="btn btn-ghost-light" href="#/">🏠 الرئيسية</a>' +
+      "</div></div>" +
+
+      '<h2 class="section-title">📕 مراجعة الأسئلة والشرح</h2>' +
+      '<div class="grid" style="grid-template-columns:1fr">' + review + "</div>" +
+
+      '<div class="notice info">💡 حفظنا أخطائك في <a href="#/mistakes">دفتر الأخطاء</a> لتتدرب عليها في امتحانات قادمة مع ⭐ على الأسئلة المشابهة.</div>'
+    );
+  }
+
+  /* ================= دفتر الأخطاء ================= */
+  function renderMistakes() {
+    setNav("mistakes");
+    const mistakes = getMistakes();
+    const ids = Object.keys(mistakes);
+    if (ids.length === 0) {
+      render(
+        '<div class="page-head"><h2>📕 دفتر الأخطاء</h2></div>' +
+        '<div class="empty-state"><div class="big">🎉</div><h3>لا أخطاء محفوظة!</h3><p>حلّ امتحانًا أولًا، وسنحفظ هنا كل سؤال أخطأت به لندرّبك عليه.</p><a class="btn btn-primary" href="#/exam">🚀 ابدأ امتحانًا</a></div>'
+      );
+      return;
+    }
+
+    const cards = ids.map(function (qid) {
+      const ref = QINDEX[qid];
+      if (!ref) return "";
+      const m = mistakes[qid];
+      const correctOpt = ref.q.options[ref.q.a];
+      return (
+        '<div class="mistake-card">' +
+        '<div class="q-head"><div class="q-text">' + nl2br(ref.q.q) + "</div></div>" +
+        '<div class="topic-tag">' + esc(ref.subject.name) + " • " + esc(ref.topic.name) + " • أخطأت " + m.count + " مرة</div>" +
+        '<div class="answer-line"><span class="muted">الإجابة الصحيحة:</span><span class="answer-chip good">' + esc(correctOpt) + "</span></div>" +
+        '<div class="explain-box"><div class="exp-title">💡 الشرح</div><div>' + esc(ref.q.exp) + "</div></div>" +
+        "</div>"
+      );
+    }).join("");
+
+    render(
+      '<div class="page-head"><h2>📕 دفتر الأخطاء</h2><p>كل الأسئلة التي أخطأت بها، مع الإجابة الصحيحة والشرح. عالجها وستختفي نقاط ضعفك!</p></div>' +
+      '<div class="exam-nav" style="margin-bottom:18px">' +
+      '<button class="btn btn-star" id="practice-mistakes">⭐ امتحان تدريبي على أخطائي</button>' +
+      '<button class="btn btn-danger btn-sm" id="clear-mistakes">🗑 مسح دفتر الأخطاء</button>' +
+      "</div>" +
+      '<div class="grid" style="grid-template-columns:1fr">' + cards + "</div>"
+    );
+
+    document.getElementById("practice-mistakes").addEventListener("click", function () {
+      startExam({ subjectId: "all", topicId: "all", grade: "all", count: Math.min(10, ids.length + 5), mode: "practice" });
+    });
+    document.getElementById("clear-mistakes").addEventListener("click", function () {
+      if (confirm("هل تريد مسح جميع الأخطاء المحفوظة؟")) {
+        clearMistakes();
+        renderMistakes();
+      }
+    });
+  }
+
+  /* ================= النتائج السابقة ================= */
+  function renderHistory() {
+    setNav("history");
+    const hist = getHistory().slice().reverse();
+    if (hist.length === 0) {
+      render(
+        '<div class="page-head"><h2>📊 نتائجي</h2></div>' +
+        '<div class="empty-state"><div class="big">📊</div><h3>لا نتائج بعد</h3><p>أتمّ امتحانك الأول وستظهر نتائجك هنا.</p><a class="btn btn-primary" href="#/exam">🚀 ابدأ امتحانًا</a></div>'
+      );
+      return;
+    }
+    const rows = hist.map(function (h) {
+      return (
+        '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
+        "<div><b>" + esc(h.label || "امتحان") + "</b><div class='muted' style='font-size:.88rem'>" + fmtDate(h.date) + " • " + h.total + " أسئلة</div></div>" +
+        '<div style="display:flex;gap:8px;align-items:center">' +
+        '<span class="answer-chip good">صحيح: ' + h.correct + "</span>" +
+        '<span class="answer-chip bad">خطأ: ' + h.wrong + "</span>" +
+        '<span class="answer-chip neutral">' + h.pct + "%</span></div></div>"
+      );
+    }).join("");
+    render(
+      '<div class="page-head"><h2>📊 نتائجي</h2><p>سجلّ امتحاناتك وتطور نتائجك.</p></div>' +
+      '<div class="grid" style="grid-template-columns:1fr">' + rows + "</div>"
+    );
+  }
+
+  /* ================= الموجّه ================= */
+  function parseHash() {
+    const h = location.hash.replace(/^#\/?/, "");
+    const split = h.split("?");
+    const parts = split[0].split("/").filter(Boolean);
+    const params = {};
+    if (split[1]) {
+      split[1].split("&").forEach(function (kv) {
+        const p = kv.split("=");
+        params[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || "");
+      });
+    }
+    return { parts: parts, params: params };
+  }
+
+  function router() {
+    const r = parseHash();
+    const head = r.parts[0];
+
+    if (!head) { renderHome(); return; }
+    if (head === "study") {
+      if (r.parts[1] && r.parts[2]) renderLesson(r.parts[1], r.parts[2]);
+      else if (r.parts[1]) renderStudySubject(r.parts[1]);
+      else renderStudy();
+      return;
+    }
+    if (head === "exam") {
+      if (r.parts[1] === "run") { renderExamRun(); return; }
+      if (r.params.mode === "practice") {
+        startExam({ subjectId: "all", topicId: "all", grade: "all", count: 10, mode: "practice" });
+        return;
+      }
+      if (r.params.similar && currentExam) {
+        startExam({
+          subjectId: currentExam.cfg.subjectId,
+          topicId: currentExam.cfg.topicId,
+          grade: currentExam.cfg.grade,
+          count: currentExam.cfg.count,
+          mode: "similar"
+        });
+        return;
+      }
+      if (r.params.similar && !currentExam) {
+        const saved = loadCurrentExam();
+        const cfg = saved && saved.exam ? saved.exam.cfg : { subjectId: "all", topicId: "all", grade: "all", count: 10 };
+        startExam({ subjectId: cfg.subjectId, topicId: cfg.topicId, grade: cfg.grade, count: cfg.count, mode: "similar" });
+        return;
+      }
+      if (r.params.again && currentExam) {
+        startExam({
+          subjectId: currentExam.cfg.subjectId,
+          topicId: currentExam.cfg.topicId,
+          grade: currentExam.cfg.grade,
+          count: currentExam.cfg.count,
+          mode: "fresh"
+        });
+        return;
+      }
+      renderExamSetup(r.params);
+      return;
+    }
+    if (head === "results") { renderResults(); return; }
+    if (head === "mistakes") { renderMistakes(); return; }
+    if (head === "history") { renderHistory(); return; }
+    renderHome();
+  }
+
+  window.addEventListener("hashchange", router);
+  if (!SUBJECTS.length) {
+    app.innerHTML = '<div class="notice warn">تعذّر تحميل بنك الأسئلة. تأكد من تشغيل الملفات عبر خادم (وليس فتح الملف مباشرة).</div>';
+  } else {
+    router();
+  }
+})();
+
+</script>
+</body>
+</html>

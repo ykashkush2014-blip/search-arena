@@ -75,8 +75,16 @@ function run(file) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), sandbox, { filename: file });
 }
 
-["js/data/arabic.js", "js/data/math.js", "js/data/science.js", "js/data/english.js", "js/data/history_geo.js"].forEach(run);
-run("js/app.js");
+if (process.env.SINGLE === "1") {
+  const htmlSrc = fs.readFileSync(path.join(__dirname, "..", "exam-site-single.html"), "utf8");
+  const m = htmlSrc.match(/<script>([\s\S]*)<\/script>/);
+  if (!m) throw new Error("لم يُعثر على كتلة السكربت في الملف الموحّد");
+  vm.runInContext(m[1], sandbox, { filename: "exam-site-single.html" });
+  console.log("📦 اختبار الملف الموحّد exam-site-single.html");
+} else {
+  ["js/data/arabic.js", "js/data/math.js", "js/data/science.js", "js/data/english.js", "js/data/history_geo.js"].forEach(run);
+  run("js/app.js");
+}
 
 function go(hash, label) {
   locationStub.hash = hash;
